@@ -36,9 +36,9 @@ export function roadPlate(m: THREE.MeshStandardMaterial) {
       float rn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(rh(i),rh(i+vec2(1,0)),f.x),mix(rh(i+vec2(0,1)),rh(i+vec2(1,1)),f.x),f.y); }
       ` + s.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         vec2 rp = vec2(vTrack.x, mod(vTrack.z, 512.)); float fade = smoothstep(60., 12., length(vViewPosition));
-        float big = rn(rp * .55) * .6 + rn(rp * 1.7) * .4, fine = rn(rp * vec2(34., 5.));
-        roughnessFactor = clamp(roughnessFactor + (big - .5) * .34 + (fine - .5) * .12 * fade, .16, 1.);
-        diffuseColor.rgb *= 1. + (big - .5) * .22 + (fine - .5) * .1 * fade;`);
+        float big = rn(rp * .55) * .6 + rn(rp * 1.7) * .4, fine = rn(rp * 9.) * .6 + rn(rp * 23.) * .4;
+        roughnessFactor = clamp(roughnessFactor + (big - .5) * .3 + (fine - .5) * .1 * fade, .2, 1.);
+        diffuseColor.rgb *= vec3(.86, .97, 1.22) * (1. + (big - .5) * .18 + (fine - .5) * .07 * fade); // keep plates cool under a warm sun`);
   });
 }
 let blobTex: THREE.Texture | null = null;

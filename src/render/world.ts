@@ -48,7 +48,7 @@ export class World {
       for (const side of [-1, 1]) {
         put('road_edge', item(d, side * 4.15, 0, side > 0 ? 0 : Math.PI));
         const l = lost(i, side);
-        if (k === 2) put(l < 0.5 ? 'lamp' : 'beacon', item(d + 2, side * 4.15, 0.56)); if (k === 6) put('beacon', item(d + 2, side * 4.15, 0.56));
+        if (k % 4 === 2 && (k === 2 || l < 0.5)) put(l < 0.5 ? 'lamp' : 'beacon', item(d + 2, side * 4.15, 0.56)); if (k % 4 === 0) put('beacon', item(d + 2, side * 4.15, 0.56));
         if (rnd() < l * 0.55 && k % 2 === 1) put('creep', item(d + rnd() * 3, side * 4.15, 0, 0, 1, side < 0));
       }
     }
@@ -72,12 +72,12 @@ export class World {
     gates.forEach((b, i) => put(i % 2 === 0 && b / bossBeat < 0.75 && assets.props.has('city_gate') ? 'city_gate' : 'arch', item(b * BEAT_LEN + 4)));
     for (let b = bossBeat + 2; b < len; b += 9) put('hive_arch', item(b * BEAT_LEN));
 
-    const big = new Set(['road_slab', 'road_slab_b', 'road_edge']), shadowed = new Set(['road_edge', 'lamp', 'beacon', 'arch', 'creep']);
+    const big = new Set(['road_slab', 'road_slab_b', 'road_edge']), shadowed = new Set(['lamp', 'beacon', 'arch', 'creep']);
     for (const [n, list] of Object.entries(L)) { const src = assets.props.get(n); if (src) this.fields.set(n, new Field(this.track, src, list, big.has(n) ? 80 : 44, shadowed.has(n), n.startsWith('skyline') ? 420 : AHEAD)); }
     // revived towers need a field even when the level starts without one nearby
     for (const [n, f] of this.fields) for (const it of f.items) { this.addRotors(n, it, 1); this.addCitizens(n, it, rnd); }
 
-    this.pools(L.lamp ?? [], '#ffb04a', 3.3, 0.5); this.pools(L.beacon ?? [], '#22e3dc', 2.3, 0.3);
+    this.pools(L.lamp ?? [], '#ffb04a', 2.4, 0.3); this.pools(L.beacon ?? [], '#22e3dc', 1.8, 0.14);
     const rotor = assets.props.get('rotor'); if (rotor) this.rotorMesh = meshesOf(rotor).map(m => ({ i: this.inst(m, 90), local: m.matrixWorld.clone() }));
     const bot = assets.props.get('citizen'); if (bot) this.bot = meshesOf(bot).map(m => {
       let arm: -1 | 0 | 1 = 0, p: THREE.Object3D | null = m; const pivot = new THREE.Vector3(); while (p) { if (/^arm[LR]/.test(p.name)) { arm = p.name[3] === 'L' ? 1 : -1; p.getWorldPosition(pivot); break; } p = p.parent; }

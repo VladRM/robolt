@@ -168,7 +168,7 @@ async function boot() {
 
   menu();
   // Warm every shader before the first frame the player sees, including things that only appear later.
-  { const hidden: THREE.Object3D[] = []; stage.scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } }); stage.camera.position.set(0, 4, 7); stage.camera.lookAt(0, 1, -8); await stage.renderer.compileAsync(stage.scene, stage.camera); for (const o of hidden) o.visible = false; }
+  stage.camera.position.set(0, 4, 7); stage.camera.lookAt(0, 1, -8); await stage.warm();
   if (DEV) {
     const w = window as any; w.game = { sim, stage, start, tick, menu, setBot: (s = 1) => { bot = new Bot(sim, s); }, hold: () => { held = true; }, get mode() { return mode; } };
     if (params.has('bot')) { start(); bot = new Bot(sim, Number(params.get('bot')) || 1); }
