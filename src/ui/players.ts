@@ -1,11 +1,12 @@
 /** Local player profiles: the "who is playing" chip and the "Who's playing?" dialog. Names are user text: always esc() them. */
-import { COLORS, MAX_NAME, players, type Player } from '../players.ts';
+import { COLORS, MAX_NAME, players, record, type Player } from '../players.ts';
+import { LEVEL_IDS } from '../game/level.ts';
 import { formatNumber as num, t } from '../i18n.ts';
 import { icons } from './icons.ts';
 
 const svg = (d: string) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 export const ico = {
-  down: svg('M5 9l7 7 7-7'), plus: svg('M12 4v16M4 12h16'), check: svg('M4 13l5 5L20 6'), close: svg('M6 6l12 12M18 6L6 18'),
+  down: svg('M5 9l7 7 7-7'), left: svg('M15 5l-7 7 7 7'), right: svg('M9 5l7 7-7 7'), plus: svg('M12 4v16M4 12h16'), check: svg('M4 13l5 5L20 6'), close: svg('M6 6l12 12M18 6L6 18'),
   pencil: svg('M4 20l1-5L16 4l4 4L9 19zM14 6l4 4'), trash: svg('M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13'),
 };
 
@@ -54,7 +55,7 @@ export function createPlayersDialog(esc: (s: string) => string, close: () => voi
         btn('forget', p.id, 'plBtn teach', t('players.teach'), '', p.body || p.moves ? '' : 'disabled') +
         (players.list.length > 1 ? btn('ask', p.id, 'plBtn', ico.trash, t('players.delete', { name: p.name })) : '');
     return `<li class="pl${on ? ' on' : ''}">
-      ${btn('pick', p.id, 'plPick', `${avatar(p, esc)}<span class="plName">${esc(p.name)}</span><span class="plBest">${icons.star}${t('menu.best')}: <b>${num(p.best[p.difficulty])}</b></span><span class="plDiff">${t(`difficulty.${p.difficulty}`)}</span>${status}`, '', `aria-pressed="${on}"`)}
+      ${btn('pick', p.id, 'plPick', `${avatar(p, esc)}<span class="plName">${esc(p.name)}</span><span class="plBest">${icons.star}${t('menu.best')}: <b>${num(record(p))}</b></span><span class="plDiff">${t('level.n', { n: LEVEL_IDS.indexOf(p.level) + 1 })} · ${t(`difficulty.${p.difficulty}`)}</span>${status}`, '', `aria-pressed="${on}"`)}
       <div class="plActs${mine === 'delete' ? ' asking' : ''}">${acts}</div>
     </li>`;
   }

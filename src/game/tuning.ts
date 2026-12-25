@@ -25,7 +25,7 @@ export const T = {
   // time warps: [duration s, time scale]
   stop: { smash: [0.05, 0.05], chain: [0.035, 0.05], parry: [0.06, 0.05], perfect: [0.2, 0.22], hurt: [0.1, 0.05], brute: [0.12, 0.06], boss: [0.16, 0.08], bossDie: [0.7, 0.18] } as Record<string, [number, number]>,
   catchUp: 1.45,
-  bossHp: 7, bossRel: 23,
+  bossRel: 23,
 };
 export const JUMP_G = (8 * T.jumpHeight) / T.jumpTime ** 2;
 export const JUMP_V = (4 * T.jumpHeight) / T.jumpTime;

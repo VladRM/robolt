@@ -35,14 +35,14 @@ PORT=5201 VITE_CACHE=/tmp/robolt-vite npm run dev
 
 The game also pauses when the tab is hidden or the window loses focus. The menu has one Play button and a selector beside it for camera (the default) or keyboard.
 
-Three difficulties run the same level at different speeds, music included (`src/game/difficulty.ts`): Hard is the written speed, Normal 87%, Easy 74%. Points are worth ×1 on Easy, ×1.5 on Normal and ×2 on Hard. Each keeps its own best score.
+Three difficulties run every level at different speeds, music included (`src/game/difficulty.ts`): Hard is the written speed, Normal 87%, Easy 74%. Points are worth ×1 on Easy, ×1.5 on Normal and ×2 on Hard. Each level keeps a best score for each difficulty. Finishing a level at any difficulty opens the next one.
 
 Up to six players can share a browser. Each keeps their own best score, standing position and way of doing the shield and the laser, which the game learns the first time they use the camera. This is stored as a few numbers in `localStorage` (`src/players.ts`); no pictures are kept.
 
 ## Folders
 
-- `src/game/`: pure simulation with no rendering. `level.ts` holds the level as text rows (one row = one beat, three characters = left, middle, right lane). Legend: `.` nothing, `o` two orbs, `P` pillar (go around), `h` hurdle (jump), `H` hurdle with orb arc, `g` gate (slide), `G` gate with low orbs, `b` beetle (punch), `s` spitter (its shot arrives on that beat), `T` = energy cell (Raza ready at once), `B` = Colossus (only the Raza breaks it). `tuning.ts` holds every feel number.
-- `src/render/`: three.js scene, hero, actors, effects, world bending over the horizon (`bend.ts`).
+- `src/game/`: pure simulation with no rendering. `level.ts` holds the levels as text rows (one row = one beat, three characters = left, middle, right lane). Legend: `.` nothing, `o` two orbs, `P` pillar (go around), `h` acid pool (jump), `H` the same with an orb arc, `g` Swarm maw (slide), `G` the same with low orbs, `b` beetle (punch), `s` spitter (its shot arrives on that beat), `T` = energy cell (Raza ready at once), `B` = Colossus (only the Raza breaks it). `tuning.ts` holds every feel number.
+- `src/render/`: three.js scene, scenery themes (`themes.ts`), hero, actors, effects, world bending over the horizon (`bend.ts`).
 - `src/audio/`: procedural music sequencer and sound effects.
 - `src/ui/`: menu, HUD, pause and results screens (`ui.ts`, `ui.css`).
 - `src/input/body/`: camera control. Pose estimation runs in `pose.worker.ts`, gestures are in `gestures.ts`.
@@ -52,11 +52,21 @@ Up to six players can share a browser. Each keeps their own best score, standing
 - `dev/`: standalone benches. Open `dev/audio.html`, `dev/ui.html` or `dev/body.html` through the dev server.
 - `scripts/`: browser test and measurement helpers (`e2e.mjs`, `shot.mjs`, `players.mjs`, `body-latency.mjs`, and others).
 
+## Adding a level
+
+1. In `src/game/level.ts`, write its sections and add an entry to `LEVELS`: `id`, `theme`, `sections` and `finale` (`queen` with her health and attack loop, or `gate` for a plain finish). Each section sets its music, light (`mood`), speed and rows, in whole bars (multiples of 4 rows).
+2. Add its name as `level.<id>` in both languages in `src/i18n.ts`.
+3. For new scenery, add a theme to `src/render/themes.ts`; otherwise reuse one.
+4. Run `npx vitest run`: the bot must finish the level without a scratch at every difficulty.
+
+Saved records use the level's `id`, so never rename one.
+
 ## Dev URL helpers
 
 These work only in `npm run dev`:
 
 - `?bot=1`: autoplays the level with the built-in bot. The value is the skill from 0 to 1, which adds reaction error. A value of 0 is treated as 1.
+- `?level=ruins`: selects a level, even a locked one.
 - `?at=120`: starts the run at beat 120. Combine with `?bot=` to watch from there.
 
 Example: `http://127.0.0.1:5200/?bot=0.8&at=120`

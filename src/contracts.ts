@@ -62,6 +62,8 @@ export interface RunResult {
   orbs: number; orbsTotal: number; smashed: number; enemiesTotal: number;
   maxCombo: number; perfects: number; hits: number; deaths: number;
   stars: 0 | 1 | 2 | 3;
+  /** This win opened the next level for the player. */
+  unlockedNext: boolean;
 }
 export type ControlMode = 'keys' | 'camera';
 export interface UiCallbacks {

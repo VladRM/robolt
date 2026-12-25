@@ -4,7 +4,8 @@ import './ui.css';
 import { icons } from './icons.ts';
 import { guideCards } from './howto.ts';
 import { avatar, chipHtml, createPlayersDialog, ico } from './players.ts';
-import { players } from '../players.ts';
+import { players, record, unlocked } from '../players.ts';
+import { LEVEL_IDS, nextLevel, type LevelId } from '../game/level.ts';
 import { DIFFICULTIES, POINTS, type Difficulty } from '../game/difficulty.ts';
 import { formatNumber as num, formatTimes, GAME_NAME, getLang, HERO_NAME, onLangChange, setLang, t, upper, type Lang, type TextKey } from '../i18n.ts';
 import type { ControlMode, HudState, Popup, RunResult, Ui, UiCallbacks } from '../contracts.ts';
@@ -190,6 +191,11 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
           ${DIFFICULTIES.map((d) => `<button type="button" role="radio" class="bDiff" data-diff="${d}"><span data-t="difficulty.${d}"></span><small></small></button>`).join('')}
         </div>
       </div>
+      <div class="lvl" role="group" data-aria="level.label">
+        <button type="button" class="bLvl" data-step="-1" data-aria="level.prev">${ico.left}</button>
+        <div class="lvlText" role="status"></div>
+        <button type="button" class="bLvl" data-step="1" data-aria="level.next">${ico.right}</button>
+      </div>
       <div class="actions">
         <div class="playRow">
           <button class="btn primary bPlay">${icons.play}<span class="lbl"><span class="dw" data-td="menu.play"></span></span>${kc('Enter', true)}</button>
@@ -231,11 +237,14 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   const results = make('screen results dim', `
     <div class="card" role="dialog" data-aria="results.title">
       <h2></h2>
+      <p class="resLevel"></p>
       <div class="stars" role="img"></div>
       <div class="total"><span class="totalNum">0</span></div>
       <div class="record"></div>
       <dl class="stats"></dl>
+      <p class="opened" hidden></p>
       <div class="actions row">
+        <button class="btn primary bNext" hidden>${icons.play}<span class="lbl"><span class="dw" data-td="level.next"></span></span>${kc('Enter', true)}</button>
         <button class="btn primary bAgain">${icons.restart}<span class="lbl"><span class="dw" data-td="results.again"></span></span>${kc('Enter', true)}</button>
         <button class="btn plain bMenu">${icons.home}<span class="lbl"><span class="dw" data-td="menu"></span></span></button>
       </div>
@@ -335,7 +344,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   modeList.addEventListener('click', (e) => {
     const m = (e.target as Element).closest<HTMLElement>('[data-mode]')?.dataset.mode as ControlMode | undefined; if (!m) return;
     input = m; try { localStorage.setItem(INPUT, m); } catch { /* private mode */ }
-    drawMode(); openModes(false); q<HTMLElement>(menu, '.bPlay').focus({ preventScroll: true });
+    drawMode(); openModes(false); (levelOpen() ? q<HTMLElement>(menu, '.bPlay') : modeBtn).focus({ preventScroll: true });
   });
   modeList.addEventListener('keydown', (e) => {
     e.stopPropagation();
@@ -354,7 +363,31 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   }
   document.addEventListener('fullscreenchange', drawFull);
 
-  // the chip, the best score and the results name all follow the active player
+  // the level stepper: a locked level can be looked at, but only an open one is stored and played
+  const levelText = (l: LevelId) => `${t('level.n', { n: LEVEL_IDS.indexOf(l) + 1 })} · ${t(`level.${l}`)}`;
+  let seen = players.active.level, seenBy = '';
+  const levelOpen = () => seen === players.active.level || unlocked(players.active, seen);
+  function drawLevel() {
+    const p = players.active, by = `${p.id} ${p.level}`;
+    if (by !== seenBy) { seenBy = by; seen = p.level; } // another player, or another stored level
+    const i = LEVEL_IDS.indexOf(seen), open = levelOpen();
+    const html = `${open ? '' : icons.lock}<span><b>${levelText(seen)}</b>${open ? '' : `<small>${t('level.locked', { n: i })}</small>`}</span>`;
+    const text = q(menu, '.lvlText');
+    if (text.innerHTML !== html) text.innerHTML = html;
+    q(menu, '.lvl').classList.toggle('locked', !open);
+    // aria-disabled, not disabled: the arrow at the end of the list keeps the focus
+    for (const b of menu.querySelectorAll<HTMLElement>('.bLvl')) b.setAttribute('aria-disabled', String(!LEVEL_IDS[i + Number(b.dataset.step)]));
+    q<HTMLButtonElement>(menu, '.bPlay').disabled = !open;
+  }
+  function stepLevel(step: number) {
+    const l = LEVEL_IDS[LEVEL_IDS.indexOf(seen) + step];
+    if (!l) return;
+    seen = l;
+    if (levelOpen() && l !== players.active.level) players.update(players.active.id, { level: l }); // redraws through onChange
+    else drawPlayer();
+  }
+
+  // the chip, the level, the best score and the results name all follow the active player
   function drawPlayer() {
     const p = players.active, chip = q(menu, '.who');
     chip.innerHTML = chipHtml(p, esc);
@@ -365,7 +398,8 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
       b.setAttribute('aria-checked', String(on));
       b.tabIndex = on ? 0 : -1; // one tab stop for the group; the arrows move inside it
     }
-    const best = p.best[p.difficulty];
+    drawLevel();
+    const best = levelOpen() ? record(p) : 0;
     q(menu, '.best b').textContent = num(best);
     q(menu, '.best').hidden = best <= 0;
     const name = results.querySelector('.recWho');
@@ -450,6 +484,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   };
   const play = (m: ControlMode) => cb.onPlay(m);
   const go = () => {
+    if (!levelOpen()) return;
     if (input === 'camera' && !howtoSeen()) openGuide(() => play('camera'));
     else play(input);
   };
@@ -479,6 +514,15 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     setDifficulty(d);
     q<HTMLButtonElement>(diff, `[data-diff="${d}"]`).focus();
   });
+  for (const s of [-1, 1]) click(`.bLvl[data-step="${s}"]`, () => stepLevel(s));
+  q(menu, '.lvl').addEventListener('keydown', (e) => {
+    const step = STEP[e.key];
+    if (!step && e.key !== 'Enter' && e.key !== ' ') return;
+    e.stopPropagation(); // Enter and Space still click the focused arrow
+    if (!step || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    stepLevel(step);
+  });
   q(menu, '.bFull').addEventListener('click', (e) => {
     void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => { /* refused: stay as we are */ });
     if (e.detail) (e.currentTarget as HTMLElement).blur(); // after a mouse click, Enter means Play again
@@ -487,6 +531,13 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   click('.bResume', () => cb.onResume());
   click('.bRestart', () => cb.onRestart());
   click('.bAgain', () => cb.onRestart());
+  /** After a win: the level that comes next, null after the last one. */
+  let upNext: LevelId | null = null;
+  const playNext = () => {
+    if (upNext) players.update(players.active.id, { level: upNext });
+    cb.onRestart();
+  };
+  click('.bNext', playNext);
   click('.bMenu', () => cb.onMenu());
   click('.bMute', () => setSound(!level(), sound.vol || 0.5));
 
@@ -497,7 +548,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     if (e.target instanceof Element && e.target.closest('button, input, select, textarea, a')) return;
     if (screen === 'menu') go();
     else if (screen === 'pause') cb.onResume();
-    else if (screen === 'results' && performance.now() - shownAt > 600) cb.onRestart();
+    else if (screen === 'results' && performance.now() - shownAt > 600) playNext();
     else return;
     e.preventDefault();
   });
@@ -686,6 +737,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     },
 
     showMenu() {
+      seenBy = ''; // back to the stored level
       drawPlayer(); // the score comes from the active player, not from the caller
       setScreen('menu', '.menu .bPlay');
     },
@@ -700,7 +752,18 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
 
     showResults(r: RunResult) {
       // focus late, so a Space/Enter still held from the run cannot restart it by accident
-      setScreen('results', '.results .bAgain', 900);
+      const level = players.active.level, next = nextLevel(level);
+      upNext = r.won && next && unlocked(players.active, next) ? next : null;
+      setScreen('results', upNext ? '.results .bNext' : '.results .bAgain', 900);
+      q(results, '.bNext').hidden = !upNext;
+      const again = q(results, '.bAgain');
+      again.classList.toggle('primary', !upNext);
+      again.classList.toggle('secondary', !!upNext);
+      q(again, 'kbd').hidden = !!upNext;
+      q(results, '.resLevel').textContent = levelText(level);
+      const opened = q(results, '.opened');
+      opened.hidden = !(r.unlockedNext && next);
+      opened.textContent = next ? t('results.unlocked', { n: LEVEL_IDS.indexOf(next) + 1, name: t(`level.${next}`) }) : '';
       results.classList.toggle('won', r.won);
       q(results, 'h2').innerHTML = disp(t(r.won ? 'results.won' : 'tryAgain'));
       const stars = q(results, '.stars');

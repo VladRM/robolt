@@ -3,7 +3,6 @@ import { LANE_W } from '../contracts.ts';
 import type { Entity, Sim } from '../game/sim.ts';
 import { T } from '../game/tuning.ts';
 import { meshesOf, type Assets } from './assets.ts';
-import { build } from '../game/level.ts';
 import { acidTime, boil, BUBBLES, makeAcid } from './acid.ts';
 import { contactShadow, patch, rim, softBlob } from './materials.ts';
 
@@ -16,7 +15,6 @@ const PARTS = ['body', 'head', 'snout', 'wingL', 'wingR', 'ring', 'tail', 'legL1
 const QUEEN = ['body', 'head', 'jaw', 'wingL', 'wingR', 'clawL', 'clawR', 'abdomen', 'muzzle', 'hornL', 'hornR', 'fingL', 'fingR', 'thumbL', 'thumbR'];
 const WHITE = new THREE.Color('#ffffff'), PINK_RIM = '#FF5FC0', TEAL_RIM = '#35E6E0', QUEEN_Y = 7, QUEEN_S = 1.3;
 /** contact patch [width, depth, opacity] */
-const CLOSED = build().closed;
 const CONTACT: Record<string, [number, number, number]> = { maw: [2.8, 1.2, 0.5], pillar: [3.0, 2.6, 0.72], hive_wall: [3.2, 2.2, 0.72], beetle: [2.5, 2.0, 0.7], spitter: [1.5, 1.3, 0.42], brute: [2.9, 2.2, 0.75], shot: [1.3, 1.3, 0.4] };
 const DEATH: Record<string, number> = { beetle: 0.6, spitter: 0.65, brute: 0.85 };
 const rot = (o: THREE.Object3D | undefined, x: number, y: number, z: number) => { if (o) o.rotation.set(x, y, z); };
@@ -75,7 +73,7 @@ export class Actors {
   }
   private get(e: Entity, sim: Sim): View {
     let v = this.live.get(e.id); if (v) return v;
-    const key = e.kind === 'pillar' && this.src.hive_wall && CLOSED.has(e.beat) ? 'hive_wall' : e.kind === 'acid' ? 'acid' + (this.wet(sim, e, -1) + this.wet(sim, e, 1) * 2) : e.kind;
+    const key = e.kind === 'pillar' && this.src.hive_wall && sim.level.closed.has(e.beat) ? 'hive_wall' : e.kind === 'acid' ? 'acid' + (this.wet(sim, e, -1) + this.wet(sim, e, 1) * 2) : e.kind;
     v = this.pool[key]?.pop() ?? this.make(key);
     v.o.visible = true; v.o.rotation.set(0, 0, 0); v.o.scale.setScalar(1);
     for (const n in v.parts) { const p = v.parts[n]!; p.position.copy(v.base[n]); p.rotation.set(0, 0, 0); p.scale.setScalar(1); }

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { BEAT_LEN } from '../contracts.ts';
+import type { Built, ThemeId } from '../game/level.ts';
 import { meshesOf, type Assets } from './assets.ts';
+import { THEMES } from './themes.ts';
 
 /** One placed copy of a module. `d` is its distance along the road. */
 interface Item { d: number; x: number; m: THREE.Matrix4 }
@@ -20,6 +22,8 @@ class Field {
       const i = new THREE.InstancedMesh(m.geometry, m.material, max); i.castShadow = this.shadow; i.receiveShadow = true; i.frustumCulled = false; this.parent.add(i); return { i, local: m.matrixWorld.clone() };
     });
   }
+  /** Frees the instance buffers; geometry and materials are shared and stay. */
+  dispose() { for (const { i } of [...this.hi, ...this.lo]) { i.removeFromParent(); i.dispose(); } }
   sort() { this.items.sort((a, b) => a.d - b.d); }
   update(dist: number) {
     let h = 0, l = 0; const lod = this.lo.length > 0;
@@ -33,6 +37,15 @@ class Field {
 }
 interface Rotor { d: number; m: THREE.Matrix4; spin: number; speed: number }
 interface Citizen { d: number; m: THREE.Matrix4; ph: number }
+/** How each near-row building sits: distance from the road, height, turn. Eggs have no foundation, so they cling to the road edge. */
+const NEAR: Record<string, [number, number, number]> = { house: [11.4, 0, 0.62], house_x: [11.4, 0, 0.62], turbine_tower: [13.6, -3.5, 0.6], turbine_tower_x: [13.6, -3.5, 0.6], dome_lab: [12, -1.4, 0.6], dome_lab_x: [12, -1.4, 0.6], spire: [11.5, -4, 0.4], crane: [11.5, -1, 0], ruin: [11.5, -1.6, 0.5], eggs: [5.7, 0.1, 0.3], hive_spire: [13, -5, 0.4] };
+const BIG = new Set(['road_slab', 'road_slab_b', 'road_edge']), SHADOWED = new Set(['bollard', 'gearpost', 'beacon', 'arch']);
+
+/** Pools of lamp light on the plates: cheap decals instead of real lights. */
+function decal(color: string, r: number, k: number) {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!, G = g.createRadialGradient(64, 64, 0, 64, 64, 64); G.addColorStop(0, '#fff'); G.addColorStop(0.35, '#777'); G.addColorStop(1, '#000'); g.fillStyle = G; g.fillRect(0, 0, 128, 128);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(r * 1.7, r * 2.2, 1, 4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: new THREE.Color(color).multiplyScalar(k), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); mesh.updateMatrixWorld(); return mesh;
+}
 
 export class World {
   /** Everything that scrolls. Children sit at z = -distance. */
@@ -40,13 +53,25 @@ export class World {
   private fields = new Map<string, Field>(); private last = NaN; private finish: THREE.Object3D;
   private rotors: Rotor[] = []; private rotorMesh: { i: THREE.InstancedMesh; local: THREE.Matrix4 }[] = [];
   private citizens: Citizen[] = []; private bot: { i: THREE.InstancedMesh; arm: -1 | 0 | 1; pivot: THREE.Vector3; local: THREE.Matrix4 }[] = [];
-  private a = new THREE.Matrix4(); private b = new THREE.Matrix4(); private cheer = 0;
-  constructor(scene: THREE.Scene, private assets: Assets, sectionBeats: number[], private bossBeat: number) {
+  private a = new THREE.Matrix4(); private b = new THREE.Matrix4(); private cheer = 0; private key = ''; private amber = decal('#ffb04a', 2, 0.2); private teal = decal('#22e3dc', 1.8, 0.07);
+  constructor(scene: THREE.Scene, private assets: Assets) {
     scene.add(this.track);
+    const rotor = assets.props.get('rotor'); if (rotor) this.rotorMesh = meshesOf(rotor).map(m => ({ i: this.inst(m, 90), local: m.matrixWorld.clone() }));
+    const bot = assets.props.get('citizen'); if (bot) this.bot = meshesOf(bot).map(m => {
+      let arm: -1 | 0 | 1 = 0, p: THREE.Object3D | null = m; const pivot = new THREE.Vector3(); while (p) { if (/^arm[LR]/.test(p.name)) { arm = p.name[3] === 'L' ? 1 : -1; p.getWorldPosition(pivot); break; } p = p.parent; }
+      return { i: this.inst(m, 60), arm, pivot, local: m.matrixWorld.clone() };
+    });
+    this.finish = assets.props.get('finish_gate') ?? new THREE.Group(); this.finish.visible = false; this.track.add(this.finish);
+  }
+  /** Lays out the scenery of a level in place of the previous one. The same level again only resets it. */
+  load({ sections, endBeat, bossBeat }: Pick<Built, 'sections' | 'endBeat' | 'finishBeat' | 'bossBeat'>, theme: ThemeId): void {
+    const key = [theme, endBeat, bossBeat, ...sections.map(s => s.beat)].join(); if (key === this.key) return this.reset(); this.key = key;
+    for (const f of this.fields.values()) f.dispose();
+    this.fields.clear(); this.rotors = []; this.citizens = []; this.revived = []; this.cheer = 0; this.last = NaN;
+    const { near, far, skyline, gate, lost: lostAt, creep } = THEMES[theme], { props } = this.assets;
     let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-    const L: Record<string, Item[]> = {}, put = (n: string, p: Item) => { (L[n] ??= []).push(p); }, len = bossBeat + 260;
-    // How lost the city is, per bank: the right falls first, the left holds out until the hive.
-    const lost = (beat: number, side: number) => side > 0 ? smooth(0.32, 0.6, beat / bossBeat) : smooth(0.66, 0.97, beat / bossBeat);
+    const L: Record<string, Item[]> = {}, put = (n: string, p: Item) => { (L[n] ??= []).push(p); }, len = endBeat + 260;
+    const lost = (beat: number, side: number) => lostAt(beat / endBeat, side), deckAt = (beat: number, side: number) => beat > endBeat - 6 ? 'hive' : rnd() < lost(beat, side) ? 'lost' : 'alive';
     const face = (side: number, turn = 0.72) => -side * turn;
 
     for (let i = -24; i < len; i++) {
@@ -56,52 +81,36 @@ export class World {
         put('road_edge', item(d, side * 4.15, 0, side > 0 ? 0 : Math.PI));
         const l = lost(i, side);
         if (k % 4 === 2 && (k === 2 ? l < 0.7 : true)) put(k === 2 ? 'gearpost' : 'bollard', item(d + 2, side * 4.15, 0.56, k === 2 ? side * -0.35 : 0)); if (k % 4 === 0) put('beacon', item(d + 2, side * 4.15, 0.56));
-        if (rnd() < l * 0.4 && k % 2 === 1) put('creep', item(d + rnd() * 3, side * 4.15, 0, 0, 1, side < 0));
+        if (rnd() < l * creep && k % 2 === 1) put('creep', item(d + rnd() * 3, side * 4.15, 0, 0, 1, side < 0));
       }
     }
     // Near row: the buildings you run past. A shuffled deck per bank, so neighbours never repeat.
-    const ALIVE = ['house', 'turbine_tower', 'dome_lab', 'house', 'crane', 'turbine_tower', 'spire'], LOST = ['house_x', 'turbine_tower_x', 'dome_lab_x', 'ruin', 'house_x', 'turbine_tower_x', 'hive_spire'], HIVE = ['hive_spire', 'ruin', 'turbine_tower_x', 'hive_spire', 'house_x'];
-    const NEAR: Record<string, [number, number, number]> = { house: [11.4, 0, 0.62], house_x: [11.4, 0, 0.62], turbine_tower: [13.6, -3.5, 0.6], turbine_tower_x: [13.6, -3.5, 0.6], dome_lab: [12, -1.4, 0.6], dome_lab_x: [12, -1.4, 0.6], spire: [11.5, -4, 0.4], crane: [11.5, -1, 0], ruin: [11.5, -1.6, 0.5], eggs: [8.4, -0.8, 0.3], hive_spire: [13, -5, 0.4] };
     for (const side of [-1, 1]) {
       let n = side > 0 ? 3 : 0;
       for (let d = -20; d < len * BEAT_LEN; d += 19 + rnd() * 4) {
-        const beat = d / BEAT_LEN, deck = beat > bossBeat - 6 ? HIVE : rnd() < lost(beat, side) ? LOST : ALIVE, name = deck[n++ % deck.length], [x, y, t] = NEAR[name];
+        const beat = d / BEAT_LEN, deck = near[deckAt(beat, side)], name = deck[n++ % deck.length], [x, y, t] = NEAR[name];
         put(name, item(d, side * (x + rnd() * 1.2), y - rnd() * 0.5, face(side, t + rnd() * 0.15), name === 'hive_spire' ? 0.8 + rnd() * 0.4 : 1));
       }
       // Second row, lower and hazier.
       for (let d = 0; d < len * BEAT_LEN; d += 25 + rnd() * 9) {
-        const beat = d / BEAT_LEN, l = lost(beat, side), pick = beat > bossBeat - 6 ? ['hive_spire', 'turbine_tower_x', 'hive_spire'] : rnd() < l ? ['hive_spire', 'turbine_tower_x', 'dome_lab_x'] : ['turbine_tower', 'spire', 'dome_lab', 'turbine_tower'];
+        const beat = d / BEAT_LEN, pick = far[deckAt(beat, side)];
         put(pick[Math.floor(rnd() * pick.length)], item(d, side * (25 + rnd() * 12), -5 + rnd() * 2.5, face(side, 0.5 + rnd() * 0.3), 1 + rnd() * 0.35));
       }
-      for (let d = 40, k = side > 0 ? 1 : 0; d < len * BEAT_LEN; d += 62, k++) { const beat = d / BEAT_LEN; if (beat < bossBeat - 4 && lost(beat, side) < 0.7) put(k % 2 ? 'skyline_a' : 'skyline_b', item(d, side * (68 + rnd() * 18), -9, face(side, 0.5), 1.1)); else put('hive_spire', item(d, side * (52 + rnd() * 26), -9, rnd() * 6, 2 + rnd())); }
+      for (let d = 40, k = side > 0 ? 1 : 0; d < len * BEAT_LEN; d += 62, k++) { const beat = d / BEAT_LEN; if (beat < endBeat - 4 && lost(beat, side) < 0.7) put(skyline[k % 2], item(d, side * (68 + rnd() * 18), -9, face(side, 0.5), 1.1)); else put('hive_spire', item(d, side * (52 + rnd() * 26), -9, rnd() * 6, 2 + rnd())); }
     }
-    const gates = sectionBeats.filter(b => b > 0 && b < bossBeat);
-    gates.forEach((b, i) => put(i % 2 === 0 && b / bossBeat < 0.75 && assets.props.has('city_gate') ? 'city_gate' : 'arch', item(b * BEAT_LEN + 4)));
-    for (let b = bossBeat + 2; b < len; b += 9) put('hive_arch', item(b * BEAT_LEN));
+    sections.map(s => s.beat).filter(b => b > 0 && b < endBeat).forEach((b, i) => { const n = gate(i, b / endBeat); put(props.has(n) ? n : 'arch', item(b * BEAT_LEN + 4)); });
+    if (bossBeat < Infinity) for (let b = endBeat + 2; b < len; b += 9) put('hive_arch', item(b * BEAT_LEN));
 
-    const big = new Set(['road_slab', 'road_slab_b', 'road_edge']), shadowed = new Set(['bollard', 'gearpost', 'beacon', 'arch']);
-    for (const [n, list] of Object.entries(L)) { const src = assets.props.get(n); if (src) this.fields.set(n, new Field(this.track, src, list, big.has(n) ? 80 : 44, shadowed.has(n), assets.props.get(n + '_lo'), n.startsWith('skyline') ? 420 : n === 'creep' ? 110 : AHEAD)); }
-    // revived towers need a field even when the level starts without one nearby
+    for (const [n, list] of Object.entries(L)) { const src = props.get(n); if (src) this.fields.set(n, new Field(this.track, src, list, BIG.has(n) ? 80 : 44, SHADOWED.has(n), props.get(n + '_lo'), n.startsWith('skyline') ? 420 : n === 'creep' ? 110 : AHEAD)); }
     for (const [n, f] of this.fields) for (const it of f.items) { this.addRotors(n, it, 1); this.addCitizens(n, it, rnd); }
 
-    this.pools(L.bollard ?? [], '#ffb04a', 2, 0.2); this.pools(L.beacon ?? [], '#22e3dc', 1.8, 0.07);
-    const rotor = assets.props.get('rotor'); if (rotor) this.rotorMesh = meshesOf(rotor).map(m => ({ i: this.inst(m, 90), local: m.matrixWorld.clone() }));
-    const bot = assets.props.get('citizen'); if (bot) this.bot = meshesOf(bot).map(m => {
-      let arm: -1 | 0 | 1 = 0, p: THREE.Object3D | null = m; const pivot = new THREE.Vector3(); while (p) { if (/^arm[LR]/.test(p.name)) { arm = p.name[3] === 'L' ? 1 : -1; p.getWorldPosition(pivot); break; } p = p.parent; }
-      return { i: this.inst(m, 60), arm, pivot, local: m.matrixWorld.clone() };
-    });
-    this.finish = assets.props.get('finish_gate') ?? new THREE.Group(); this.finish.visible = false; this.track.add(this.finish);
+    this.pools('amber', L.bollard); this.pools('teal', L.beacon);
   }
   private inst(m: THREE.Mesh, max: number) { const i = new THREE.InstancedMesh(m.geometry, m.material, max); i.frustumCulled = false; i.castShadow = false; i.receiveShadow = false; this.track.add(i); return i; }
   private sockets(name: string, prefix: string) { const r: THREE.Object3D[] = []; this.assets.props.get(name)?.traverse(o => { if (o.name.startsWith(prefix) && !(o as THREE.Mesh).isMesh) r.push(o); }); return r; }
   private addRotors(name: string, it: Item, spin: number) { for (const o of this.sockets(name, 'rotor_')) this.rotors.push({ d: it.d, m: it.m.clone().multiply(o.matrixWorld), spin: it.d, speed: spin }); }
   private addCitizens(name: string, it: Item, rnd: () => number) { for (const o of this.sockets(name, 'bot_')) this.citizens.push({ d: it.d, m: it.m.clone().multiply(o.matrixWorld), ph: rnd() * 6 }); }
-  /** Pools of lamp light on the plates: cheap decals instead of real lights. */
-  private pools(items: Item[], color: string, r: number, k: number) {
-    if (!items.length) return; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!, G = g.createRadialGradient(64, 64, 0, 64, 64, 64); G.addColorStop(0, '#fff'); G.addColorStop(0.35, '#777'); G.addColorStop(1, '#000'); g.fillStyle = G; g.fillRect(0, 0, 128, 128);
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(r * 1.7, r * 2.2, 1, 4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: new THREE.Color(color).multiplyScalar(k), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); mesh.updateMatrixWorld();
-    const f = new Field(this.track, mesh, items.map(p => item(p.d, Math.sign(p.x) * 2.75, 0.012)), 44, false); this.fields.set('pool' + color, f);
-  }
+  private pools(kind: 'amber' | 'teal', lamps: Item[] = []) { this.fields.set('pool_' + kind, new Field(this.track, this[kind], lamps.map(p => item(p.d, Math.sign(p.x) * 2.75, 0.012)), 44, false)); }
   /** A Colossus fell: the next choked turbine tower ahead lights up again. Returns where, for effects. */
   revive(dist: number): THREE.Vector3 | null {
     const from = this.fields.get('turbine_tower_x'), to = this.fields.get('turbine_tower'); if (!from || !to) return null;

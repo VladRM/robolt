@@ -22,6 +22,7 @@ export const icons = {
     solid('M7 9.500h10v5H7z', P, 1) + '<circle cx="9.700" cy="12" r="1.400" fill="#22E3DC"/><circle cx="14.3" cy="12" r="1.400" fill="#22E3DC"/>' +
     solid('M6 19.500h12l2 3H4z', '#FF4B3E', 1.4)),
   flag: svg(line('M6 22V3', 2.6) + solid('M7 3.500h13l-3.500 4.500L20 12.500H7z', '#FFC52E')),
+  lock: svg(line('M7.500 11V8a4.500 4.500 0 0 1 9 0v3', 2.8) + solid('M4.500 11h15v10h-15z', '#FFC52E')),
   play: svg(solid('M7 4l13 8-13 8z')),
   pause: svg(solid('M5.500 4h4.5v16H5.5z') + solid('M14 4h4.500v16H14z')),
   full: svg(line('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', 3)),

@@ -2,26 +2,44 @@ import { describe, expect, it } from 'vitest';
 import { Sim, type SimEvent } from './sim.ts';
 import { DIFFICULTIES, POINTS, TEMPO } from './difficulty.ts';
 import { Bot } from './bot.ts';
-import { BOSS_LOOP, build, DEMO, parseRows } from './level.ts';
+import { build, LEVELS, nextLevel, parseRows, type Level } from './level.ts';
+
+const CITY = LEVELS[0], LOOP = CITY.finale.loop;
 
 const rng = (s: number) => () => (s = (s * 16807) % 2147483647) / 2147483647;
-export function play(skill: number, seed = 1, opts: { greedy?: boolean; assist?: number; fps?: number; tempo?: number } = {}) {
-  const sim = new Sim(); if (opts.tempo) { sim.tempo = opts.tempo; sim.reset(); } sim.assist = opts.assist ?? 0; const bot = new Bot(sim, skill, opts.greedy ?? false, rng(seed));
+export function play(skill: number, seed = 1, opts: { greedy?: boolean; assist?: number; fps?: number; tempo?: number; level?: Level } = {}) {
+  const sim = new Sim(opts.level); if (opts.tempo) { sim.tempo = opts.tempo; sim.reset(); } sim.assist = opts.assist ?? 0; const bot = new Bot(sim, skill, opts.greedy ?? false, rng(seed));
   const ev: (SimEvent & { at: number })[] = []; const dt = 1 / (opts.fps ?? 60); let t = 0;
   while (sim.phase !== 'won' && t < 400) { bot.update(dt); sim.update(dt); t += dt; ev.push(...sim.events.map(e => ({ ...e, at: sim.world }))); sim.events.length = 0; }
   return { sim, ev, t };
 }
 const until = (sim: Sim, f: () => boolean, max = 10) => { for (let i = 0; i < max * 120 && !f(); i++) sim.update(1 / 120); };
-const only = (rows: string) => { const s = new Sim(); s.level = build([{ name: 't', music: 'run', bpm: 120, rows }]); s.level.bossBeat = 1e9; s.reset(); s.invulnT = 0; return s; };
+const only = (rows: string) => { const s = new Sim(); s.level = build({ sections: [{ name: 't', music: 'run', mood: 'city', bpm: 120, rows }], finale: { kind: 'gate' } }); s.level.finishBeat = Infinity; s.reset(); s.invulnT = 0; return s; };
 
 describe('level', () => {
-  it('is whole bars and every beat has a survivable lane', () => { expect(build().spawns.length).toBeGreaterThan(200); });
+  it('is whole bars and every beat has a survivable lane', () => { expect(build(CITY).spawns.length).toBeGreaterThan(200); });
   it('a perfect bot wins without a scratch, saving the Raza or firing it at once', () => {
     for (const greedy of [false, true]) for (const fps of [60, 30, 144]) {
       const r = play(1, 1, { greedy, fps });
       expect(r.ev.filter(e => e.type === 'hurt').map(e => [(e as any).e.kind, e.at.toFixed(1)]), `greedy ${greedy} fps ${fps}`).toEqual([]);
       expect(r.sim.phase).toBe('won');
     }
+  });
+});
+describe('levels', () => {
+  it('every level can be won without a scratch, at every difficulty, by keys and by camera', () => {
+    for (const level of LEVELS) for (const d of DIFFICULTIES) for (const assist of [0, 0.16]) {
+      const r = play(1, 1, { level, tempo: TEMPO[d], assist });
+      expect(r.ev.filter(e => e.type === 'hurt').map(e => [(e as any).e.kind, e.at.toFixed(1)]), `${level.id} ${d} ${assist}`).toEqual([]); expect(r.sim.phase).toBe('won');
+      expect(r.ev.some(e => e.type === 'bossIn')).toBe(level.finale.kind === 'queen');
+    }
+  });
+  it('a gate level ends at its gate, also after a respawn', () => {
+    const s = new Sim(LEVELS[1]); expect(s.boss).toBeNull(); expect(s.finishBeat).toBe(s.level.endBeat); s.startAt(s.level.sections[1].beat); expect(s.finishBeat).toBe(s.level.endBeat); expect(s.level.closed.size).toBe(1);
+  });
+  it('switching levels leaves nothing behind', () => {
+    const s = new Sim(LEVELS[1]), n = s.orbsTotal; s.load(CITY); expect(s.level.bossBeat).toBe(new Sim().level.bossBeat); expect(s.finishBeat).toBe(Infinity); s.load(LEVELS[1]); expect(s.orbsTotal).toBe(n); expect(s.world).toBe(0);
+    expect(nextLevel('city')).toBe('ruins'); expect(nextLevel(LEVELS.at(-1)!.id)).toBeNull();
   });
 });
 describe('body control', () => {
@@ -58,11 +76,11 @@ describe('pacing', () => {
     expect(score[0]).toBeGreaterThan(0); expect(score[1]).toBe(score[0] * 1.5); expect(score[2]).toBe(score[0] * 2);
   });
   it('the last stretch before the queen is no denser than her own fight', () => {
-    const s = DEMO.find(x => x.name === 'Furtuna')!, g = gaps(parseRows(s.rows), s.bpm); expect(Math.min(...g)).toBeGreaterThan(1.3); expect(g.reduce((a, b) => a + b) / g.length).toBeGreaterThan(1.7);
+    const s = CITY.sections.find(x => x.name === 'Furtuna')!, g = gaps(parseRows(s.rows), s.bpm); expect(Math.min(...g)).toBeGreaterThan(1.3); expect(g.reduce((a, b) => a + b) / g.length).toBeGreaterThan(1.7);
   });
   it('the finale leaves room to breathe', () => {
-    const g = gaps(BOSS_LOOP.flatMap(parseRows), 132); console.log('boss gaps s', g.map(x => x.toFixed(2)).join(' ')); expect(Math.min(...g)).toBeGreaterThan(1.3); expect(g.reduce((a, b) => a + b) / g.length).toBeGreaterThan(1.7);
-    for (const s of DEMO) { const q = gaps(parseRows(s.rows), s.bpm); if (q.length) console.log(s.name, 'avg gap', (q.reduce((a, b) => a + b) / q.length).toFixed(2), 'min', Math.min(...q).toFixed(2)); }
+    const g = gaps(LOOP.flatMap(parseRows), 132); console.log('boss gaps s', g.map(x => x.toFixed(2)).join(' ')); expect(Math.min(...g)).toBeGreaterThan(1.3); expect(g.reduce((a, b) => a + b) / g.length).toBeGreaterThan(1.7);
+    for (const s of CITY.sections) { const q = gaps(parseRows(s.rows), s.bpm); if (q.length) console.log(s.name, 'avg gap', (q.reduce((a, b) => a + b) / q.length).toFixed(2), 'min', Math.min(...q).toFixed(2)); }
   });
 });
 describe('mechanics', () => {

@@ -259,6 +259,7 @@
 .td .actions.row { flex-direction: row; flex-wrap: wrap; justify-content: center; }
 .td .actions.row .btn { flex: 1 1 auto; }
 .td .actions.row .bMenu { flex: 0 1 auto; }
+.td .actions.row .bNext { flex-basis: 100%; }
 
 /* ───────── "Cum te miști" */
 .td .helpRow { display: flex; align-items: center; gap: .55em; flex-wrap: wrap; }
@@ -343,6 +344,23 @@
 .td .diff button:focus-visible { outline-offset: 1px; box-shadow: none; }
 .td .recDiff, .td .plDiff { font-size: .85em; opacity: .7; }
 .td .recDiff::before { content: '· '; }
+
+/* ───────── level: one stepper, the same size for any number of levels */
+.td .lvl { display: flex; align-items: center; gap: .2em; min-height: 48px; padding: .1em; color: var(--ivory); background: var(--glass); border: .14em solid var(--brass); border-radius: 2em; box-shadow: var(--inset), 0 0 0 .1em var(--ink), 0 .22em 0 .1em var(--ink); pointer-events: auto; }
+.td .bLvl { display: grid; place-items: center; flex: none; width: 44px; height: 44px; color: var(--turq); background: transparent; border: 0; border-radius: 50%; }
+.td .bLvl .ic { font-size: 1.5em; }
+.td .bLvl:hover { background: rgba(255,255,255,.1); }
+.td .bLvl[aria-disabled="true"] { color: var(--mauve); background: transparent; opacity: .35; cursor: default; }
+.td .bLvl:focus-visible { outline-offset: -2px; box-shadow: none; }
+.td .lvlText { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: .6em; line-height: 1.15; text-align: center; }
+.td .lvlText > span { min-width: 0; }
+.td .lvlText b { display: block; font-weight: 900; font-size: 1.15em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.td .lvlText small { display: block; font-size: .85em; color: var(--amber); }
+.td .lvlText > .ic { font-size: 1.7em; }
+.td .lvl.locked b { color: var(--mauve); }
+.td .btn:disabled { filter: grayscale(.85) brightness(.72); cursor: default; transform: none; }
+.td .resLevel { margin-top: .45em; font-size: .95em; font-weight: 900; }
+.td .opened { width: max-content; max-width: 100%; margin: 0 auto .9em; padding: .25em 1em; color: var(--turq); background: var(--glass); border-radius: 2em; box-shadow: var(--inset), 0 0 0 .1em var(--brass); }
 
 /* ───────── players: menu chip, results name, "Who's playing?" */
 .td .av { display: grid; place-items: center; flex: none; width: 2em; height: 2em; border-radius: 50%; background: var(--c, var(--ivory)); color: var(--ink); font: 900 1em/1 var(--text); box-shadow: 0 0 0 .13em var(--ink), inset 0 -.2em 0 rgba(35,38,58,.2); }
@@ -478,7 +496,7 @@
   .td .menu .col { width: min(30em, 100%); min-width: 0; height: 100%; margin: 0; gap: .8em; }
   .td .menu .logo { width: min(84%, 34vh); align-self: center; }
   .td .tag { text-align: center; }
-  .td .menu .actions { margin-top: auto; }
+  .td .menu .lvl { margin-top: auto; } /* with Play at the bottom: higher up it would hide the hero's face */
   .td .whoRow { justify-content: center; }
   .td .legend { font-size: .9em; }
 
@@ -489,6 +507,9 @@
   .td .top { top: calc(max(1em, env(safe-area-inset-top)) + 7.4em); width: calc(100% - 3em); }
   .td .cameraSlot:not(.big) { width: 30vw; bottom: calc(max(1em, env(safe-area-inset-bottom)) + 10.5em); }
 }
+
+/* short phones: the level takes the place of the tag line, so the hero stays in view */
+@media (max-aspect-ratio: 1/1) and (max-height: 700px) { .td .tag { display: none; } .td .menu .col { gap: .6em; } }
 
 @media (prefers-reduced-motion: reduce) {
   .td *, .td *::before, .td *::after { animation: none !important; transition: none !important; }

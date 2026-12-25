@@ -1,5 +1,5 @@
 import { BEAT_LEN, LANE_W, type Action, type InputSink, type Lane } from '../contracts.ts';
-import { BOSS_LOOP, build, expand, parseRows, type Built, type Kind, type Spawn } from './level.ts';
+import { build, expand, parseRows, LEVELS, type Built, type Kind, type Level, type Spawn } from './level.ts';
 import { JUMP_G, JUMP_V, T } from './tuning.ts';
 
 export interface Entity {
@@ -58,7 +58,9 @@ export class Sim {
   private loopBeat = 0; private loopN = 0;
   private cp = { beat: 0, score: 0, orbs: 0, smashed: 0, perfects: 0 };
 
-  constructor() { this.level = build(); this.reset(); }
+  constructor(private def: Level = LEVELS[0]) { this.level = build(def); this.reset(); }
+  /** Switch to another level, ready at its start. */
+  load(def: Level) { this.def = def; this.level = build(def); this.reset(); }
 
   get dist() { return this.world * BEAT_LEN; }
   get speed() { return (this.bpm * this.rate / 60) * BEAT_LEN; }
@@ -77,7 +79,7 @@ export class Sim {
     const m = this.mult; if (m >= T.multAt.length) return 1;
     return (this.combo - T.multAt[m - 1]) / (T.multAt[m] - T.multAt[m - 1]);
   }
-  get progress() { return Math.min(1, this.world / this.level.bossBeat); }
+  get progress() { return Math.min(1, this.world / this.level.endBeat); }
 
   reset() {
     this.score = this.combo = this.maxCombo = this.orbs = this.smashed = this.perfects = this.hits = this.deaths = 0;
@@ -93,7 +95,7 @@ export class Sim {
     this.lane = this.fromLane = 0; this.x = this.y = this.vy = 0; this.airborne = this.slamming = false; this.laneT = -9;
     this.slideT = -1; this.duckHeld = false; this.strikeT = this.shieldT = this.hurtT = 9; this.invulnT = 0.6;
     this.hearts = T.hearts; this.ultraT = 9; this.ultraCd = 0; this.combo = 0; this.orbStreak = 0; this.warpT = 0; this.buf = {};
-    this.boss = null; this.finishBeat = Infinity; this.loopN = 0; this.loopBeat = 0;
+    this.boss = null; this.finishBeat = this.level.finishBeat; this.loopN = 0; this.loopBeat = 0;
     this.entities = [];
     this.queue = this.level.spawns.filter(s => s.beat >= beat - 0.01); this.qi = 0;
     this.section = -1; this.enterSections();
@@ -208,9 +210,10 @@ export class Sim {
   }
 
   private spawn() {
-    if (this.boss && this.boss.state === 'fight') {
+    if (this.boss?.state === 'fight' && this.def.finale.kind === 'queen') {
+      const { loop } = this.def.finale;
       while (this.loopBeat < this.world + 16) {
-        const rows = parseRows(BOSS_LOOP[this.loopN++ % BOSS_LOOP.length]); const out: Spawn[] = [];
+        const rows = parseRows(loop[this.loopN++ % loop.length]); const out: Spawn[] = [];
         expand(rows, this.loopBeat, out); out.sort((a, b) => a.beat - b.beat);
         this.queue.push(...out); this.loopBeat += rows.length;
       }
@@ -249,10 +252,10 @@ export class Sim {
   }
 
   private moveBoss(dt: number) {
-    const bossBeat = this.level.bossBeat;
+    const { bossBeat } = this.level, { finale } = this.def;
     if (!this.boss) {
-      if (this.world >= bossBeat && this.finishBeat === Infinity) {
-        this.boss = { hp: T.bossHp, max: T.bossHp, x: 0, rel: 90, state: 'in', t: 0, hitT: 9 };
+      if (finale.kind === 'queen' && this.world >= bossBeat) {
+        this.boss = { hp: finale.hp, max: finale.hp, x: 0, rel: 90, state: 'in', t: 0, hitT: 9 };
         this.loopBeat = bossBeat + 8; this.loopN = 0; this.events.push({ type: 'bossIn' });
       }
       return;

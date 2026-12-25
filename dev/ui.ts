@@ -20,7 +20,7 @@ const base: HudState = {
 let state: HudState | null = null;
 const result: RunResult = {
   won: true, score: 48250, best: 48250, newBest: true, orbs: 112, orbsTotal: 130, smashed: 34,
-  enemiesTotal: 40, maxCombo: 57, perfects: 12, hits: 1, deaths: 0, stars: 3,
+  enemiesTotal: 40, maxCombo: 57, perfects: 12, hits: 1, deaths: 0, stars: 3, unlockedNext: true,
 };
 
 function play(patch: Partial<HudState> = {}) {
@@ -41,6 +41,7 @@ const sampleFx = () => {
 const states: Record<string, () => void> = {
   loading: () => ui.showLoading(0.62),
   menu: () => ui.showMenu(48250),
+  hud: () => play(),
   locked: () => { play({ ultra: null }); ui.hint({ text: 'Sari peste stâncă!', key: '↑', icon: 'jump' }); },
   charging: () => { play(); ui.hint({ text: 'Sari peste stâncă!', key: '↑', icon: 'jump' }); },
   ready: () => { play(); state = { ...base, mult: 5, ultra: { charge: 1, ready: true, active: false } }; ui.hud(state); ui.hint({ text: 'Trage cu Raza!', key: 'E', icon: 'ultra' }); },
@@ -55,7 +56,7 @@ const states: Record<string, () => void> = {
   'banner-win': () => { play(); ui.banner('Ai învins!', 'win'); },
   pause: () => { play(); ui.showPause(); },
   'results-win': () => ui.showResults(result),
-  'results-lose': () => ui.showResults({ ...result, won: false, score: 9120, newBest: false, stars: 1, deaths: 2, hits: 6 }),
+  'results-lose': () => ui.showResults({ ...result, won: false, unlockedNext: false, score: 9120, newBest: false, stars: 1, deaths: 2, hits: 6 }),
   cam: () => { play(); fakeCam(false); },
   calib: () => calib('try'),
   'calib-still': () => calib('cal'),
