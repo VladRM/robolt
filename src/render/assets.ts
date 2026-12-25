@@ -18,9 +18,12 @@ export async function loadAssets(onProgress: (f: number) => void): Promise<Asset
   for (const r of [hero, beetle, spitter, queen, brute]) r.traverse((o: any) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   return { props, hero, beetle, spitter, queen, brute };
 }
+/** Pulls the Swarm from blue-violet to the plum of the concept art. */
+const PLUM = new THREE.Color(1.9, 1, 0.62);
 function tune(m: THREE.MeshStandardMaterial) {
   const glow: Record<string, number> = { glowT: 0.85, glowA: 1.5, bioGlow: 1.25, orb: 0.9, hazard: 1.2 };
   if (glow[m.name] && m.emissive.getHex() !== 0) m.emissiveIntensity = glow[m.name];
+  if (m.name === 'bio' || m.name === 'bioDark') m.color.multiply(PLUM);
   if (m.name === 'road') roadPlate(m);
   if (m.name === 'glass') { m.transparent = false; m.roughness = 0.12; }
 }
