@@ -2,7 +2,7 @@
  * Quiet beds under the music, two for each song: one for the way, one for the boss.
  * City: a turbine hum with stray robot chirps; a hive drone. Ruins: night wind, far creaks and a
  * plucked thread; a restless low string for the Weaver. Harbour: soft wind over the clouds, a buoy
- * bell, a ship far off; darker wind and distant thunder for the Hornet. The beds are built once and
+ * bell, a ship far off; darker wind and distant thunder for the boss. The beds are built once and
  * only crossfaded, so the node count does not grow, and the ones of the songs that are not playing
  * are unplugged, so they cost nothing.
  */

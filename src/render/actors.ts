@@ -7,8 +7,10 @@ import { meshesOf, type Assets } from './assets.ts';
 import { acidTime, boil, BUBBLES, makeAcid } from './acid.ts';
 import { Hornet } from './hornet.ts';
 import { limbs, type Limb } from './limb.ts';
+import { Queen } from './queen.ts';
 import { AirLane, airborne, airTime, CargoMarks, makeCargo, makeLift } from './port.ts';
 import { contactShadow, patch, rim, softBlob } from './materials.ts';
+import { Weaver } from './weaver.ts';
 
 type Parts = Record<string, THREE.Object3D | undefined>;
 interface View { o: THREE.Object3D; key: string; parts: Parts; base: Record<string, THREE.Vector3>; shadow: THREE.Object3D | null; stamp: number; legs: Limb[] }
@@ -16,8 +18,7 @@ interface View { o: THREE.Object3D; key: string; parts: Parts; base: Record<stri
 interface Ghost { v: View; kind: string; by: string; t: number; len: number; x: number; y: number; z: number; side: number; sx: number }
 const add = (c: string, k = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
 const PARTS = ['body', 'head', 'snout', 'wingL', 'wingR', 'ring', 'tail', 'legL1', 'legL2', 'legL3', 'legR1', 'legR2', 'legR3', 'legL', 'legR', 'armL', 'armR', 'jaw', 'tendL', 'tendR', 'abd', 'antL', 'antR', 'thighL', 'thighR', 'shinL', 'shinR', 'silk1', 'silk2', 'silk3', 'silk4', 'lining', 'thread', 'bot', 'fan_blades', 'air', 'cable', ...BUBBLES];
-const QUEEN = ['body', 'head', 'jaw', 'wingL', 'wingR', 'clawL', 'clawR', 'abdomen', 'muzzle', 'hornL', 'hornR', 'fingL', 'fingR', 'thumbL', 'thumbR'];
-const WHITE = new THREE.Color('#ffffff'), FLASH = new THREE.Color('#ffc4ee'), PINK_RIM = '#FF5FC0', TEAL_RIM = '#35E6E0', MOON_RIM = '#B9A6F0', PORT_RIM = '#F0C4B4', /** Keeps plum from turning blue in moonlight. */ WARM = new THREE.Color(1.3, 1.0, 0.74), QUEEN_Y = 7, QUEEN_S = 1.3, WEAVER_Y = 6.3;
+const WHITE = new THREE.Color('#ffffff'), FLASH = new THREE.Color('#ffc4ee'), PINK_RIM = '#FF5FC0', MOON_RIM = '#B9A6F0', PORT_RIM = '#F0C4B4', /** Keeps plum from turning blue in moonlight. */ WARM = new THREE.Color(1.3, 1.0, 0.74), BOSS_Y = 7;
 /** contact patch [width, depth, opacity] */
 const CONTACT: Record<string, [number, number, number]> = { maw: [2.8, 1.2, 0.5], pillar: [3.0, 2.6, 0.72], hive_wall: [3.2, 2.2, 0.72], beetle: [2.5, 2.0, 0.7], spitter: [1.5, 1.3, 0.42], brute: [2.9, 2.2, 0.75], shot: [1.3, 1.3, 0.4], hopper: [2.0, 1.8, 0.6], cocoon: [1.5, 1.3, 0.4], web_pillar: [3.0, 2.6, 0.72], web_wall: [3.2, 2.2, 0.72], crate_stack: [3.0, 2.5, 0.72], cargo: [3.0, 2.5, 0.75], wasp: [1.7, 1.5, 0.6], lift: [2.9, 2.9, 0.6] };
 const DEATH: Record<string, number> = { beetle: 0.6, spitter: 0.65, brute: 0.85, hopper: 0.6, cocoon: 1.0, wasp: 0.65, lift: 0.9 };
@@ -32,13 +33,12 @@ export class Actors {
   private live = new Map<number, View>(); private ghosts: Ghost[] = []; private spare: Ghost[] = []; private frame = 0; private pool: Record<string, View[]> = {}; private src: Record<string, THREE.Object3D> = {}; private patches: Record<string, THREE.Mesh> = {};
   private orbs: THREE.InstancedMesh[] = []; private orbGlow: THREE.InstancedMesh; private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(); private s = new THREE.Vector3(); private p = new THREE.Vector3();
   private target: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private beams: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
-  /** Holds whichever boss this level has. */ queen = new THREE.Group(); /** Where the boss's face is drawn right now: effects belong here. */ readonly bossAt = new THREE.Vector3(0, QUEEN_Y, -T.bossRel); private bossY = QUEEN_Y;
+  /** Holds whichever boss this level has. */ queen = new THREE.Group(); /** Where the boss's face is drawn right now: effects belong here. */ readonly bossAt = new THREE.Vector3(0, BOSS_Y, -T.bossRel); private bossY = BOSS_Y;
   private marks: { o: THREE.Group; ring: THREE.MeshBasicMaterial; fill: THREE.MeshBasicMaterial }[] = []; private mi = 0; private lane!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private laneK = 0;
   private hornet: Hornet; private air: AirLane; private cargoMarks: CargoMarks;
   private theme: ThemeId = 'city'; private life: { m: THREE.MeshStandardMaterial; e: number }[] = [];
-  private wv: THREE.Object3D; private wp: Record<string, THREE.Object3D | undefined> = {}; private wb: Record<string, THREE.Vector3> = {}; private wl: Limb[] = []; private wMats: { m: THREE.MeshStandardMaterial; c: THREE.Color; e: number }[] = [];
-  /** The Weaver as drawn: distance, height, sideways speed and how much each of her moods shows. */ private w = { t: 0, on: false, rel: 0, y: 0, x: 0, vx: 0, hit: 0, up: 0, dive: 0 };
-  private qm: THREE.Object3D; private qp: Record<string, THREE.Object3D | undefined> = {}; private qMats: { m: THREE.MeshStandardMaterial; c: THREE.Color; e: number; horn: boolean; base: THREE.Color }[] = []; private heat = { value: 0.3 }; private fire = 0; private wound = 0; muzzle = new THREE.Vector3();
+  private weaver: Weaver;
+  private monarch: Queen; private fire = 0; muzzle = new THREE.Vector3();
   constructor(private scene: THREE.Scene, private track: THREE.Object3D, a: Assets) {
     for (const k of ['hive_wall', 'web_wall', 'web_pillar', 'crate_stack']) { const o = a.props.get(k); if (o) this.src[k] = o; }
     for (let i = 0; i < 4; i++) this.src['acid' + i] = makeAcid(i);
@@ -61,18 +61,7 @@ export class Actors {
       (fill.material as THREE.MeshBasicMaterial).map = softBlob(); o.add(ring, fill); o.position.y = 0.04; o.visible = false; ring.renderOrder = fill.renderOrder = 2; scene.add(o); this.marks.push({ o, ring: ring.material as THREE.MeshBasicMaterial, fill: fill.material as THREE.MeshBasicMaterial });
     }
     this.lane = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1, 1, 24).rotateX(-Math.PI / 2).translate(0, 0, -0.5), new THREE.MeshBasicMaterial({ color: '#b8388a', transparent: true, depthWrite: false })); this.lane.frustumCulled = false; this.lane.visible = false; scene.add(this.lane);
-    this.queen.visible = false; scene.add(this.queen); this.qm = a.queen; this.wv = a.weaver; this.queen.add(this.qm, this.wv); this.hornet = new Hornet(a.hornet); this.queen.add(a.hornet); this.air = new AirLane(scene); this.cargoMarks = new CargoMarks(this.track);
-    this.wv.traverse(o => { this.wp[o.name] = o; this.wb[o.name] = o.position.clone(); }); this.wl = limbs(this.wv, ['1', '2', '3', '4'], 'leg');
-    for (const m of materialsOf(this.wv) as Set<THREE.MeshStandardMaterial>) { if (m.name === 'hide' || m.name === 'gold') rim(m, MOON_RIM, 0.9, 2.6); if (m.name === 'hide') m.color.copy(WARM); if (m.name === 'eye') m.emissiveIntensity *= 0.62; if (m.emissive) this.wMats.push({ m, c: m.emissive.clone(), e: m.emissiveIntensity }); }
-    for (const k of QUEEN) this.qp[k] = this.qm.getObjectByName(k);
-    // the right crown horn gets its own copies, so it alone can go dark
-    const horn = new Map<THREE.Material, THREE.Material>(); this.qp.hornR?.traverse((o: any) => { if (o.isMesh) o.material = horn.get(o.material) ?? horn.set(o.material, o.material.clone()).get(o.material); });
-    const dark = new Set(horn.values());
-    for (const m of materialsOf(this.qm) as Set<THREE.MeshStandardMaterial>) {
-      if (m.name === 'hide') patch(m, 'heat', s => { s.uniforms.uHeat = dark.has(m) ? { value: 0 } : this.heat; s.fragmentShader = 'uniform float uHeat;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += vColor.rgb * smoothstep(.32, .95, vColor.r) * uHeat;\n#include <opaque_fragment>'); });
-      if (m.name === 'hide' || m.name === 'shell') rim(m, TEAL_RIM, 1.0, 3.1);
-      if (m.emissive) this.qMats.push({ m, c: m.emissive.clone(), e: m.emissiveIntensity, horn: dark.has(m), base: m.color.clone() });
-    }
+    this.queen.visible = false; scene.add(this.queen); this.queen.add(a.queen, a.weaver); this.monarch = new Queen(a.queen, this.queen); this.weaver = new Weaver(a.weaver, this.queen); this.hornet = new Hornet(a.hornet); this.queen.add(a.hornet); this.air = new AirLane(scene); this.cargoMarks = new CargoMarks(this.track);
     for (const k of Object.keys(this.src)) { const v = this.make(k); v.o.visible = false; if (v.shadow) v.shadow.visible = false; (this.pool[k] ??= []).push(v); } // one of each up front: shaders compile before play starts
   }
   /** Rough shape with the right footprint, only seen if a model file lacks this obstacle. */
@@ -237,7 +226,7 @@ export class Actors {
         const sc = 1.18 + beatPulse * 0.14; this.m.compose(this.p.set(e.x, e.y + Math.sin(time * 4 + e.beat * 2) * 0.05, -e.d), this.q, this.s.setScalar(sc)); for (const i of this.orbs) i.setMatrixAt(n, this.m);
         this.m.makeTranslation(e.x, 0.03, -e.d); if (e.y > 2.4) this.m.scale(this.s.setScalar(0.5)); this.orbGlow.setMatrixAt(n, this.m); n++; continue;
       }
-      if (e.kind === 'lunge') continue; // the Weaver herself
+      if (e.kind === 'lunge' || e.kind === 'wave' || e.kind === 'sweep' || e.kind === 'ray') continue; // the boss's own doing: drawn with her
       if (e.kind === 'shot' && !e.fired) { if (e.src === 'boss') bossShot = Math.min(bossShot, e.beat - 2.6 - sim.world); continue; }
       if (e.kind === 'shot' && e.src === 'boss' && !this.live.has(e.id)) this.fire = 1;
       const v = this.get(e, sim); v.stamp = stamp; const o = v.o, P = v.parts; o.position.set(e.x, e.y, -e.d);
@@ -289,9 +278,10 @@ export class Actors {
     for (const i of this.orbs) { i.count = n; i.instanceMatrix.needsUpdate = true; } this.orbGlow.count = n; this.orbGlow.instanceMatrix.needsUpdate = true;
     for (const [id, v] of this.live) if (v.stamp !== stamp) { this.retire(v); this.live.delete(id); }
     this.cargoMarks.end(); this.playGhosts(dt, time); for (let i = this.mi; i < this.marks.length; i++) this.marks[i].o.visible = false;
-    this.queen.visible = !!boss; if (!boss) this.w.on = false; this.qm.visible = boss?.kind === 'queen'; this.wv.visible = boss?.kind === 'weaver'; this.hornet.o.visible = boss?.kind === 'hornet'; if (boss?.kind !== 'hornet') { this.hornet.off(); this.air.set(0, 0, 0, 0); }
-    if (boss?.kind === 'hornet') { this.lane.visible = false; this.bossY = this.hornet.HOME; this.fire = Math.max(0, this.fire - dt / 0.45); this.hornet.update(sim, time, bossShot, this.fire); this.muzzle.copy(this.hornet.muzzle); this.bossAt.copy(this.hornet.face); const L = boss.lunge; this.air.set(L ? L.lane * LANE_W : 0, L ? this.hornet.rel : 0, L ? 1 : 0, dt); }
-    else if (boss?.kind === 'weaver') this.updateWeaver(sim, dt, time, bossShot); else { this.lane.visible = false; this.updateQueen(sim, dt, time, bossShot); }
+    this.queen.visible = !!boss; if (boss?.kind !== 'queen') { this.monarch.off(); this.monarch.o.visible = false; } this.weaver.visible = boss?.kind === 'weaver'; this.hornet.o.visible = boss?.kind === 'hornet'; if (boss?.kind !== 'hornet') { this.hornet.off(); if (boss?.kind !== 'queen') this.air.set(0, 0, 0, 0); }
+    if (boss?.kind === 'hornet') { this.bossY = this.hornet.HOME; this.fire = Math.max(0, this.fire - dt / 0.45); this.hornet.update(sim, time, bossShot, this.fire); this.muzzle.copy(this.hornet.muzzle); this.bossAt.copy(this.hornet.face); const L = boss.lunge, up = L?.air ? L : null; this.air.set(up ? up.lane * LANE_W : 0, up ? this.hornet.rel : 0, up ? 1 : 0, dt); this.roadLane(sim, this.hornet.rel, dt, time); }
+    else if (boss?.kind === 'weaver') { this.fire = Math.max(0, this.fire - dt / 0.45); this.weaver.update(sim, time, bossShot, this.fire); this.bossY = this.weaver.HOME; this.muzzle.copy(this.weaver.muzzle); this.bossAt.copy(this.weaver.face); this.roadLane(sim, this.weaver.rel, dt, time); } else this.lane.visible = false;
+    if (boss?.kind === 'queen') { const q = this.monarch, L = boss.lunge; this.fire = Math.max(0, this.fire - dt / 0.45); q.update(sim, time, bossShot, this.fire); this.bossY = q.HOME + 2.4; this.muzzle.copy(q.muzzle); this.bossAt.copy(q.target); this.air.set(L ? L.x : 0, L ? q.rel : 0, L ? 1 : 0, dt); }
 
     // timing ring: closes on the next thing you can punch or parry, white-hot exactly when to act
     let act = sim.phase === 'run' ? sim.threat(sim.lane, 34) : null;
@@ -306,88 +296,9 @@ export class Actors {
       this.target.material.color.set(brute ? '#ffd23f' : t.e.kind === 'shot' ? '#46dcff' : t.e.kind === 'cocoon' ? '#ffe9c4' : '#ff5fb0').lerp(WHITE, hot ? 1 : 0).multiplyScalar(hot ? 1.7 : 1.1); this.target.material.opacity = (1 - f) * 0.9;
     }
   }
-  private updateQueen(sim: Sim, dt: number, time: number, nextShot: number) {
-    const b = sim.boss, q = this.qm, Q = this.qp; this.bossY = QUEEN_Y; q.visible = !!b && !(b.state === 'dying' && b.t > 1.7); this.fire = Math.max(0, this.fire - dt / 0.45);
-    if (!b || !q.visible) { this.wound = this.fire = 0; return; }
-    const ease = (a: number, b: number, k: number) => a + (b - a) * (1 - Math.exp(-k * dt)), ramp = (x: number, a: number, c: number) => THREE.MathUtils.smoothstep(x, a, c);
-    const dying = b.state === 'dying', d = dying ? b.t : 0, h = Math.max(0, 1 - b.hitT / 0.45), kick = h * h, hurt = !dying && b.hp <= b.max / 2;
-    this.wound = ease(this.wound, hurt || dying ? 1 : 0, 3); const w = this.wound;
-    // a limp spasm every now and then once she is losing
-    const spasm = w * Math.max(0, Math.sin(time * 2.3) * Math.sin(time * 5.1) - 0.45) * 1.8, tw = spasm * Math.sin(time * 47);
-    const breath = Math.sin(time * (1.5 + w * 1.3)), entry = b.state === 'in' ? 1 : 0, ch = nextShot < 1.4 && !dying ? 1 - Math.max(0, nextShot) / 1.4 : 0, open = ch * ch * (3 - 2 * ch), snap = this.fire;
-    // death: thrown back and convulsing, then the light inside takes over and she collapses into it
-    const throe = dying ? ramp(d, 0, 0.18) : 0, burn = ramp(d, 0.35, 1.25), implode = ramp(d, 1.2, 1.68), shake = throe * (1 - implode) * 0.28 + kick * 0.3;
-    q.position.set(b.x + Math.sin(time * 70) * shake, QUEEN_Y + breath * 0.22 + Math.sin(time * 0.83) * 0.12 + kick * 0.45 - w * 0.12 * (1 - throe) + throe * 0.9 + burn * 0.8 + Math.cos(time * 83) * shake * 0.6, -b.rel - kick * 2.6 + snap * 0.7 - throe * 1.2);
-    q.rotation.set(0.04 - kick * 0.3 - throe * 0.35 + snap * 0.07 + implode * 0.5, tw * 0.06 + implode * 3.5, -b.x * 0.045 + Math.sin(time * 1.1) * 0.025 + tw * 0.05 + w * 0.035 + Math.sin(d * 9) * throe * 0.12);
-    q.scale.setScalar(Math.max(0.01, QUEEN_S * (1 + kick * 0.05 + burn * 0.08) * (1 - implode)));
-    const bs = 1 + breath * 0.018; Q.body?.scale.set(bs, 1 + breath * 0.012, bs * 1.01);
-    // mantle: slow sweep, spread wide on the way in, drawn up while charging, blown open by a hit
-    const lift = 0.05 + breath * 0.07 + open * 0.16 - snap * 0.2 + kick * 0.32 + entry * 0.2 + throe * 0.35 - burn * 0.75, sweep = -0.1 + Math.sin(time * 1.5 - 0.8) * 0.05 + snap * 0.22 - kick * 0.3;
-    rot(Q.wingL, 0, -sweep, lift - w * 0.16 + tw * 0.2); rot(Q.wingR, 0, sweep, -lift);
-    // claws: idle menace, pulled wide with talons spread as the shot builds, then snapped forward
-    const cy = open * 0.34 - snap * 0.3 + kick * 0.3 + throe * 0.5 - burn * 0.6, cx = -open * 0.3 - snap * 0.22 - kick * 0.35 - throe * 0.7 + burn * 1.1, i1 = Math.sin(time * 1.3) * 0.08, i2 = Math.sin(time * 1.3 + 1.9) * 0.08;
-    rot(Q.clawL, cx + i1 + tw * 0.15, cy + i2 * 0.6, i1 * 0.6); rot(Q.clawR, cx + i2 + w * 0.12, -cy - i1 * 0.6, -i2 * 0.6);
-    const spread = open * 0.75 - snap * 0.55 + kick * 0.5 + throe * 0.8 + entry * 0.5, flex = Math.sin(time * 2.1) * 0.09;
-    rot(Q.fingL, -spread + flex, 0, 0); rot(Q.fingR, -spread - flex + tw * 0.4, 0, 0); rot(Q.thumbL, spread * 0.8 + flex, 0, 0); rot(Q.thumbR, spread * 0.8 - flex, 0, 0);
-    rot(Q.jaw, 0.04 + open * 0.42 + snap * 0.3 + entry * 0.55 + kick * 0.45 + throe * 0.6, 0, 0); rot(Q.head, 0.1 - open * 0.16 + snap * 0.22 - kick * 0.32 - throe * 0.45 + breath * 0.025, Math.sin(time * 0.9) * 0.05 + tw * 0.14, -Math.sin(time * 1.1) * 0.03 + w * 0.07 + tw * 0.08);
-    rot(Q.hornR, 0, 0, -w * 0.22 + tw * 0.03); rot(Q.abdomen, Math.sin(time * 1.5 - 1) * 0.07 + kick * 0.25 - throe * 0.3, 0, tw * 0.1);
-    // light: white flash on a hit, eyes and talons brighten with the charge, the broken horn gutters out
-    const flash = (b.hitT < 0.13 && !dying ? 1 : 0) + (dying ? burn * 1.4 + (d < 0.35 && Math.sin(d * 70) > 0.3 ? 0.8 : 0) : 0); this.heat.value = 0.24 + open * 0.3 + snap * 0.25 + breath * 0.05 + burn * 2;
-    const gutter = 1 - w * (0.93 - 0.35 * Math.max(0, Math.sin(time * 31) * Math.sin(time * 7) - 0.5));
-    for (const x of this.qMats) {
-      if (flash > 0) { x.m.emissive.copy(x.c).lerp(WHITE, dying ? 0.45 : 0.85); x.m.emissiveIntensity = Math.max(x.e * 0.8, 0.42 * flash); }
-      else { x.m.emissive.copy(x.c); x.m.emissiveIntensity = x.e * (1 + open * 0.8 + snap * 0.4) * (x.horn ? gutter : 1 - spasm * 0.3); }
-      if (x.horn) x.m.color.copy(x.base).multiplyScalar(1 - w * (x.m.name === 'bioGlow' ? 0.88 : 0.66));
-    }
-    q.updateMatrixWorld(true); Q.muzzle?.getWorldPosition(this.muzzle); this.bossAt.set(q.position.x, q.position.y, q.position.z);
-  }
-  private updateWeaver(sim: Sim, _dt: number, time: number, nextShot: number) {
-    const b = sim.boss!, dt = clamp(sim.time - this.w.t, 0, 0.1); this.w.t = sim.time; // the hit-stop holds her too
-    const q = this.wv, W = this.wp, B = this.wb, s = this.w, dying = b.state === 'dying', d = dying ? b.t : 0; this.fire = Math.max(0, this.fire - dt / 0.45); this.bossY = WEAVER_Y;
-    if (!s.on) { s.on = true; s.rel = b.rel; s.y = WEAVER_Y + 16; s.x = b.x; s.vx = s.hit = s.up = s.dive = 0; this.wound = this.fire = 0; }
-    const to = (a: number, c: number, k: number) => a + (c - a) * (1 - Math.exp(-k * dt)), L = b.lunge, u = L ? 1 - (L.beat - sim.world) / T.lungeLead : 0, road = L ? L.d - sim.dist : 99;
-    const entry = b.state === 'in' ? smooth(b.rel, T.bossRel + 2, 80) : 0, h = Math.max(0, 1 - b.hitT / 0.5), kick = dying ? 0 : h * h, w = this.wound = to(this.wound, dying || b.hp <= b.max / 2 ? 1 : 0, 3);
-    const near = smooth(14 - s.rel, 0, 9); if (b.hitT < 0.05 && near > 0.2) s.hit = 1; s.hit = to(s.hit, 0, 1.9);
-    // lunge: rears up, drops along her thread, meets the lane well before the punch, and rides it in
-    const rear = L ? smooth(u, 0, 0.2) * (1 - smooth(u, 0.3, 0.48)) : 0, fall = L ? smooth(u, 0.32, 0.74) : 0;
-    if (L) { const k = Math.min(1, u / 0.76); s.rel = to(s.rel, mix(T.bossRel, road, k ** 2.3), 40); } else s.rel = to(s.rel, b.rel, s.rel < b.rel - 0.5 ? (s.hit > 0.2 ? 3.6 : 5.5) : 14);
-    const away = !L && !dying && s.rel < 16 ? 1 : 0; s.up = to(s.up, L && road < 0.4 ? 1 : away * (s.hit > 0.2 ? 0.25 : 1), s.hit > 0.2 ? 3 : away || L ? 9 : 3.4); s.dive = L ? fall : to(s.dive, 0, 7);
-    const breath = Math.sin(time * (1.4 + w)), ch = nextShot < 1.4 && !dying && !L ? 1 - Math.max(0, nextShot) / 1.4 : 0, open = ch * ch * (3 - 2 * ch), snap = this.fire, S = mix(1.24, 0.92, s.dive);
-    const vx = (b.x - s.x) / Math.max(dt, 1e-3); s.x = b.x; s.vx = to(s.vx, clamp(vx, -9, 9), 5);
-    // death: thrown back, the thread snaps, she drops, bounces once and rolls over the edge into the mist
-    const throe = smooth(d, 0, 0.16), snapT = Math.max(0, d - 0.42), drop = dying ? Math.min(1, snapT / 0.46) : 0, off = smooth(d, 0.9, 1.95), side = s.x < 0 ? -1 : 1, curl = smooth(d, 0.5, 0.95);
-    if (!dying) s.y = to(s.y, WEAVER_Y + entry * 15 + rear * 1.5 + s.up * 8 - s.dive * (WEAVER_Y - 2.55) * (1 - s.up * 0.8), L ? 26 : entry ? 9 : 12);
-    const shake = (dying ? throe * (1 - drop) * 0.3 : 0) + kick * 0.22, bob = (1 - s.dive) * (breath * 0.2 + Math.sin(time * 0.77) * 0.14), bounce = d > 0.88 ? Math.sin(Math.min(1, (d - 0.88) / 0.42) * Math.PI) * 1.3 : 0;
-    q.visible = !(dying && d > 2.1);
-    q.position.set(s.x + Math.sin(time * 71) * shake + side * off * 9, (dying ? mix(s.y + throe * 1.1, 1.75, drop * drop) + bounce - off * off * 13 : s.y + bob + kick * 0.5) + Math.cos(time * 83) * shake * 0.6, -s.rel - kick * 1.6 - throe * 1.4 + snap * 0.6);
-    q.rotation.set(-0.04 - rear * 0.42 - s.dive * 0.62 - kick * 0.2 - s.hit * (dying ? 0.15 : 0.28) - throe * 0.25 * (1 - drop) + drop * 0.1 + snap * 0.12 + s.up * 0.35 * (1 - s.hit), 0, clamp(-s.vx * 0.035, -0.3, 0.3) + Math.sin(time * 0.95) * 0.045 * (1 - s.dive) + s.hit * Math.sin(b.hitT * 9) * 0.45 - side * off * 3.6 + Math.sin(d * 11) * throe * (1 - drop) * 0.15);
-    q.scale.setScalar(S * (1 + kick * 0.05)); const flat = d > 0.88 ? Math.exp(-(d - 0.88) * 9) * 0.25 : 0; W.body?.scale.set(1 + flat, 1 - flat, 1 + flat); q.updateMatrixWorld(true);
-    if (W.thread) { W.thread.quaternion.copy(q.quaternion).invert(); W.thread.position.y = B.thread.y + snapT * 10 + snapT * snapT * 60; W.thread.visible = snapT < 0.8; W.thread.rotation.z += Math.sin(time * 40) * snapT * 0.3; }
-    rot(W.abdomen, Math.sin(time * 1.4 - 1) * 0.045 + open * 0.14 - snap * 0.2 + kick * 0.2 + s.dive * 0.12 - rear * 0.1, 0, Math.sin(time * 0.95 - 0.7) * 0.05 + tilt(w, time)); const swell = 1 + breath * 0.012 + open * 0.05 - snap * 0.04; W.abdomen?.scale.set(swell, 2 - swell, swell);
-    // face: she keeps her eyes on him; the brows do the talking
-    const look = clamp(Math.atan2(sim.x - s.x, Math.max(6, s.rel)) * 1.3, -0.5, 0.5), shock = Math.max(kick, s.hit > 0.25 ? 1 : 0, throe * (1 - curl)), blink = Math.pow(Math.max(0, Math.sin(time * 1.15)), 60);
-    rot(W.head, 0.04 - open * 0.2 + snap * 0.35 - rear * 0.1 - s.dive * -0.42 - shock * 0.3 + breath * 0.025, look * (1 - shock), Math.sin(time * 1.05) * 0.05 + w * 0.05 * Math.sin(time * 3.1)); rot(W.crown, -shock * 0.12, 0, w * 0.16 + Math.sin(time * 1.05 - 0.6) * 0.03); if (W.crown) W.crown.position.y = B.crown.y + shock * 0.3 + kick * 0.25;
-    const brow = 0.1 * Math.max(open, rear, s.dive) - shock * 0.55; for (const [n, g] of [['browL', 1], ['browR', -1]] as const) { rot(W[n], 0, 0, g * (brow + (w * 0.12))); if (W[n]) W[n]!.position.y = B[n].y + shock * 0.3 - blink * 0.32 - Math.max(open, s.dive) * 0.05; }
-    const bite = open * 0.42 + snap * 0.25 + rear * 0.5 + s.dive * 0.55 + shock * 0.45 + entry * 0.5 + Math.max(0, Math.sin(time * 2.7)) * 0.07; rot(W.jawL, -bite * 0.3, 0, bite); rot(W.jawR, -bite * 0.3, 0, -bite); if (W.spit) { W.spit.scale.setScalar(Math.max(0.001, open * (1.05 + Math.sin(time * 38) * 0.08) * (1 - snap))); W.spit.position.z = B.spit.z + open * 0.25; }
-    // arms: knead the air, open wide as a shot builds, reach for him in the lunge
-    const arm = (x: number, y: number, z: number, k: number) => { A.x += (x - A.x) * k; A.y += (y - A.y) * k; A.z += (z - A.z) * k; };
-    for (let i = 0; i < this.wl.length; i++) {
-      const g = i & 1 ? -1 : 1, n = i >> 1, l = this.wl[i], ph = time * 1.9 + i * 1.7;
-      if (!n) {
-        A.set(2.65 + Math.sin(ph) * 0.18, -1.0 + Math.sin(ph * 1.3) * 0.3, 2.95 + Math.cos(ph) * 0.25); arm(3.7, 0.9 + Math.sin(time * 30) * 0.05, 2.5, open); arm(1.5, -1.3, 4.0, snap); arm(3.4, 3.2, 1.9, Math.max(rear, entry)); arm(2.45, 0.1, 3.1, s.dive * (1 - s.up)); arm(3.6, 2.3 + Math.sin(time * 26 + i) * 0.4, 0.8, Math.max(kick, s.hit * 0.9, throe)); arm(0.9, -0.9, 1.6, curl);
-        A.x *= g; l.reach(A); continue;
-      }
-      // feet keep hold of the kerbs, one letting go at a time to find a new grip
-      const step = Math.pow(Math.max(0, Math.sin(sim.world * Math.PI + i * 2.4)), 6), free = clamp(Math.max(entry * 1.3, s.up, s.hit, throe, kick * 0.35), 0, 1);
-      N.set(g * (5.35 + (n === 3 ? 0.5 : 0)), 0.62 + step * 0.9 + rear * (n === 2 ? 1.6 : 0.5), q.position.z + (n === 2 ? 1.5 : n === 3 ? -0.5 : -2.6) + step * 0.5 + s.dive * 0.8); q.worldToLocal(N); A.copy(N);
-      const wave = Math.sin(time * (free > 0.6 ? 13 : 2.2) - n * 1.1 + (i & 1)); arm(g * (6.1 + wave * 0.3), mix(-2.4, 0.7, s.hit) + wave * 0.9 - n * 0.4, (n - 3) * -1.8 + wave * 0.4, free); arm(g * 0.75, -2.6 + Math.sin(time * 34 + i) * 0.12, (3 - n) * 0.5, curl); l.reach(A);
-    }
-    const spread = open * 0.5 - snap * 0.4 + rear * 0.6 + s.dive * 0.55 + shock * 0.5, flex = Math.sin(time * 2.4) * 0.1; for (const g of ['L', 'R']) { rot(W['fing' + g], -spread + flex, 0, 0); rot(W['thumb' + g], spread * 0.9 - flex, 0, 0); }
-    const flash = (b.hitT < 0.14 && !dying ? 1 : 0) + (dying && d < 0.42 && Math.sin(d * 70) > 0.2 ? 0.9 : 0), hot = 1 + open * 0.8 + snap * 0.5 + Math.max(rear, s.dive) * 0.25; // eyes and the heart of the diamond say what is coming
-    for (const x of this.wMats) if (flash > 0) { x.m.emissive.copy(x.c).lerp(FLASH, 0.75); x.m.emissiveIntensity = x.c.getHex() ? x.e : 0.26 * flash; } else { x.m.emissive.copy(x.c); x.m.emissiveIntensity = x.e * hot * (1 - curl * 0.8); }
-    this.laneK = to(this.laneK, L && road > -0.5 ? 1 : 0, L ? 9 : 14); this.lane.visible = this.laneK > 0.02; if (this.lane.visible) { if (L) { this.lane.position.set(L.lane * LANE_W, 0.045, 1); this.lane.scale.z = Math.max(3, s.rel + 1); } this.lane.material.opacity = this.laneK * (0.17 + 0.05 * Math.sin(time * 22) + (L ? 0.08 * u : 0)); }
-    q.updateMatrixWorld(true); W.muzzle?.getWorldPosition(this.muzzle); W.head?.getWorldPosition(this.bossAt);
+  /** The whole lane lights up on the road while the boss dives down it. */
+  private roadLane(sim: Sim, rel: number, dt: number, time: number) {
+    const b = sim.boss!, L = b.lunge && !b.lunge.air && b.lunge.d - sim.dist > -0.5 ? b.lunge : null, u = L ? 1 - (L.beat - sim.world) / T.lungeLead : 0; this.laneK += ((L ? 1 : 0) - this.laneK) * (1 - Math.exp(-(L ? 9 : 14) * dt)); this.lane.visible = this.laneK > 0.02; if (!this.lane.visible) return;
+    if (L) { this.lane.position.set(L.lane * LANE_W, 0.045, 1); this.lane.scale.z = Math.max(3, rel + 1); } this.lane.material.opacity = this.laneK * (0.2 + 0.05 * Math.sin(time * 22) + (L ? 0.1 * u : 0));
   }
 }
-/** A shudder now and then once she is losing. */
-const tilt = (w: number, time: number) => w * Math.max(0, Math.sin(time * 2.3) * Math.sin(time * 5.1) - 0.45) * Math.sin(time * 47) * 0.18;

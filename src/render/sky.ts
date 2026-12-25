@@ -22,12 +22,13 @@ export interface Mood {
   /** 1 = the Weaver sits in her web in front of the moon, 0 = she has climbed down behind the skyline. `threat` is her size. */ weaver: number;
   /** 1 = harbour family (small sun, islands, sea of clouds). There `cloud` and `halo` are the lit and the shaded side of what hangs in the sky. */ port: number;
   /** 0..1 thunderheads closing in from both sides. */ storm: number; /** 0..1 they join into a ring around an open circle. */ eye: number;
+  /** Size of that open circle. */ open: number; /** 0..1 the Queen's fury: more clouds glow from inside, the ring turns faster, embers rise beside the road. */ fury: number;
 }
 /** The sunset family keeps the opening night's moon, unseen, so a change of level only fades it in. */
-const DAY = { night: 0, moonX: 0.085, moonY: 0.165, moonR: 0.13, moonI: 1, halo: '#8fa3b8', weaver: 1, port: 0, storm: 0, eye: 0 };
+const DAY = { night: 0, moonX: 0.085, moonY: 0.165, moonR: 0.13, moonI: 1, halo: '#8fa3b8', weaver: 1, port: 0, storm: 0, eye: 0, open: 1, fury: 0 };
 const NIGHT = { ...DAY, night: 1, disc: 0, aura: 0, embers: 0 };
 const PORT = { ...DAY, port: 1, threat: 0, stars: 0, aura: 0, embers: 0 };
-export const MOODS: Record<'city' | 'siege' | 'hive' | 'victory' | 'moon' | 'silk' | 'lair' | 'dawn' | 'harbor' | 'storm' | 'eye' | 'clear', Mood> = {
+export const MOODS: Record<'city' | 'siege' | 'hive' | 'victory' | 'moon' | 'silk' | 'lair' | 'dawn' | 'harbor' | 'storm' | 'eye' | 'wrath' | 'clear', Mood> = {
   city: {
     ...DAY, zenith: '#1c4c62', mid: '#3a7686', low: '#c98a80', horizon: '#ffae5c', haze: '#a98489', fogNear: 34, fogFar: 235,
     cloud: '#ffc096', mistLit: '#5a9496', mistDark: '#20505a', sun: '#ffcf9c', sunI: 2.8, disc: 1, fill: '#a9c6ea', fillI: 1.25, hemi: 0.95, env: 0.62,
@@ -41,12 +42,12 @@ export const MOODS: Record<'city' | 'siege' | 'hive' | 'victory' | 'moon' | 'sil
   hive: {
     ...DAY, zenith: '#0a1c38', mid: '#0f3a52', low: '#1d5a68', horizon: '#3f8f92', haze: '#3a4a72', fogNear: 26, fogFar: 190,
     cloud: '#2f7280', mistLit: '#7a5490', mistDark: '#2a2450', sun: '#ffc09a', sunI: 2.0, disc: 0, fill: '#7fb4e6', fillI: 1.35, hemi: 0.9, env: 0.6,
-    threat: 1, stars: 1, aura: 1, embers: 1, shadows: '#747e98', lights: '#857f78', contrast: 0.24,
+    threat: 0.6, stars: 1, aura: 1, embers: 1, shadows: '#747e98', lights: '#857f78', contrast: 0.24,
   },
   victory: {
     ...DAY, zenith: '#125a78', mid: '#3f8c9c', low: '#eda284', horizon: '#ffc468', haze: '#b9969a', fogNear: 38, fogFar: 245,
     cloud: '#ffd4ac', mistLit: '#62b2b2', mistDark: '#1a5f6c', sun: '#ffd8a8', sunI: 3.1, disc: 1, fill: '#b4cdea', fillI: 1.3, hemi: 1.0, env: 0.66,
-    threat: 0, stars: 0.15, aura: 0, embers: 0, shadows: '#7c8492', lights: '#867f75', contrast: 0.2,
+    threat: 0.45, stars: 0.15, aura: 0, embers: 0, shadows: '#7c8492', lights: '#867f75', contrast: 0.2,
   },
   moon: {
     ...NIGHT, zenith: '#0e2838', mid: '#1f4353', low: '#406473', horizon: '#8a9bb0', haze: '#5d6b88', fogNear: 34, fogFar: 235,
@@ -79,10 +80,17 @@ export const MOODS: Record<'city' | 'siege' | 'hive' | 'victory' | 'moon' | 'sil
     cloud: '#93828f', mistLit: '#ab9ca8', mistDark: '#5a4e5e', sun: '#eadccf', sunI: 2.15, disc: 0, fill: '#b4bac8', fillI: 1.3, hemi: 0.92, env: 0.62,
     shadows: '#7a8094', lights: '#857f79', contrast: 0.22, halo: '#443a47', storm: 1,
   },
+  /** The Queen hovers inside the ring: the opening stays the palest thing in a dark sky. */
   eye: {
-    ...PORT, zenith: '#6b7f86', mid: '#8ea6a9', low: '#cbc1b8', horizon: '#e4d2c2', haze: '#877c85', fogNear: 28, fogFar: 200,
-    cloud: '#85757f', mistLit: '#9a8e96', mistDark: '#4f4650', sun: '#f0e0d0', sunI: 2.15, disc: 0, fill: '#b4bac9', fillI: 1.35, hemi: 0.92, env: 0.62,
-    shadows: '#7a7f94', lights: '#867f78', contrast: 0.22, halo: '#403840', storm: 1, eye: 1,
+    ...PORT, zenith: '#4a5d66', mid: '#728a8e', low: '#a59c98', horizon: '#c9b3a4', haze: '#6c616d', fogNear: 28, fogFar: 200,
+    cloud: '#6a5f66', mistLit: '#83787f', mistDark: '#403a43', sun: '#eedccd', sunI: 2.1, disc: 0, fill: '#b2b8ca', fillI: 1.35, hemi: 0.92, env: 0.62,
+    shadows: '#7a7e94', lights: '#867f78', contrast: 0.22, halo: '#2b252f', storm: 1, eye: 1, open: 1.28,
+  },
+  /** Her third phase: the storm closes in. */
+  wrath: {
+    ...PORT, zenith: '#3f444f', mid: '#686c77', low: '#8d7c84', horizon: '#aa8f8d', haze: '#5b5058', fogNear: 27, fogFar: 192,
+    cloud: '#5c5159', mistLit: '#6e636b', mistDark: '#352f37', sun: '#ecd3c8', sunI: 2.05, disc: 0, fill: '#b0b2ca', fillI: 1.38, hemi: 0.92, env: 0.62,
+    shadows: '#7b7c8e', lights: '#867e79', contrast: 0.22, halo: '#272228', storm: 1, eye: 1, open: 1.08, fury: 1, embers: 0.8,
   },
   /** The harbour's victory: the storm is gone. */
   clear: {
@@ -149,7 +157,7 @@ export class Sky {
     mistLit: { value: new THREE.Color() }, mistDark: { value: new THREE.Color() }, sunC: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uGlow: { value: glowU },
     sunDir: { value: SUN_SKY }, time: { value: 0 }, scroll: { value: 0 }, uBend: bend, noise: { value: this.noise },
     /** disc, threat, stars, aura */ k: { value: new THREE.Vector4() }, embers: { value: 0 }, aspect: { value: 1 }, px: { value: 900 }, fogFar: { value: 200 },
-    /** x, y, radius, brightness */ moonP: { value: new THREE.Vector4() }, halo: { value: new THREE.Color() }, /** family 0..1, Weaver present 0..1 */ night: { value: new THREE.Vector2() }, /** harbour family, storm, eye */ port: { value: new THREE.Vector3() }, /** cloud sea: cards, metres between them */ sea: { value: new THREE.Vector2(SEA.n, SEA.len / SEA.n) },
+    /** x, y, radius, brightness */ moonP: { value: new THREE.Vector4() }, halo: { value: new THREE.Color() }, /** family 0..1, Weaver present 0..1 */ night: { value: new THREE.Vector2() }, /** harbour family, storm, eye */ port: { value: new THREE.Vector3() }, /** size of the opening, fury, angle of the ring */ ring: { value: new THREE.Vector3(1, 0, 0) }, /** cloud sea: cards, metres between them */ sea: { value: new THREE.Vector2(SEA.n, SEA.len / SEA.n) },
     planet: { value: blank() }, hive: { value: blank() }, clouds: { value: blank() }, ruins: { value: blank() }, port_sea: { value: blank() }, port_sky: { value: blank() },
   };
   private dome: THREE.Mesh; private veil: THREE.Mesh; private puffs: THREE.Mesh; private embers: THREE.Points; private sea: THREE.Mesh; private simple = false;
@@ -164,7 +172,7 @@ export class Sky {
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false, uniforms: U,
       vertexShader: `varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=vec4(p.xy,p.w*.999999,p.w); }`,
-      fragmentShader: /* glsl */`varying vec3 vD; uniform vec3 zenith,mid,low,horizon,cloud,mistLit,mistDark,sunC,sunDir; uniform float time,aspect; uniform vec4 k,moonP; uniform vec3 halo; uniform vec2 night; uniform vec3 port; uniform sampler2D noise,planet,hive,clouds,ruins,port_sea,port_sky; ${HAZE}
+      fragmentShader: /* glsl */`varying vec3 vD; uniform vec3 zenith,mid,low,horizon,cloud,mistLit,mistDark,sunC,sunDir; uniform float time,aspect; uniform vec4 k,moonP; uniform vec3 halo; uniform vec2 night; uniform vec3 port,ring; uniform sampler2D noise,planet,hive,clouds,ruins,port_sea,port_sky; ${HAZE}
         float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
         float box(vec2 u){ vec2 a=step(vec2(0.),u)*step(u,vec2(1.)); return a.x*a.y; }
         float card(vec2 q, vec2 c, vec2 s, vec2 cell){ vec2 u=(q-c)/s+.5; return texture2D(clouds,(clamp(u,0.,1.)+cell)*.5).r*box(u); }
@@ -218,9 +226,9 @@ export class Sky {
             if(port.y<1.){ vec2 a=isle(q,vec2(-.40*sx,.205+.003*sin(time*.21)),.135*sz,0.); c=mix(c,mix(mix(mistDark,mistLit,a.x),mix(hz,mid,.35),.62),a.y*.9);
               a=isle(q,vec2(.03*sx,.150+.002*sin(time*.27+2.)),.055*sz,1.); c=mix(c,mix(mix(mistDark,mistLit,a.x),hz,.72),a.y*.9); a=isle(q,vec2(.56*sx,.185+.003*sin(time*.18+4.)),.075*sz,1.); c=mix(c,mix(mix(mistDark,mistLit,a.x),mix(hz,mid,.2),.70),a.y*.9);
               float ci=card(q,vec2(.12+dr,.300),vec2(.62,.075),vec2(0.,1.))*.8+card(q,vec2(-.42+dr*.8,.335),vec2(.70,.08),vec2(1.,1.))*.7+card(q,vec2(.62+dr*.6,.255),vec2(.6,.06),vec2(1.,0.))*.8+card(q,vec2(-.20+dr*.7,.235),vec2(.40,.035),vec2(0.,0.))*.6; c=mix(c,cloud,min(.7,ci*.62)); }
-            if(port.y>0.){ float wide=smoothstep(.385,1.05,hw), S=mix(1.10,1.42,wide)*(1.+.6*(1.-port.z)), an=time*.012, cs=cos(an), sn=sin(an); mat2 R=mat2(cs,sn,-sn,cs); vec2 o=q-vec2(0.,mix(.050,.095,wide)); float r=length(o)/S;
+            if(port.y>0.){ float wide=smoothstep(.385,1.05,hw), S=mix(1.10,1.42,wide)*(1.+.6*(1.-port.z))*ring.x, an=ring.z, cs=cos(an), sn=sin(an); mat2 R=mat2(cs,sn,-sn,cs); vec2 o=q-vec2(0.,mix(.050,.095,wide)); float r=length(o)/S;
               c=mix(c,mix(halo,cloud,.75*texture2D(noise,q*.7+time*.001).g),port.z*smoothstep(.0,.08,q.y)); // no clear sky outside the ring
-              float far=1.-port.y, fl=spark(q,hw,0.)+spark(q,hw,.43); vec2 W=vec2(mix(.30,.66,wide),mix(.50,.74,wide));
+              float far=1.-port.y, fl=spark(q,hw,0.)+spark(q,hw,.43); if(ring.y>0.) fl=(fl+ring.y*(spark(q,hw,.21)+spark(q,hw,.66)+spark(q,hw,.85)))*(1.-.35*ring.y); vec2 W=vec2(mix(.30,.66,wide),mix(.50,.74,wide));
               for(int i=0;i<4;i++){ float back=i<2?1.:0., sd=mod(float(i),2.)<.5?1.:-1.; vec2 s=W*(back>.5?(sd>0.?vec2(.86,1.55):vec2(.80,1.75)):(sd>0.?vec2(1.):vec2(.90,1.26))); // far pair first, then the near one
                 vec2 u=vec2(q.x*sd+hw*mix(1.04,.80,back)+far*W.x*mix(1.1,.8,back)+.008*sin(time*.13+float(i)*2.),q.y+mix(.13,.10,back)-.012*float(i))/s; if(u.x>1.||u.y<0.||u.y>1.) continue;
                 vec2 a=pic(port_sky,u,vec2(0.),vec2(.3798,.992),dFdx(q)*sd/s,dFdy(q)/s); vec3 b=mix(halo,cloud,smoothstep(.12,.92,a.x))+${GLOW}*fl*(.35+a.x)*.55; b=mix(b,hz,mix(.10,.42,back)+.35*smoothstep(.35,.0,u.y)); c=mix(c,b,a.y*smoothstep(0.,.3,port.y)); }
@@ -284,12 +292,12 @@ export class Sky {
     const sg = new THREE.InstancedBufferGeometry(); sg.index = base.index; sg.attributes.position = base.attributes.position; sg.attributes.uv = base.attributes.uv; sg.instanceCount = SEA.n;
     sg.setAttribute('slot', new THREE.InstancedBufferAttribute(Float32Array.from({ length: SEA.n }, (_, i) => i), 1));
     this.sea = new THREE.Mesh(sg, new THREE.ShaderMaterial({ uniforms: U, fog: false, transparent: true, depthWrite: false,
-      vertexShader: /* glsl */`${BEND_PARS} attribute float slot; uniform float time,scroll; uniform vec2 sea; uniform vec3 port; varying vec2 vUv,vL; varying vec4 vI; varying vec3 vW;
+      vertexShader: /* glsl */`${BEND_PARS} attribute float slot; uniform float time,scroll; uniform vec2 sea; uniform vec3 port,ring; varying vec2 vUv,vL; varying vec4 vI; varying vec3 vW;
         float h1(float n){ return fract(sin(n*12.9898)*43758.5453); }
         void main(){ float id=mod(slot-floor(scroll/sea.y),977.), z=12.-(sea.x-slot)*sea.y+mod(scroll,sea.y), a=h1(id), b=h1(id+.37), c=h1(id+.71), far=pow(a,1.35), side=mod(id,2.)<.5?-1.:1.;
           float w=13.+13.*far+7.*b, d0=smoothstep(30.,150.,-z); vec3 p=vec3(side*(9.5+w*.12+far*(62.+70.*d0))+sin(time*.07+b*40.)*2.2,-9.4+1.9*c+3.4*far+sin(time*.17+c*20.)*.3,z); vW=p; vec4 mvPosition=viewMatrix*vec4(p,1.); ${BEND_APPLY}
           float d=-mvPosition.z; mvPosition.xy+=vec2(position.x,position.y+.5)*vec2(w,w*.54); vUv=vec2(b<.5?uv.x:1.-uv.x,uv.y); vL=vec2(uv.x-.5,uv.y); vI=vec4(vec2(floor(c*1.999),1.+floor(fract(c*7.)*1.999))*vec2(.5,1./3.),smoothstep(6.,20.,d)*smoothstep(12.-sea.x*sea.y,40.-sea.x*sea.y,z),d);
-          float t=time/6.+a*5., n=floor(t), f=fract(t); vW.y=port.y*step(.90,h1(id+n*3.1))*smoothstep(0.,.16,f)*(1.-smoothstep(.16,.6,f)); gl_Position=projectionMatrix*mvPosition; }`,
+          float t=time/6.+a*5., n=floor(t), f=fract(t); vW.y=port.y*(1.-.4*ring.y)*step(.90-.10*ring.y,h1(id+n*3.1))*smoothstep(0.,.16,f)*(1.-smoothstep(.16,.6,f)); gl_Position=projectionMatrix*mvPosition; }`,
       fragmentShader: /* glsl */`varying vec2 vUv,vL; varying vec4 vI; varying vec3 vW; uniform sampler2D port_sea; uniform float fogFar; uniform vec3 mistLit,mistDark,sunC,port; ${HAZE}
         void main(){ vec4 t=texture2D(port_sea,vI.xy+vUv*vec2(.5,1./3.)); float al=t.a*vI.z*smoothstep(.5,1.,port.x); if(al<.004) discard; float l=t.r/max(t.a,.02); vec2 v=vW.xz-cameraPosition.xz;
           float lit=smoothstep(.34,.96,l)*(.34+.66*smoothstep(.12,.75,vUv.y)), az=pow(max(dot(normalize(v),${SUN_H}),0.),5.); vec3 c=mix(mistDark,mistLit,lit); c+=sunC*lit*lit*(.03+.10*az)*(1.-.7*port.y);
@@ -299,9 +307,9 @@ export class Sky {
 
     const E = 110, eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: E * 3 }, rnd), 3));
     this.embers = new THREE.Points(eg, new THREE.ShaderMaterial({ uniforms: U, fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: /* glsl */`uniform float time,scroll,px,embers; varying float vA; void main(){ vec3 r=position; float t=time*(.35+r.x*.4)+r.y*30.; vec3 w=vec3((r.x-.5)*46.+sin(t*.9+r.z*30.)*1.6,mod(r.y*15.+time*(.5+r.z*.9),15.)-2.,mod(r.z*70.+scroll*.6,70.)-62.);
-          vec4 m=viewMatrix*vec4(w,1.); gl_Position=projectionMatrix*m; gl_PointSize=clamp(px*(.05+.07*r.y)/max(1.,-m.z),1.5,px*.012); vA=embers*(.45+.55*sin(t*5.+r.x*40.))*smoothstep(-2.,1.,w.y)*smoothstep(13.,9.,w.y)*smoothstep(3.,9.,-m.z); }`,
-      fragmentShader: `varying float vA; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(vec3(2.1,.85,.22)*smoothstep(.5,.1,d)*max(0.,vA),1.); }` }));
+      vertexShader: /* glsl */`uniform float time,scroll,px,embers; uniform vec3 port; varying float vA; varying float vP; void main(){ vP=port.x; vec3 r=position; float t=time*(.35+r.x*.4)+r.y*30.; vec3 w=vec3((r.x-.5)*46.+sin(t*.9+r.z*30.)*1.6,mod(r.y*15.+time*(.5+r.z*.9),15.)-2.,mod(r.z*70.+scroll*.6,70.)-62.); if(port.x>.5) w.x+=sign(r.x-.5)*6.; // over the clouds they keep clear of the lanes
+          vec4 m=viewMatrix*vec4(w,1.); gl_Position=projectionMatrix*m; gl_PointSize=clamp(px*(.05+.07*r.y)/max(1.,-m.z),1.5,px*.012); gl_PointSize*=1.+.8*step(.5,port.x); vA=embers*(.45+.55*sin(t*5.+r.x*40.))*smoothstep(-2.,1.,w.y)*smoothstep(13.,9.,w.y)*smoothstep(3.,9.,-m.z); }`,
+      fragmentShader: `varying float vA; varying float vP; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(mix(vec3(2.1,.85,.22),vec3(1.5,.42,.40),step(.5,vP))*smoothstep(.5,.1,d)*max(0.,vA),1.); }` }));
     for (const m of [this.dome, sheet, this.veil, this.puffs, this.sea, this.embers]) { m.frustumCulled = false; this.group.add(m); }
   }
   /** `simple` (low quality) drops the veil and the puffs, and thins out the sea of clouds. */
@@ -311,12 +319,12 @@ export class Sky {
   apply(m: MoodState, threat: number) {
     const u = this.u, c = m.c, n = m.n;
     for (const i of ['zenith', 'mid', 'low', 'horizon', 'cloud', 'mistLit', 'mistDark'] as const) u[i].value.copy(c[i]);
-    u.moonP.value.set(n.moonX, n.moonY, n.moonR, n.moonI); u.halo.value.copy(c.halo); u.night.value.set(n.night, n.weaver); u.port.value.set(n.port, n.storm, n.eye); this.show();
+    u.moonP.value.set(n.moonX, n.moonY, n.moonR, n.moonI); u.halo.value.copy(c.halo); u.night.value.set(n.night, n.weaver); u.port.value.set(n.port, n.storm, n.eye); u.ring.value.x = n.open; u.ring.value.y = n.fury; this.show();
     u.uHaze.value.copy(c.haze); u.sunC.value.copy(c.sun); u.k.value.set(n.disc, threat, n.stars, n.aura); u.embers.value = n.embers; this.embers.visible = n.embers > 0.01; u.fogFar.value = n.fogFar;
     const g = c.horizon.clone().lerp(c.haze, 0.25); glowU.x = g.r; glowU.y = g.g; glowU.z = g.b; glowU.w = 0.85;
     const f = c.mistDark.clone().lerp(c.mistLit, 0.42); mistU.x = f.r; mistU.y = f.g; mistU.z = f.b;
   }
-  update(time: number, scroll: number) { this.u.time.value = time; this.u.scroll.value = scroll; }
+  update(time: number, scroll: number) { const g = this.u.ring.value; g.z += Math.max(0, time - this.u.time.value) * (0.012 + 0.045 * g.y); this.u.time.value = time; this.u.scroll.value = scroll; }
 }
 function blank() { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t as THREE.Texture; }
 /** Flat ring grid, dense near the middle, facing up. */

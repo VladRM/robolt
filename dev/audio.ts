@@ -161,8 +161,8 @@ async function stack(names: Sfx[], gap = 0): Promise<{ peak: number; rms: number
   return measure(await ctx.startRendering(), 0.5);
 }
 
-/** Music alone or ambience alone, through the real mix graph. Skips the first 4 s (fade-in). `fly`: as if the hero never landed. */
-async function layer(section: MusicSection, what: 'music' | 'ambience', song: Song = 'city', secs = 34, fly = false): Promise<{ peak: number; rms: number; loud: number }> {
+/** Music alone or ambience alone, through the real mix graph. Skips the first 4 s (fade-in). `fly`: as if the hero never landed; `rage`: phases the boss has lost. */
+async function layer(section: MusicSection, what: 'music' | 'ambience', song: Song = 'city', secs = 34, fly = false, rage = 0): Promise<{ peak: number; rms: number; loud: number }> {
   const tempo = 128;
   const ctx = new OfflineAudioContext(2, 44100 * secs, 44100);
   const g = createGraph(ctx);
@@ -173,12 +173,13 @@ async function layer(section: MusicSection, what: 'music' | 'ambience', song: So
   amb?.set(song, section);
   const tick = (t: number): void => { if (fly) part?.fly(1); part?.sync((t * tempo) / 60, tempo, true); amb?.sync(true); };
   tick(0);
+  for (let i = 0; i < rage; i++) part?.rage();
   every(ctx, secs, 0.02, tick);
   return measure(await ctx.startRendering(), 4);
 }
 
-/** 60 s of the whole engine; counts nodes created and not yet disconnected, sampled every 6 s. */
-async function nodes(song: Song = 'city'): Promise<number[][]> {
+/** 60 s of the whole engine; counts nodes created and not yet disconnected, sampled every 6 s. With `rage` >= 0: only the boss, after that many lost phases. */
+async function nodes(song: Song = 'city', rage = -1): Promise<number[][]> {
   const secs = 60, rate = 22050, tempo = 128;
   const ctx = new OfflineAudioContext(2, rate * secs + 128, rate);
   const alive = new Set<AudioNode>();
@@ -203,9 +204,10 @@ async function nodes(song: Song = 'city'): Promise<number[][]> {
   every(ctx, secs, 0.02, (t) => {
     // sections swap every 6 s; the last 5 s are silent, leaving only the permanent nodes
     const on = t < 55;
-    a.setSection(run[Math.floor(t / 6) % 2]);
+    a.setSection(rage < 0 ? run[Math.floor(t / 6) % 2] : 'boss');
     a.sync((t * tempo) / 60, tempo, on);
     k++;
+    if (k <= rage) a.sfx('rage');
     if (on && k % 100 === 0) a.sfx(k % 200 ? 'revive' : 'bruteDie');
     if (k === 1 || k % 500 === 0 || k === 2990) samples.push([Math.round(t), alive.size, made]);
   });
@@ -239,7 +241,20 @@ async function tape(song: Song, parts: { section: MusicSection; beats: number; b
   };
   tick(0);
   every(ctx, secs, 0.02, tick);
-  const d = (await ctx.startRendering()).getChannelData(0);
+  return pack(await ctx.startRendering());
+}
+
+/** One effect alone at 0.5 s, as it sounds at this tempo; packed like `tape`. */
+async function solo(name: Sfx, bpm: number): Promise<string> {
+  const ctx = new OfflineAudioContext(1, 44100 * 4, 44100);
+  const a = createAudioOn(ctx);
+  a.sync(0, bpm, false);
+  void ctx.suspend(0.5).then(() => { a.sfx(name); void ctx.resume(); });
+  return pack(await ctx.startRendering());
+}
+
+function pack(buf: AudioBuffer): string {
+  const d = buf.getChannelData(0);
   const bytes = new Uint8Array(Int16Array.from(d, (x) => Math.max(-1, Math.min(1, x)) * 32767).buffer);
   let out = '';
   for (let i = 0; i < bytes.length; i += 32766) out += btoa(String.fromCharCode(...bytes.subarray(i, i + 32766)));
@@ -247,6 +262,6 @@ async function tape(song: Song, parts: { section: MusicSection; beats: number; b
 }
 
 declare global {
-  interface Window { bench: { render: typeof render; stack: typeof stack; layer: typeof layer; nodes: typeof nodes; tape: typeof tape; sections: MusicSection[]; sfx: Sfx[]; lens: Record<string, number> } }
+  interface Window { bench: { render: typeof render; stack: typeof stack; layer: typeof layer; nodes: typeof nodes; tape: typeof tape; solo: typeof solo; sections: MusicSection[]; sfx: Sfx[]; lens: Record<string, number> } }
 }
-window.bench = { render, stack, layer, nodes, tape, sections: SECTIONS, sfx: NAMES, lens: Object.fromEntries(NAMES.map((n) => [n, SFX[n].len])) };
+window.bench = { render, stack, layer, nodes, tape, solo, sections: SECTIONS, sfx: NAMES, lens: Object.fromEntries(NAMES.map((n) => [n, SFX[n].len])) };

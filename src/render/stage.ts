@@ -10,6 +10,8 @@ const TIERS: Record<Quality, { dpr: number; mp: number; shadow: number }> = { hi
 const MIN_DPR = 0.75;
 /** Old names, until every caller uses the new ones. */
 const ALIAS: Record<string, keyof typeof MOODS> = { day: 'city', gold: 'city', dusk: 'siege' };
+/** Turns of the last fight: the sky answers her at once. */
+const SWIFT = new Set<string>(['eye>wrath', 'wrath>eye', 'eye>clear', 'wrath>clear']);
 const STATES = Object.fromEntries(Object.entries(MOODS).map(([k, m]) => [k, moodState(m)])) as Record<keyof typeof MOODS, MoodState>;
 
 export class Stage {
@@ -84,7 +86,7 @@ export class Stage {
   setMood(name: string, instant = false) {
     let n = (name in MOODS ? name : ALIAS[name] ?? 'city') as keyof typeof MOODS; if (n === 'victory') n = MOODS[this.to].night ? 'dawn' : MOODS[this.to].port ? 'clear' : n; // the night is won when day breaks, the harbour when the storm clears
     if (n === this.to && (!instant || this.k >= 1)) return;
-    mixMood(this.from, this.now, this.now, 0); this.fade = MOODS[n].night === MOODS[this.to].night && MOODS[n].port === MOODS[this.to].port ? 4 : 1.2; this.to = n; this.k = instant ? 1 : 0; this.envs.start(Object.keys(MOODS).indexOf(n)); this.applyMood();
+    mixMood(this.from, this.now, this.now, 0); this.fade = SWIFT.has(`${this.to}>${n}`) ? 2 : MOODS[n].night === MOODS[this.to].night && MOODS[n].port === MOODS[this.to].port ? 4 : 1.2; this.to = n; this.k = instant ? 1 : 0; this.envs.start(Object.keys(MOODS).indexOf(n)); this.applyMood();
   }
   private applyMood() {
     const e = this.k * this.k * (3 - 2 * this.k), m = this.now; mixMood(m, this.from, STATES[this.to], e); this.envs.blend(e);

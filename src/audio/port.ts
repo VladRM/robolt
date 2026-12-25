@@ -5,6 +5,7 @@
  */
 import type { MusicSection } from '../contracts.ts';
 import type { Lanes, Step } from './arrange.ts';
+import { playQueen } from './boss.ts';
 import * as I from './instruments.ts';
 import { bar, type Bar } from './song.ts';
 import type { Rig } from './synth.ts';
@@ -22,7 +23,6 @@ const Fsm: Chord = { root: 30, pad: [57, 61, 66], run: [61, 66, 69, 73] };
 
 const MAIN = [D, ED, Bm, A, D, E, Fsm, A];
 const MENU = [D, ED, Bm, A];
-const EYE = [Bm, E, D, Fsm];
 const HOME = [E, A, D, D];
 const REST = [D, ED, Bm, A];
 
@@ -61,28 +61,6 @@ const CALLS = [
   'E5.3 F#5.3 E5.2 C#5.8',
 ].map(bar);
 
-/** The Hornet: leans on a note, slips a semitone up and back, then leaves a gap. */
-const STING = [
-  'B2.6 C3.2 B2.4 -.4',
-  'E3.3 D3.3 B2.2 -.8',
-  'D3.6 D#3.2 D3.4 -.4',
-  'F#3.3 E3.3 D3.2 C#3.4 -.4',
-].map(bar);
-/** Bolt's reply, every second round of hers. */
-const RALLY = [
-  '-.12 F#4.2 B4.2',
-  'E5.6 D5.2 B4.4 -.4',
-  '-.12 F#4.2 A4.2',
-  'C#5.6 B4.2 A4.4 -.4',
-].map(bar);
-/** Up at her height the tune comes back over her chords. */
-const DUEL = [
-  'F#5.4 B5.4 D6.6 C#6.2',
-  'B5.6 A5.2 G#5.4 E5.4',
-  'A5.4 D6.4 C#6.2 B5.2 A5.4',
-  'C#6.6 B5.2 A5.4 F#5.4',
-].map(bar);
-
 const LANDING = [
   'E5.4 G#5.4 B5.6 A5.2',
   'C#6.6 B5.2 A5.4 E5.4',
@@ -96,7 +74,6 @@ const CALM = [
 const HOME_BARS = LANDING.length;
 
 function chordAt(s: MusicSection, n: number): Chord {
-  if (s === 'boss') return EYE[n % 4];
   if (s === 'menu') return MENU[n % 4];
   if (s === 'win') return n < HOME_BARS ? HOME[n] : REST[(n - HOME_BARS) % 4];
   return MAIN[n % 8];
@@ -108,7 +85,6 @@ function melodyAt(s: MusicSection, n: number, fly: boolean): Bar | null {
     case 'run': return (fly ? TUNE_UP : TUNE)[n % 8];
     case 'fight': return (fly ? TUNE_UP : CALLS)[n % 8];
     case 'mix': return TUNE_UP[n % 8];
-    case 'boss': return fly ? DUEL[n % 4] : n % 8 >= 4 ? RALLY[n % 4] : null;
     case 'win': return n < HOME_BARS ? LANDING[n] : CALM[(n - HOME_BARS) % 8];
     default: return null;
   }
@@ -123,12 +99,15 @@ function under(midi: number, ch: Chord): number {
 export const PORT_TRIM: Record<MusicSection, number> = {
   menu: 1.82, intro: 0.76, run: 0.9, fight: 1.02, mix: 0.97, boss: 0.93, win: 0.87,
 };
+/** The boss section again, by phases lost. */
+export const PORT_BOSS = [0.9, 0.85, 0.75, 1];
 
 /** Order of the strings, two bars of eighths: a wave that rises and falls. */
 const WAVE = [0, 1, 2, 3, 2, 1, 2, 3, 1, 2, 3, 2, 1, 0, 1, 2];
 
 export function playPort(rig: Rig, l: Lanes, st: Step): void {
   const { section: sec, bar: n, s, t, d, fly } = st;
+  if (sec === 'boss') return playQueen(rig, l, st);
   const ch = chordAt(sec, n);
   const calm = sec === 'win' && n >= HOME_BARS;
   const cadence = sec === 'win' && !calm;
@@ -165,12 +144,6 @@ export function playPort(rig: Rig, l: Lanes, st: Step): void {
       if (n % 2 === 1 && s >= 13) I.tom(rig, l.drums, t, 52 - (s - 13) * 3, 0.65);
       if (eighth) I.breeze(rig, l.drums, t, off ? 1.1 : 0.55);
       break;
-    case 'boss':
-      if (beat || s === 11) kick(beat ? 1 : 0.7);
-      if (s === 4 || s === 12) I.plank(rig, l.drums, t, 1.1);
-      if (s === 2 || s === 3 || s === 10) I.tom(rig, l.drums, t, s === 10 ? 42 : 47, s === 2 ? 0.75 : 0.55);
-      if (off) I.breeze(rig, l.drums, t, 0.9);
-      break;
     case 'win':
       if (cadence) {
         if (n < 2) {
@@ -197,9 +170,6 @@ export function playPort(rig: Rig, l: Lanes, st: Step): void {
     if (s % 8 !== 1 && s % 8 !== 4 && s % 8 !== 5) low(s % 8 === 6 ? 12 : s % 8 === 7 ? 7 : 0, s % 8 === 3 ? 2 : 0.95, beat ? 1 : 0.75);
   } else if (sec === 'mix') {
     if (s % 4 !== 1) low(off ? 12 : 0, beat ? 1.6 : 0.9, beat ? 1 : 0.75);
-  } else if (sec === 'boss') {
-    // straight and restless, but out of the way of her motif
-    if (eighth) low(s === 14 ? 7 : 0, 1.4, beat ? 0.95 : 0.75);
   } else if (sec === 'win') {
     if (cadence && n < 2) { if (s % 4 !== 1) low(0, beat ? 1.7 : 0.9, 0.8); }
     else if (s === 0) low(0, 14, 0.8);
@@ -207,13 +177,11 @@ export function playPort(rig: Rig, l: Lanes, st: Step): void {
 
   // ── brass
   if (s === 0) {
-    const g = { menu: 1, intro: 1.1, run: 0.9, fight: 0.65, mix: 0.9, boss: 0.6, win: 1.2 }[sec];
+    const g = { menu: 1, intro: 1.1, run: 0.9, fight: 0.65, mix: 0.9, win: 1.2 }[sec];
     I.sail(rig, l.pump, t, ch.pad, d * 16, g);
   }
   if (sec === 'fight' && !fly && n % 2 === 1 && (s === 0 || s === 3 || s === 6)) I.brass(rig, l.keys, t, ch.pad, d * 1.6, 0.9);
   if (sec === 'mix' && (s === 0 || s === 6 || (s === 12 && n % 2 === 1))) I.brass(rig, l.keys, t, ch.pad, d * 1.8, 0.7);
-  // she stops for breath: the brass jumps in
-  if (sec === 'boss' && (s === 12 || s === 14 || (n % 2 === 1 && s === 9))) I.brass(rig, l.keys, t, ch.pad.map((m) => m + 12), d * 1.1, 1);
 
   // ── strings
   const string = (i: number): number => ch.run[WAVE[i % 16]];
@@ -231,17 +199,11 @@ export function playPort(rig: Rig, l: Lanes, st: Step): void {
     if (n % 2 === 0 && s >= 8 && eighth) I.lute(rig, l.keys, t, string(at8), 0.28, 0.6);
   } else if (sec === 'mix') {
     I.lute(rig, l.keys, t, string(s), 0.2, beat ? 0.7 : 0.45);
-  } else if (sec === 'boss') {
-    if (s % 4 === 3 || s === 0) I.lute(rig, l.keys, t, ch.run[(s >> 2) % 4], 0.2, 0.7);
   } else if (cadence && n >= 2 && s < 8 && eighth) {
     I.lute(rig, l.keys, t, ch.run[s >> 1] + (n === 3 ? 12 : 0), 0.8, 0.9);
   }
 
   // ── lead
-  if (sec === 'boss') {
-    const hum = STING[n % 4].get(s);
-    if (hum) I.buzz(rig, l.lead, t, hum.midi, hum.len * d * 0.95, fly ? 0.65 : 1);
-  }
   const note = melodyAt(sec, n, !!fly)?.get(s);
   if (note) {
     const len = note.len * d * 0.95;

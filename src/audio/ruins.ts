@@ -4,6 +4,7 @@
  */
 import type { MusicSection } from '../contracts.ts';
 import type { Lanes, Step } from './arrange.ts';
+import { hush } from './boss.ts';
 import * as I from './instruments.ts';
 import { bar, type Bar } from './song.ts';
 import type { Rig } from './synth.ts';
@@ -104,6 +105,8 @@ function melodyAt(s: MusicSection, n: number): Bar | null {
 export const RUINS_TRIM: Record<MusicSection, number> = {
   menu: 1.95, intro: 0.72, run: 0.8, fight: 0.95, mix: 0.98, boss: 0.93, win: 0.78,
 };
+/** The boss section again, by phases lost. */
+export const RUINS_BOSS = [0.93, 0.78];
 
 /** Order in which the harp's four strings are picked, two bars' worth of eighths. */
 const WEAVE = [0, 2, 1, 3, 2, 1, 3, 2, 0, 1, 2, 3, 1, 3, 2, 1];
@@ -116,6 +119,8 @@ const ROLL = [64, 66, 69, 71];
 
 export function playRuins(rig: Rig, l: Lanes, st: Step): void {
   const { section: sec, bar: n, s, t, d } = st;
+  if (st.hush) return hush(rig, l, st, 40, (o, k) => { I.wood(rig, o, t, 64 + Math.round(k * 10), 0.6 + k * 0.5); I.skin(rig, o, t, k * 0.9); });
+  const angry = sec === 'boss' && st.rage > 0;
   const ch = chordAt(sec, n);
   const calm = sec === 'win' && n >= HOME_BARS;
   const cadence = sec === 'win' && !calm;
@@ -155,6 +160,11 @@ export function playRuins(rig: Rig, l: Lanes, st: Step): void {
       if (s === 4 || s === 12) I.skin(rig, l.drums, t, 1.15);
       if (s === 6 || s === 14) I.tom(rig, l.drums, t, s === 6 ? 45 : 40, 0.75);
       I.tick(rig, l.drums, t, eighth ? 0.9 : 0.5);
+      if (angry) {
+        if (s === 0 || s === 10) I.taiko(rig, l.drums, t, s ? 45 : 40, 0.7);
+        if (s === 4 || s === 12) I.clap(rig, l.drums, t, 0.5);
+        if (n % 2 === 1 && s >= 13) I.tom(rig, l.drums, t, 52 - (s - 13) * 4, 0.8);
+      }
       break;
     case 'win':
       if (cadence) {
@@ -191,7 +201,7 @@ export function playRuins(rig: Rig, l: Lanes, st: Step): void {
   } else if (sec === 'mix') {
     if (eighth) low(s % 4 === 2 ? 12 : 0, 1.7, s % 4 === 2 ? 0.75 : 0.95);
   } else if (sec === 'boss') {
-    if (s % 4 !== 1) low(s === 14 ? 12 : 0, 0.95, beat ? 1 : 0.8);
+    if (angry || s % 4 !== 1) low(s === 14 ? 12 : 0, 0.95, beat ? 1 : 0.8);
   } else if (sec === 'win') {
     if (cadence && n < 2) { if (eighth) low(0, 1.7, 0.8); }
     else if (s === 0) low(0, 14, 0.8);
@@ -220,6 +230,8 @@ export function playRuins(rig: Rig, l: Lanes, st: Step): void {
   } else if (sec === 'mix') {
     I.silk(rig, l.keys, t, string(s), 0.22, beat ? 0.65 : 0.45);
     if (s === 0 || s === 6 || s === 12) I.box(rig, l.keys, t, ch.harp[3 - s / 6] + 12, 0.8);
+  } else if (angry) {
+    I.silk(rig, l.keys, t, string(s) + 12, 0.18, beat ? 0.55 : 0.35);
   } else if (calm) {
     if (eighth) I.box(rig, l.keys, t, string(at8) + 12, 0.7);
   } else if (cadence && n >= 2 && s < 8 && eighth) {
@@ -236,8 +248,11 @@ export function playRuins(rig: Rig, l: Lanes, st: Step): void {
       I.dulcimer(rig, l.lead, t, note.midi, len, calm ? 0.6 : 1);
     }
   }
-  if (sec === 'boss' && n % 8 >= 4) {
+  if (sec === 'boss' && (angry || n % 8 >= 4)) {
     const cry = EERIE[n % 4].get(s);
-    if (cry) I.glass(rig, l.lead, t, cry.midi, cry.len * d);
+    if (cry) {
+      I.glass(rig, l.lead, t, cry.midi, cry.len * d);
+      if (angry) I.horn(rig, l.lead, t, ch.root + 24, cry.len * d * 0.95, 0.6);
+    }
   }
 }

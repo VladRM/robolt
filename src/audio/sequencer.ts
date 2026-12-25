@@ -1,16 +1,17 @@
 /** 16th-note scheduler driven by the game's beat clock. */
 import { BEATS_PER_BAR, type MusicSection, type Song } from '../contracts.ts';
-import { playStep, SECTION_TRIM, type Lanes, type Step } from './arrange.ts';
+import { CITY_BOSS, playStep, SECTION_TRIM, type Lanes, type Step } from './arrange.ts';
 import type { Graph } from './graph.ts';
-import { playPort, PORT_TRIM } from './port.ts';
-import { playRuins, RUINS_TRIM } from './ruins.ts';
+import { playPort, PORT_BOSS, PORT_TRIM } from './port.ts';
+import { playRuins, RUINS_BOSS, RUINS_TRIM } from './ruins.ts';
 import type { Out, Rig } from './synth.ts';
 
-interface Score { trim: Record<MusicSection, number>; play(rig: Rig, l: Lanes, st: Step): void }
+/** `boss`: the trim of the boss section after 0, 1, 2... lost phases; its length says how far the music grows. */
+interface Score { trim: Record<MusicSection, number>; boss: readonly number[]; play(rig: Rig, l: Lanes, st: Step): void }
 const SCORES: Record<Song, Score> = {
-  city: { trim: SECTION_TRIM, play: playStep },
-  ruins: { trim: RUINS_TRIM, play: playRuins },
-  port: { trim: PORT_TRIM, play: playPort },
+  city: { trim: SECTION_TRIM, boss: CITY_BOSS, play: playStep },
+  ruins: { trim: RUINS_TRIM, boss: RUINS_BOSS, play: playRuins },
+  port: { trim: PORT_TRIM, boss: PORT_BOSS, play: playPort },
 };
 
 const LOOKAHEAD = 0.12;
@@ -36,6 +37,11 @@ export class Sequencer {
   private fresh = false;
   /** Beat until which the hero is in the air. */
   private flyEnd = -Infinity;
+  /** Phases the boss has lost, and the bar where the music comes back after the last of them. */
+  private rages = 0;
+  private back = -Infinity;
+  /** Nothing has been played since the last (re)start. */
+  private first = true;
   private g: Graph;
 
   constructor(g: Graph) {
@@ -47,6 +53,7 @@ export class Sequencer {
     if (this.score === SCORES[s]) return;
     this.score = SCORES[s];
     this.fresh = true;
+    this.calm();
     this.stop();
   }
 
@@ -55,8 +62,22 @@ export class Sequencer {
     this.flyEnd = this.lastBeat + beats;
   }
 
+  /** A phase of the boss is over: the music drops at once and returns fuller on the bar line where she attacks again, 4 to 8 beats later (as in the sim). */
+  rage(): void {
+    if (this.section !== 'boss') return;
+    this.rages = Math.min(this.rages + 1, this.score.boss.length - 1);
+    this.back = Math.ceil(this.lastBeat / BEATS_PER_BAR) + 1;
+    this.stop();
+  }
+
+  private calm(): void {
+    this.rages = 0;
+    this.back = -Infinity;
+  }
+
   setSection(s: MusicSection): void {
     if (!this.epoch) {
+      if (s !== this.section) this.calm();
       this.section = s;
       this.pending = null;
     } else this.pending = s === this.section ? null : s;
@@ -68,7 +89,10 @@ export class Sequencer {
       return;
     }
     const jumped = beat < this.lastBeat - 0.02 || beat > this.lastBeat + 1;
-    if (jumped) this.flyEnd = -Infinity;
+    if (jumped) {
+      this.flyEnd = -Infinity;
+      this.calm();
+    }
     this.lastBeat = beat;
     if (!this.epoch || jumped) this.restart(beat);
     const now = this.g.ctx.currentTime;
@@ -92,12 +116,17 @@ export class Sequencer {
       this.section = this.pending;
       this.pending = null;
       this.startBar = barNo;
+      this.calm();
     }
+    const hush = Math.max(0, this.back * STEPS_PER_BAR - step);
+    if (s === 0 && barNo === this.back) this.startBar = barNo;
+    const fresh = this.first;
+    this.first = false;
     const bar = Math.max(0, barNo - this.startBar);
-    const trim = this.score.trim[this.section];
+    const trim = this.section === 'boss' ? this.score.boss[this.rages] : this.score.trim[this.section];
     for (const n of epoch.nodes) n.gain.setValueAtTime(trim, t);
     this.score.play(this.g, epoch.lanes, {
-      section: this.section, bar, s, t, d, fly: step / STEPS_PER_BEAT < this.flyEnd,
+      section: this.section, bar, s, t, d, fly: step / STEPS_PER_BEAT < this.flyEnd, rage: this.rages, hush, fresh,
       pumpKick: (at) => {
         epoch.pump.gain.setTargetAtTime(0.4, at, 0.005);
         epoch.pump.gain.setTargetAtTime(1, at + 0.04, 0.07);
@@ -113,9 +142,11 @@ export class Sequencer {
       this.section = this.pending;
       this.pending = null;
       this.startBar = barNo;
+      this.calm();
     } else if (this.fresh || barNo < this.startBar) this.startBar = barNo;
     this.fresh = false;
     this.epoch = this.makeEpoch();
+    this.first = true;
   }
 
   /** Fade and release whatever is ringing or queued. */

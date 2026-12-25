@@ -46,7 +46,7 @@ const states: Record<string, () => void> = {
   charging: () => { play(); ui.hint({ text: 'Sari peste stâncă!', key: '↑', icon: 'jump' }); },
   ready: () => { play(); state = { ...base, mult: 5, ultra: { charge: 1, ready: true, active: false } }; ui.hud(state); ui.hint({ text: 'Trage cu Raza!', key: 'E', icon: 'ultra' }); },
   active: () => { play({ ultra: { charge: 0.7, ready: false, active: true } }); ui.hint(null); },
-  'hud-boss': () => { play({ boss: { kind: 'weaver', hp: 7, max: 12 } }); ui.hint({ text: 'Trimite-i focul înapoi cu scutul', key: 'D', icon: 'shield' }); },
+  'hud-boss': () => { play({ boss: { kind: 'weaver', hp: 7, max: 12, marks: [0.65, 0.3] } }); ui.hint({ text: 'Trimite-i focul înapoi cu scutul', key: 'D', icon: 'shield' }); },
   popups: () => { play(); ui.hint(null); sampleFx(); },
   hurt: () => { play(); ui.hurt(); ui.popup('hurt', 'Au!', 0.5, 0.5); state = { ...base, hearts: 1 }; ui.hud(state); },
   'banner-normal': () => { play(); ui.banner('3'); },

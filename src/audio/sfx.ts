@@ -49,6 +49,11 @@ export const SFX: Record<Sfx, Spec> = {
   hop: spec(0.2, 1.3),
   rescue: spec(0.8, 0.64, 2, 0.75, 0.3),
   lunge: spec(1.45, 1, 1, 0.75, 0.2),
+  rage: spec(1.8, 0.85, 1, 0.45, 0.3),
+  wave: spec(1, 1, 2, 0.65, 0.2),
+  sweep: spec(1.45, 0.78, 1, 0.75, 0.2),
+  rayAim: spec(1.4, 1.2, 2, 1, 0.15),
+  ray: spec(0.8, 0.72, 2, 0.7, 0.15),
   lift: spec(0.85, 0.56, 2, 1, 0.25),
   cargo: spec(0.75, 0.45, 2, 1, 0.15),
   count: spec(0.22, 0.76, 2, 0.8),
@@ -57,6 +62,10 @@ export const SFX: Record<Sfx, Spec> = {
 
 /** The Weaver arrives 2.4 beats after `lunge` starts; a punch reaches her from half a beat before that. */
 const LUNGE_PEAK = 1.85;
+/** Beats from the start of `sweep` until the legs pass over his head. */
+const SWEEP_PEAK = 2.4;
+/** Beats she takes to aim before `ray`. */
+const RAY_AIM = 3;
 
 const PENTA = [0, 2, 4, 7, 9];
 /** D5 E5 F#5 A5 B5: the orb never goes higher. */
@@ -318,6 +327,61 @@ export function playSfx(g: Graph, out: Out, name: Sfx, t: number, step: number, 
       for (let i = 0; i < 6; i++) {
         N({ dur: 0.03, gain: 0.25 + i * 0.07, attack: 0.001, filter: { type: 'bandpass', freq: 1900 * v, q: 4 } }, top * (1 - ((5 - i) / 6) ** 1.5));
       }
+      break;
+    }
+    case 'rage': {
+      // up from the chest, breaks open, sinks: an octave under the other roar
+      thump(120, 30, 0.6, 0.7);
+      for (const [m, d] of [[26, -14], [26, 18], [33, 0], [38, 9]] as const) {
+        T({ type: 'sawtooth', freq: hz(m) * 0.8 * v, to: hz(m) * 1.3 * v, glide: 0.3, detune: d, dur: 0.6, gain: 0.2, attack: 0.1, hold: 0.25, vib: { rate: 19, depth: 90 }, filter: { type: 'lowpass', freq: 300, to: 1700, time: 0.35, q: 3 } });
+        T({ type: 'sawtooth', freq: hz(m) * 1.3 * v, to: hz(m) * 0.72 * v, glide: 1.2, detune: d, dur: 1.45, gain: 0.24, attack: 0.12, hold: 0.95, vib: { rate: 24, depth: 130 }, filter: { type: 'lowpass', freq: 1700, to: 380, time: 1.35, q: 4 } }, 0.33);
+      }
+      N({ dur: 1.7, gain: 0.5, attack: 0.38, hold: 0.7, rate: 0.3 * v, filter: { type: 'bandpass', freq: 800, to: 260, q: 0.9 } });
+      break;
+    }
+    case 'wave':
+      // the blow, then the road itself comes rolling
+      thump(150, 30, 0.45, 0.95);
+      crunch(1900, 0.32, 0.7);
+      T({ type: 'square', freq: 92 * v, to: 41, dur: 0.2, gain: 0.25, filter: { type: 'lowpass', freq: 700 } });
+      N({ dur: 0.92, gain: 0.8, attack: 0.42, rate: 0.5 * v, filter: { type: 'bandpass', freq: 260, to: 950, q: 0.8 } }, 0.08);
+      for (let i = 0; i < 5; i++) thump(105 + i * 9, 48, 0.17, 0.42 - Math.abs(i - 2) * 0.05, 0.22 + i * 0.13);
+      break;
+    case 'sweep': {
+      // joints creak while the legs draw back, then they come round; loudest over his head
+      const top = Math.min(1.9, SWEEP_PEAK * spb);
+      for (let i = 0; i < 9; i++) {
+        T({ type: 'sawtooth', freq: (88 + i * 7) * v, to: (104 + i * 7) * v, dur: 0.07, gain: 2.2, attack: 0.003, filter: { type: 'bandpass', freq: 620 + i * 45, q: 3 } }, top * 0.55 * (i / 9) ** 1.25);
+      }
+      N({ dur: top + 0.12, gain: 0.16, attack: top, filter: { type: 'bandpass', freq: 220 * v, to: 800 * v, time: top, q: 1.2 } });
+      const rush = top * 0.45;
+      N({ dur: rush + 0.3, gain: 0.95, attack: rush, filter: { type: 'bandpass', freq: 300 * v, to: 1900 * v, time: rush, q: 1.1 } }, top - rush);
+      T({ freq: 62 * v, to: 135 * v, glide: rush, dur: rush + 0.22, gain: 0.4, attack: rush }, top - rush);
+      sweep(1700, 350, 0.38, 0.4, 1, 0.01, top);
+      break;
+    }
+    case 'rayAim': {
+      // winds up on A, never shrill, pulses closing in; two at once only thicken
+      const top = Math.min(2.2, RAY_AIM * spb);
+      const dur = top + 0.06;
+      for (const [type, m, gain] of [['sawtooth', 45, 0.13], ['triangle', 57, 0.13]] as const) {
+        T({ type, freq: hz(m), to: hz(m + 12), glide: top, detune: (Math.random() - 0.5) * 24, dur, gain, attack: top * 0.93, vib: { rate: 12 + Math.random() * 3, depth: 28 }, filter: { type: 'lowpass', freq: 350, to: 1800, time: top, q: 2 } });
+      }
+      N({ dur, gain: 0.2, attack: top * 0.93, filter: { type: 'bandpass', freq: 400 * v, to: 1700 * v, time: top, q: 2 } });
+      for (let i = 0; i < 8; i++) {
+        T({ type: 'triangle', freq: hz(57) * v, to: hz(50) * v, dur: 0.07, gain: 0.08 + i * 0.018, attack: 0.006 }, top * (1 - (1 - i / 8) ** 1.6));
+      }
+      break;
+    }
+    case 'ray': {
+      thump(170, 40, 0.3, 0.7);
+      crunch(3200, 0.12, 0.55);
+      const beam = { dur: 0.8, attack: 0.008, hold: 0.55 };
+      for (const m of [38, 45, 50]) {
+        T({ ...beam, type: 'sawtooth', freq: hz(m) * 1.06, to: hz(m), glide: 0.08, detune: (Math.random() - 0.5) * 26, gain: 0.15, vib: { rate: 29 + Math.random() * 6, depth: 45 }, filter: { type: 'lowpass', freq: 2300, to: 1000, q: 1.5 } });
+      }
+      T({ ...beam, freq: hz(38), gain: 0.25 });
+      N({ ...beam, gain: 0.4, filter: { type: 'bandpass', freq: 1500 * v, to: 800, q: 0.9 } });
       break;
     }
     case 'lift':

@@ -41,7 +41,7 @@ Up to six players can share a browser. Each keeps their own best score, standing
 
 ## Folders
 
-- `src/game/`: pure simulation with no rendering. `level.ts` holds the levels as text rows (one row = one beat, three characters = left, middle, right lane). Legend: `.` nothing, `o` two orbs, `P` pillar (go around), `h` acid pool (jump), `H` the same with an orb arc, `g` Swarm maw (slide), `G` the same with low orbs, `b` beetle (punch), `s` spitter (its shot arrives on that beat), `T` = energy cell (Raza ready at once), `B` = Colossus (only the Raza breaks it), `j` = hopper (leaps into this lane shortly before it arrives), `c` = cocoon (punch it to free a robot), `w` = the Weaver swoops down this lane (boss loop only), `u` = fan (throws the hero up, he flies for 5.4 beats over the road), `m` = crane cargo (slides into this lane from the next one, go around). A row may have a second storey after a slash, met only while flying: `.../ob.` with `o` orbs, `b` wasp (punch), `w` the Hornet's charge (boss loop only). `tuning.ts` holds every feel number.
+- `src/game/`: pure simulation with no rendering. `level.ts` holds the levels as text rows (one row = one beat, three characters = left, middle, right lane). Legend: `.` nothing, `o` two orbs, `P` pillar (go around), `h` acid pool (jump), `H` the same with an orb arc, `g` Swarm maw (slide), `G` the same with low orbs, `b` beetle (punch), `s` spitter (its shot arrives on that beat), `T` = energy cell (Raza ready at once), `B` = Colossus (only the Raza breaks it), `j` = hopper (leaps into this lane shortly before it arrives), `c` = cocoon (punch it to free a robot), `w` = the boss dives down this lane, `vvv` = her shock wave (jump), `xxx` = her sweep (slide), `r` = her ray burns this lane (leave it), all four in boss loops only, `u` = fan (throws the hero up, he flies for 5.4 beats over the road), `m` = crane cargo (slides into this lane from the next one, go around). A row may have a second storey after a slash, met only while flying: `.../ob.` with `o` orbs, `b` wasp (punch), `w` the boss's charge, `W` the same but following the hero's lane (boss loops only). `tuning.ts` holds every feel number.
 - `src/render/`: three.js scene, scenery themes (`themes.ts`), hero, actors, effects, world bending over the horizon (`bend.ts`).
 - `src/audio/`: procedural music sequencer and sound effects.
 - `src/ui/`: menu, HUD, pause and results screens (`ui.ts`, `ui.css`).
@@ -54,7 +54,7 @@ Up to six players can share a browser. Each keeps their own best score, standing
 
 ## Adding a level
 
-1. In `src/game/level.ts`, write its sections and add an entry to `LEVELS`: `id`, `theme`, `sections` and `finale` (`queen`, `weaver` or `hornet` with health and attack loop, or `gate` for a plain finish). Each section sets its music, light (`mood`), speed and rows, in whole bars (multiples of 4 rows).
+1. In `src/game/level.ts`, write its sections and add an entry to `LEVELS`: `id`, `theme`, `sections` and `finale` (`queen`, `weaver` or `hornet` with `phases`: health and attack loops, repeated until that share of health is gone, or `gate` for a plain finish). Each section sets its music, light (`mood`), speed and rows, in whole bars (multiples of 4 rows).
 2. Add its name as `level.<id>` in both languages in `src/i18n.ts`.
 3. For new scenery, add a theme to `src/render/themes.ts`; otherwise reuse one.
 4. Run `npx vitest run`: the bot must finish the level without a scratch at every difficulty.

@@ -95,6 +95,7 @@
 .td .bossBar > div { position: absolute; inset: 0; transform-origin: left; }
 .td .bossBar .ghost { background: var(--ivory); transition: transform .5s ease-in .25s; }
 .td .bossBar .hp { background: linear-gradient(#FFA6E4 0 22%, var(--magenta) 22% 52%, var(--violet) 52%); transition: transform .12s; }
+.td .bossBar .marks i { position: absolute; top: 0; bottom: 0; width: .22em; margin-left: -.11em; background: var(--ink); box-shadow: 0 0 0 .05em var(--brass); }
 
 .td .tr { position: absolute; top: max(1em, env(safe-area-inset-top)); right: max(1.2em, env(safe-area-inset-right)); display: flex; gap: .7em; }
 .td .round {
@@ -170,8 +171,10 @@
 .td .banner .band { width: 100%; height: 0; display: none; }
 .td .banner.t-ultra .word { color: var(--turq); filter: drop-shadow(0 .06em 0 var(--gold)) drop-shadow(0 .06em 0 var(--ink)) drop-shadow(0 0 .25em var(--turq)); }
 .td .banner.t-win .word { color: var(--gold); }
-.td .banner.t-boss .band { display: block; height: min(12em, 28vh); background: linear-gradient(rgba(23,26,43,.94), rgba(95,27,142,.94) 50%, rgba(23,26,43,.94)); border-block: .35em solid var(--magenta); box-shadow: 0 0 0 .2em var(--ink), 0 0 2.5em rgba(255,61,200,.6); }
-.td .banner.t-boss .word { color: var(--ivory); }
+.td .banner.t-boss .band { display: block; height: min(7.5em, 16vh); background: linear-gradient(rgba(23,26,43,.94), rgba(95,27,142,.94) 50%, rgba(23,26,43,.94)); border-block: .35em solid var(--magenta); box-shadow: 0 0 0 .2em var(--ink), 0 0 2.5em rgba(255,61,200,.6); }
+.td .banner.t-boss .word { color: var(--ivory); font-size: min(4.6em, 9vh, calc(125vw / var(--len))); }
+/* over the empty road, so her face stays in sight */
+.td .banner.t-boss { inset: 47vh 0 auto; height: 16vh; }
 
 .td .hurtFx { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(255,75,62,0) 45%, rgba(255,75,62,.45) 75%, rgba(196,30,40,.85) 100%); }
 

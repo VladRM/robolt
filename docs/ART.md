@@ -63,7 +63,7 @@ Silk that is only scenery stays outside the lanes and above 4 m; silk in the lan
 Targets: `docs/concept/port-1.png` (calm harbour), `port-2.png` (storm and boss). Differences from them, on purpose: NO street lamps or lanterns, no
 plants or green on the islands, the hero keeps his own short scarf, lightning is soft and rare (never a flash over the whole screen).
 
-**Story.** Morning after the Weaver fell. High over the clouds, the city's cargo airships wait at their docks. The Hornet has nested among them and brews a
+**Story.** Morning after the Weaver fell. High over the clouds, the city's cargo airships wait at their docks. The Queen has fled there and brews a
 storm. Bolt has no wings, but the harbour's big fans throw him up into the air, which is the only place where he can reach her.
 
 **Look.** The same moulded toys, now clean, airy and open: few big shapes, lots of sky, soft clouds instead of mist. Calm and pastel, never glaring.
@@ -81,3 +81,9 @@ Three stretches: calm harbour (to 0.45 of the level), storm closing in with the 
 
 A container is always "go around": stacked on the road it stands still, hanging from a crane it moves to another lane first.
 Scenery stays outside the lanes, and above 9 m over them: the hero flies at 4.2 m.
+
+# Bosses
+
+Each one must top the one before, in size, danger and length: the Hornet (level 1, a fast scout, two phases), the Weaver (level 2, frames the road with
+her legs, two phases), the Queen (level 3, the end of the story, four phases, the last a single punch). The Queen's silhouette on the horizon of level 1 is the
+promise of that fight. Attacks read by shape: wave = low crest (jump), sweep = limb at head height (slide), ray = lit lanes (leave them), dive = lane mark (punch).

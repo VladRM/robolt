@@ -23,7 +23,7 @@ export const T = {
   multAt: [0, 6, 14, 26, 42],
   hearts: 3,
   // time warps: [duration s, time scale]
-  stop: { smash: [0.05, 0.05], chain: [0.035, 0.05], parry: [0.06, 0.05], perfect: [0.2, 0.22], hurt: [0.1, 0.05], brute: [0.12, 0.06], boss: [0.16, 0.08], bossDie: [0.7, 0.18] } as Record<string, [number, number]>,
+  stop: { smash: [0.05, 0.05], chain: [0.035, 0.05], parry: [0.06, 0.05], perfect: [0.2, 0.22], hurt: [0.1, 0.05], brute: [0.12, 0.06], boss: [0.16, 0.08], rage: [0.45, 0.14], bossDie: [0.7, 0.18] } as Record<string, [number, number]>,
   catchUp: 1.45,
   bossRel: 23,
   // the hopper leaps `hopLead` beats before it arrives and is in the air for `hopTime` beats
@@ -34,6 +34,8 @@ export const T = {
   flyHeight: 4.2, flyBeats: 5.4, flyRise: 0.7, flyFall: 0.8,
   // hanging cargo starts to slide `cargoLead` beats ahead and is in its lane `cargoTime` beats later
   cargoLead: 4.4, cargoTime: 2,
+  // boss attacks: beats between the warning and the blow; the ray then burns for `rayTime` beats
+  waveLead: 2.4, sweepLead: 2.4, sweepRel: 7.5, rayLead: 3, rayTime: 1.6,
   rescueHeal: 3,              // every so many freed robots give a heart back
 };
 export const JUMP_G = (8 * T.jumpHeight) / T.jumpTime ** 2;

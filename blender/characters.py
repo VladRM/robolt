@@ -44,6 +44,7 @@ MATS = {  # name: (colour, metallic, roughness, emissive strength, alpha)
     "core": ("#FFD23F", 0, .4, 1.5, 1),
     "hide": ("#FFFFFF", .05, .22, 0, 1),        # colour comes entirely from the vertices (see paint/htube)
     "bioGlow": ("#FF2EC0", 0, .3, .95, 1),
+    "heart": ("#FF4FC8", 0, .2, 1.5, 1),
     "wing": ("#C9A6FF", 0, .2, .12, .55),
 }
 
@@ -410,7 +411,7 @@ class Rig:
         """parts are modelled on the +X side; side=+1 when +X is the character's left."""
         pv = V(pivot)
         for sfx, sg in (("L", side), ("R", -side)):
-            pa = parent if not parent.endswith("*") else parent[:-1] + sfx
+            pa = parent.replace("*", sfx)
             nm = name.replace("*", sfx)
             s.node(nm, pa, (pv.x * sg, pv.y, pv.z), (parts if sg > 0 else mirror(parts)) if parts else None)
 
@@ -846,29 +847,66 @@ def spitter():
 
 # ---------------------------------------------------------------- QUEEN
 def queen():
-    """14 m of crown, mantle and talons at scale 1.3; nothing hangs lower than z = -2.8 so the lanes stay clear."""
-    r = Rig("queen", .66)
+    """The final boss, drawn at about scale 2.1 (see src/render/queen.ts): crown and mantle some 24 m across. Nothing over the lanes hangs
+    lower than z = -1.1. Arms are two-bone limbs (arm, shin, toe) so the game can put a hand anywhere; horn tips, shoulder shells and the two
+    halves of the breastplate are nodes of their own and break away as she loses."""
+    r = Rig("queen", .62)
     r.node("root", None, (0, 0, 0))
     up_ = lambda a, b: (lambda q: (q.z - a) / (b - a))
-    grow = lambda q: V((0, -.6, 1.6)) + (V(q) - V((0, -.6, 1.6))) * 1.16    # the face has to read at 29 m
+    low = V((0, -.34, -.08))                                    # head carried low and forward: a hunched predator
+    grow = lambda q: V((0, -.6, 1.6)) + (V(q) - V((0, -.6, 1.6))) * 1.16 + low
     big = lambda parts: [p.map(grow) for p in parts]
 
-    # torso: dark core, layered chevron plates with light leaking between them
-    bs = Surf((0, 0, .10), (1.22, .82, 1.15), .9, .9, lambda p: (p.x * (1 + .22 * p.z), p.y, p.z))
+    # torso: dark core; under the breastplate a cavity with the heart, held by ribs
+    bs = Surf((0, 0, .10), (1.30, .86, 1.12), .9, .9, lambda p: (p.x * (1 + .24 * p.z), p.y, p.z))
+    hc = V((0, -.82, -.14))
     body = [paint(blob(bs, "hide", 11), [VI_K, VI_D, VI], up_(-1.1, 1.2)),
-            tube([(0, -.05, .7), (0, -.55, 1.5)], [.62, .55], "shell", NIGHT, n=16, seg=4)]
-    for z, w, h in ((.42, .92, .10), (-.02, .74, .085), (-.46, .56, .07)):
-        p = panel(bs, (0, -1, z), poly([(-w, .30), (0, .10), (w, .30), (w * .92, .02), (0, -.30), (-w * .92, .02)], 38, 2), h, "hide", bev=.14, nr=3)
-        body.append(paint(p, [VI_L, VI, VI_D], lambda q: abs(q.x) / 1.1))
-        for sx in (1, -1):   # glowing seams under each plate
-            d = [V((sx * u * w * 1.02, -1, z - .30 + .34 * u)).normalized() for u in (0, .35, .7, 1)]
-            body.append(tube([bs.at(q, .02) for q in d], [.055, .05, .035, .01], "bioGlow", n=7, seg=9))
+            tube([(0, -.05, .7), (0, -.62, 1.35)], [.66, .58], "shell", NIGHT, n=16, seg=4),
+            panel(bs, (0, -1, -.24), ell(.76, .64, 2.3, 34), .03, "ink", bev=.12, nr=2),
+            torus(hc + V((0, -.02, 0)), (0, -1, .08), .66, .12, "gold", n=34, m=8)]
+    for z, w, h in ((-1.05, .62, .08),):
+        body.append(paint(panel(bs, (0, -1, z), poly([(-w, .26), (0, .08), (w, .26), (w * .9, .02), (0, -.26), (-w * .9, .02)], 36, 2), h, "hide", bev=.14, nr=3), [VI_L, VI, VI_D], lambda q: abs(q.x) / 1.1))
     for sx in (1, -1):
-        body += [ball((sx * 1.10, -.05, .62), (.58, .52, .50), "shell", 8, DEEP),
+        body += [ball((sx * 1.16, .02, .62), (.56, .52, .50), "shell", 7, DEEP),
+                 # raw light where a shoulder shell used to be
+                 ball((sx * 1.42, -.06, .86), (.30, .30, .26), "bioGlow", 4),
                  # collar blades framing the head
-                 htube([(sx * .75, .15, .55), (sx * 1.65, .22, 1.35), (sx * 2.05, .16, 2.25), (sx * 1.80, .05, 3.0)], [.46, .46, .28, .02], [VI_D, VI, VI_L, MG], n=14, seg=14, sq=.5),
-                 htube([(sx * .85, -.10, .60), (sx * 1.75, -.12, .95), (sx * 2.25, -.22, 1.55), (sx * 2.28, -.28, 2.0)], [.34, .34, .20, .02], [VI_D, VI, MG, PK], n=12, seg=12, sq=.6)]
+                 htube([(sx * .85, .20, .55), (sx * 1.85, .28, 1.25), (sx * 2.30, .20, 2.15), (sx * 2.02, .08, 2.95)], [.48, .48, .30, .02], [VI_D, VI, VI_L, MG], n=13, seg=13, sq=.5),
+                 # seams of light running from the heart to the flanks
+                 tube([bs.at(V((sx * u, -1, z)).normalized(), .02) for u, z in ((.62, -.42), (.98, -.50), (1.6, -.42))], [.055, .045, .01], "bioGlow", n=7, seg=8)]
+        for z0, z1, y in ((.34, .14, .0), (-.08, -.18, -.04), (-.50, -.46, 0)):    # ribs
+            body.append(htube([bs.at(V((sx * 1.05, -1, z0 * 1.1)).normalized(), .02), V((sx * .62, -1.16 + y, z0 * .92 + .06)), V((sx * .27, -1.30 + y, z1 + .02))], [.15, .13, .02], [VI, VI_L, MG], n=9, seg=9))
     r.node("body", "root", (0, 0, 0), body)
+
+    # the heart: a cut stone, bright, alone in its own node so it can beat
+    v, f, k = [], [], 7
+    for z, w in ((-.34, .30), (.02, .46), (.30, .34)):
+        v += [hc + V((math.cos(a) * w, math.sin(a) * w * .78, z)) for a in (2 * PI * i / k - PI / 2 for i in range(k))]
+    v += [hc + V((0, 0, -.62)), hc + V((0, 0, .52))]
+    f = [(i * k + j, i * k + (j + 1) % k, i * k + k + (j + 1) % k, i * k + k + j) for i in (0, 1) for j in range(k)]
+    f += [(3 * k, (j + 1) % k, j) for j in range(k)] + [(3 * k + 1, 2 * k + j, 2 * k + (j + 1) % k) for j in range(k)]
+    r.node("core", "body", hc, [Part(v, f, "heart")])
+
+    # breastplate in two halves; between them a seam through which the heart shows
+    ps = bs.grow(.42)
+    half = [panel(ps, (.42, -1, -.16), poly([(-.34, .52), (.30, .62), (.62, .30), (.46, -.18), (.12, -.52), (-.30, -.70), (-.34, -.1)], 38, 2), .10, "hide", bev=.16, nr=3, dome=.05, back=.10),
+            panel(ps, (.58, -1, -.02), poly([(-.26, .26), (.28, .32), (.40, .06), (.02, -.16), (-.28, -.02)], 28, 2), .20, "hide", bev=.18, nr=2, dome=.03)]
+    paint(half[0], [VI_L, VI, VI_D], lambda q: q.x / 1.25)
+    paint(half[1], [VI, VI_L, VI_L], lambda q: q.x / 1.1)
+    half.append(tube([ps.at(V((x, -1, z)).normalized(), .13) for x, z in ((.06, .38), (.34, .54), (.86, .52), (1.12, .22))], [.05, .065, .065, .04], "gold", n=8, seg=12))
+    half.append(htube([ps.at(V((.30, -1, -.62)).normalized(), .06), ps.at(V((.34, -1, -.78)).normalized(), .30), ps.at(V((.24, -1, -1.25)).normalized(), .30)], [.17, .13, .02], [VI, VI_L, MG], n=9, seg=8))
+    r.pair("plate*", "body", ps.at(V((.5, -1, .0)).normalized()), half, side=1)
+
+    # shoulder shells
+    so = V((1.42, -.05, .72))
+    ss = Surf(so + V((.10, 0, .10)), (.74, .70, .62), .9, .9)
+    pa = [paint(panel(ss, (.45, -.15, 1), ell(1.30, 1.18, 2.4, 34), .06, "hide", bev=.10, nr=5, back=.10), [VI_D, VI, VI_L], up_(.6, 1.6)),
+          paint(panel(ss, (.62, -.2, 1), ell(.82, .86, 2.4, 28), .17, "hide", bev=.16, nr=3), [VI, VI_L], up_(.9, 1.6)),
+          tube([ss.at(V((math.cos(a) * 1.0 + .45, math.sin(a) * 1.0 - .15, .52 - .35 * math.cos(a))).normalized(), .09) for a in (-2.5, -1.7, -.9, -.1, .7)], [.03, .065, .07, .065, .03], "gold", n=8, seg=14)]
+    for x, y, h in ((.10, -.16, 1.05), (.46, -.06, .80), (.70, .04, .52)):
+        b = ss.at(V((x + .1, y, .85)).normalized(), .10)
+        pa.append(htube([b, b + V((.16 + x * .3, 0, h * .55)), b + V((.10 + x * .2, .05, h))], [.20, .16, .015], [VI, VI_L, MG], n=9, seg=8))
+    r.pair("pauld*", "body", so, pa, side=1)
 
     # head: inverted-triangle mask, chin pointing down like a beak
     hs = Surf((0, -1.0, 1.85), (1.16, .92, 1.25), .92, .92, lambda p: (p.x * (1 + (.16 if p.z > 0 else .50) * p.z), p.y * (1 + (0 if p.z > 0 else .12) * p.z), p.z))
@@ -876,42 +914,55 @@ def queen():
             # nose ridge running up into the crown
             htube([hs.at(V((0, -1, z)).normalized(), .02) for z in (-.62, -.25, .25, .9)] + [V((0, -1.15, 3.05))], [.05, .15, .20, .27, .20], [PK, MG, VI_L, VI, VI_D], n=12, seg=14),
             # mouth: glowing throat behind the beak
-            panel(hs, (0, -1, -.92), ell(.50, .15, 2.4, 30), .03, "ink", bev=.12, nr=2),
-            panel(hs, (0, -1, -.92), ell(.40, .09, 2.2, 26), .045, "bioGlow", bev=.2, nr=2, dome=.03)]
+            panel(hs, (0, -1, -1.42), ell(.56, .40, 2.4, 30), .03, "ink", bev=.10, nr=3),
+            panel(hs, (0, -1, -1.42), ell(.44, .32, 2.2, 26), .045, "bioGlow", bev=.2, nr=3, dome=.02)]
     for sx in (1, -1):
         d = (sx * .50, -1, -.02)
         lens = lambda k: poly([(-sx * .40 * k, -.17 * k), (-sx * .06 * k, .10 * k), (sx * .46 * k, .30 * k), (sx * .36 * k, -.02 * k), (sx * .02 * k, -.21 * k)], 32, 2)
         head += [panel(hs, d, lens(1.42), .03, "ink", bev=.12, nr=2),
-                 panel(hs, d, lens(1.18), .07, "bioGlow", bev=.18, nr=3, dome=.05),
+                 panel(hs, d, lens(1.18), .07, "eye", bev=.18, nr=3, dome=.05),
                  panel(hs, d, ell(.085, .20, 1.7, 20, -sx * .03, -.01, rot=-sx * 14), .135, "ink", bev=.3, nr=2, dome=.01),
                  panel(hs, d, ell(.045, .045, 2, 12, -sx * .03 + .10, .10), .15, "soft", bev=.4, nr=1),
                  # brow: one sweeping blade from the nose to beyond the temple
-                 htube([hs.at(V((sx * .10, -1, .06)).normalized(), .10), hs.at(V((sx * .42, -1, .30)).normalized(), .15), hs.at(V((sx * .95, -1, .56)).normalized(), .12), V((sx * 1.72, -1.05, 2.95))],
-                       [.12, .20, .19, .02], [VI_D, VI_D, VI, MG], n=12, seg=13),
+                 htube([hs.at(V((sx * .10, -1, .06)).normalized(), .10), hs.at(V((sx * .42, -1, .30)).normalized(), .15), hs.at(V((sx * .95, -1, .56)).normalized(), .12), V((sx * 1.82, -1.05, 2.85))],
+                       [.12, .21, .20, .02], [VI_D, VI_D, VI, MG], n=12, seg=13),
                  # cheek plates and mandible spikes
-                 htube([hs.at(V((sx * 1.0, -.7, -.05)).normalized(), 0), V((sx * 1.36, -1.35, 1.35)), V((sx * 1.26, -1.60, .70))], [.26, .20, .02], [VI, VI_L, MG], n=11, seg=10)]
+                 htube([hs.at(V((sx * 1.0, -.7, -.05)).normalized(), 0), V((sx * 1.46, -1.36, 1.30)), V((sx * 1.36, -1.66, .56))], [.28, .24, .02], [VI, VI_L, MG], n=11, seg=10)]
     # crystal in its setting
     cr, v, f = V((0, -1.22, 2.80)), [], []
-    for z, w in ((.0, .16), (.62, .36), (1.02, .30)):
+    for z, w in ((.0, .18), (.62, .42), (1.02, .35)):
         v += [cr + V((math.cos(a) * w, math.sin(a) * w * .8, z)) for a in (2 * PI * i / 5 - PI / 2 for i in range(5))]
-    v += [cr + V((0, 0, -.12)), cr + V((0, 0, 1.95))]
+    v += [cr + V((0, 0, -.12)), cr + V((0, 0, 1.75))]
     f = [(i * 5 + j, i * 5 + (j + 1) % 5, i * 5 + 5 + (j + 1) % 5, i * 5 + 5 + j) for i in (0, 1) for j in range(5)]
     f += [(15, (j + 1) % 5, j) for j in range(5)] + [(16, 10 + j, 10 + (j + 1) % 5) for j in range(5)]
     head.append(Part(v, f, "bioGlow"))
+    # the crown: a gold diadem over the brow, blades rising from it, small lights between them
+    head.append(tube([(sx * x, y, z) for sx, x, y, z in ((-1, 1.18, -.72, 2.72), (-1, .78, -1.38, 2.52), (-1, .30, -1.72, 2.34), (1, .0, -1.80, 2.16), (1, .30, -1.72, 2.34), (1, .78, -1.38, 2.52), (1, 1.18, -.72, 2.72))], [.10, .13, .15, .13, .10], "gold", n=9, seg=26, k=2))
     for sx in (1, -1):
-        head += [htube([(sx * .20, -1.12, 2.62), (sx * .62, -1.12, 3.15), (sx * .60, -1.10, 3.85), (sx * .28, -1.10, 4.42)], [.24, .22, .14, .015], [VI_D, VI, VI_L, MG], n=12, seg=12),
-                 htube([(sx * .40, -1.0, 2.6), (sx * 1.02, -1.0, 3.05), (sx * 1.20, -.98, 3.70), (sx * 1.02, -.96, 4.15)], [.24, .21, .12, .015], [VI_D, VI, VI_L, MG], n=11, seg=11)]
-    head.append(ball((0, -1.10, 2.72), (.62, .42, .26), "shell", 7, NIGHT))
-    r.node("head", "body", (0, -.45, 1.10), big(head))
-    # the two great crown horns are nodes of their own: one goes dark and sags when she is losing
-    h0 = V((.62, -.95, 2.62))
-    H = [htube([h0, h0 + V((1.15, 0, .02)), h0 + V((1.95, 0, .80)), h0 + V((1.80, 0, 1.80)), h0 + V((1.02, 0, 2.55))], [.42, .46, .40, .25, .02], [VI_D, VI, VI_L, VI_L, MG], n=15, seg=20, sq=.8),
-         htube([h0 + V((1.50, 0, .32)), h0 + V((2.22, 0, .30)), h0 + V((2.60, 0, .78))], [.28, .20, .02], [VI, VI_L, MG], n=11, seg=8, sq=.8),
-         htube([h0 + V((1.80, 0, 1.15)), h0 + V((2.32, 0, 1.45)), h0 + V((2.44, 0, 2.0))], [.24, .16, .02], [VI_L, VI_L, MG], n=10, seg=8, sq=.8),
-         torus(h0 + V((.22, 0, .02)), (1, 0, .05), .42, .09, "shell", NIGHT, n=26, m=8)]
-    for q in ((.75, -.36, .06), (1.36, -.32, .42), (1.66, -.27, 1.02)):
-        H.append(ball(h0 + V(q), (.15, .09, .15), "bioGlow", 5))
+        head += [htube([(sx * .24, -1.16, 2.62), (sx * .72, -1.16, 3.10), (sx * .74, -1.14, 3.70), (sx * .40, -1.14, 4.25)], [.24, .23, .15, .015], [VI_D, VI, VI_L, MG], n=11, seg=12),
+                 htube([(sx * .50, -1.0, 2.6), (sx * 1.22, -1.0, 2.95), (sx * 1.48, -.98, 3.55), (sx * 1.34, -.96, 4.05)], [.24, .22, .13, .015], [VI_D, VI, VI_L, MG], n=10, seg=11),
+                 # swept-down side horns
+                 htube([(sx * .95, -.72, 2.05), (sx * 1.75, -.66, 2.10), (sx * 2.35, -.70, 1.72), (sx * 2.58, -.86, 1.05)], [.30, .28, .18, .015], [VI_D, VI, VI_L, MG], n=11, seg=12),
+                 ball((sx * .52, -1.60, 2.52), (.12, .09, .12), "bioGlow", 4), ball((sx * .96, -1.16, 2.70), (.10, .08, .10), "bioGlow", 4)]
+    head.append(ball((0, -1.10, 2.72), (.62, .42, .26), "shell", 6, NIGHT))
+    r.node("head", "body", V((0, -.45, 1.10)) + low * .6, big(head))
+    # the great crown horns: a root that stays and a tip that can break off, leaving a glowing stump
+    h0 = V((.72, -.95, 2.55))
+    P = [h0, h0 + V((1.10, 0, -.02)), h0 + V((2.15, 0, .42)), h0 + V((2.62, 0, 1.40)), h0 + V((2.30, 0, 2.35)), h0 + V((1.62, 0, 2.95))]
+    c = resample(chaikin(P, 2), 25)
+    rad = lambda t: ramp([(.44,), (.50,), (.45,), (.35,), (.20,), (.015,)], t)[0]
+    cut = 13
+    H = [htube(c[:cut + 1], [rad(i / 24) for i in range(cut + 1)], [VI_D, VI, VI_L], n=15, seg=13, sq=.8, k=0),
+         ball(c[cut] + (c[cut] - c[cut - 1]) * .9, (.26, .25, .30), "bioGlow", 4),
+         htube([h0 + V((1.55, 0, .10)), h0 + V((2.30, 0, -.18)), h0 + V((2.95, 0, .18))], [.28, .21, .02], [VI, VI_L, MG], n=10, seg=8, sq=.8),
+         torus(h0 + V((.26, 0, .0)), (1, 0, .02), .45, .10, "gold", n=26, m=8), torus(h0 + V((.62, 0, .0)), (1, 0, .02), .48, .06, "gold", n=26, m=6)]
+    for q in ((1.02, -.40, .04), (1.60, -.36, .24)):
+        H.append(ball(h0 + V(q), (.15, .09, .15), "bioGlow", 4))
     r.pair("horn*", "head", grow(h0), big(H), side=1)
+    r.pair("tip*", "horn*", grow(c[cut]), big([
+        htube(c[cut:], [rad(i / 24) for i in range(cut, 25)], [VI_L, VI_L, MG], n=14, seg=12, sq=.8, k=0),
+        htube([h0 + V((2.58, 0, 1.10)), h0 + V((3.15, 0, 1.40)), h0 + V((3.35, 0, 2.0))], [.24, .16, .02], [VI_L, VI_L, MG], n=9, seg=8, sq=.8),
+        torus(c[cut + 1], c[cut + 2] - c[cut], .40, .07, "gold", n=24, m=6)]), side=1)
 
     # pointed beak, hinged at the back of the skull
     r.node("jaw", "head", grow((0, -1.05, .92)), big([
@@ -919,53 +970,62 @@ def queen():
         htube([(0, -1.50, 1.02), (0, -1.90, .74), (0, -2.06, .30)], [.07, .08, .01], [MG, PK, PK], n=8, seg=8)]))
     r.node("muzzle", "head", grow((0, -2.0, .98)))
 
-    # abdomen: armoured drop with a lit brood window, wrapped by hanging cloak points
+    # abdomen: armoured drop, carried swung back behind her
     ab = Surf((0, .30, -1.18), (.95, .80, 1.18), .95, .95, lambda p: (p.x * (1 + .34 * p.z), p.y * (1 + .25 * p.z), p.z))
-    abd = [paint(blob(ab, "hide", 10), [VI, VI_D, VI_K], up_(-2.3, -.2))]
+    abd = [paint(blob(ab, "hide", 9), [VI, VI_D, VI_K], up_(-2.3, -.2))]
     for z, w in ((.28, .60), (-.32, .52), (-1.0, .46)):
-        abd.append(panel(ab, (0, -1, z), ell(w, .16, 2.6, 28), .06, "bioGlow", bev=.25, nr=2))
-        abd.append(panel(ab, (0, -1, z + .24), ell(w * 1.35, .13, 2.8, 30), .12, "shell", DEEP, bev=.25, nr=2))
-    abd.append(htube([(0, .35, -2.0), (0, .20, -2.40), (0, -.12, -2.62)], [.30, .18, .02], [VI, MG, PK], n=11, seg=7))
-    for sx in (1, -1):
-        for x, L, y in ((.55, 1.95, -.15), (1.05, 1.55, .10)):
-            abd.append(htube([(sx * x, y, -.05), (sx * (x + .32), y, -.05 - L * .45), (sx * (x + .05), y - .10, -.05 - L)], [.36, .32, .02], [VI_D, VI, MG], n=11, seg=10, sq=.45))
+        abd.append(panel(ab, (0, -1, z), ell(w, .16, 2.6, 26), .06, "bioGlow", bev=.25, nr=1))
+        abd.append(panel(ab, (0, -1, z + .24), ell(w * 1.35, .13, 2.8, 26), .12, "shell", DEEP, bev=.25, nr=1))
+    abd.append(htube([(0, .35, -2.0), (0, .20, -2.40), (0, -.12, -2.62)], [.30, .18, .02], [VI, MG, PK], n=9, seg=7))
     r.node("abdomen", "body", (0, .25, -.45), abd)
 
-    # mantle: a great arched limb with sickles on top and torn cloth below
-    wo = V((.70, .45, .42))
-    arch = [V((.60, .45, .60)), V((1.6, .62, 1.75)), V((2.9, .62, 2.25)), V((4.2, .40, 1.75)), V((5.0, .10, .55)), V((5.32, -.15, -.65))]
-    rib = [V((.75, .30, .05)), V((2.0, .50, .85)), V((3.1, .36, .55)), V((3.8, .10, -.35)), V((3.95, -.10, -1.25))]
-    w = [htube(arch, [.50, .56, .52, .40, .24, .02], [VI_D, VI, VI_L, VI_L, MG], n=14, seg=22, sq=.6),
-         htube([(2.1, .60, 1.90), (2.95, .58, 2.75), (3.05, .50, 3.60), (2.55, .45, 4.25)], [.46, .40, .24, .02], [VI, VI_L, VI_L, MG], n=13, seg=14, sq=.55),
-         htube([(3.7, .48, 1.90), (4.55, .38, 2.30), (4.95, .28, 2.95), (4.85, .20, 3.45)], [.36, .30, .17, .02], [VI_L, VI_L, MG, PK], n=12, seg=11, sq=.55),
-         htube(rib, [.40, .42, .34, .20, .02], [VI_D, VI, VI_L, MG], n=12, seg=16, sq=.6),
-         htube([(2.8, .42, .62), (3.7, .34, .95), (4.3, .22, .80)], [.26, .20, .02], [VI, VI_L, MG], n=10, seg=8, sq=.6),
-         drape(arch, lambda t: 2.5 * (1 - t) ** .7 + .25, .07, [VI_K, VI_D, VI, MG], cols=40, scallop=4),
-         ball(wo, (.42, .36, .42), "shell", 6, NIGHT)]
+    # mantle: a great arched limb with sickles on top and torn cloth below, long blades fanned behind it
+    wo = V((.80, .50, .42))
+    arch = [V((.70, .52, .60)), V((1.9, .70, 1.85)), V((3.5, .70, 2.45)), V((5.1, .46, 1.95)), V((6.1, .12, .60)), V((6.45, -.18, -.85))]
+    rib = [V((.85, .36, .05)), V((2.4, .58, .85)), V((3.7, .42, .50)), V((4.5, .12, -.50)), V((4.7, -.12, -1.55))]
+    w = [htube(arch, [.54, .60, .56, .43, .26, .02], [VI_D, VI, VI_L, VI_L, MG], n=13, seg=22, sq=.6),
+         htube([(2.5, .68, 2.05), (3.45, .66, 3.00), (3.60, .58, 3.95), (3.05, .50, 4.70)], [.48, .42, .25, .02], [VI, VI_L, VI_L, MG], n=12, seg=13, sq=.55),
+         htube([(4.4, .56, 2.15), (5.45, .46, 2.65), (5.95, .36, 3.45), (5.80, .28, 4.05)], [.40, .33, .19, .02], [VI_L, VI_L, MG, PK], n=11, seg=11, sq=.55),
+         htube([(5.75, .22, 1.10), (6.70, .14, 1.35), (7.30, .06, 1.95), (7.35, 0, 2.55)], [.30, .25, .14, .02], [VI_L, MG, MG, PK], n=9, seg=9, sq=.55),
+         htube(rib, [.40, .42, .34, .20, .02], [VI_D, VI, VI_L, MG], n=11, seg=15, sq=.6),
+         drape(arch, lambda t: 1.0 + 3.1 * math.sin(PI * min(1, t * 1.02)) ** 1.3 * (1 - .35 * t), .07, [VI_K, VI_D, VI, MG], cols=46, scallop=5),
+         ball(wo, (.44, .38, .44), "shell", 5, NIGHT)]
+    for a, L in ((74, 5.0), (56, 5.6), (39, 5.4)):    # blades behind, seen between the sickles
+        d = V((math.cos(math.radians(a)), 0, math.sin(math.radians(a))))
+        b = V((1.1, .95, .9))
+        w.append(htube([b, b + d * L * .4 + V((0, .1, -.1)), b + d * L * .8, b + d * L + V((-.25, 0, .15))], [.26, .34, .22, .015], [VI_K, VI_D, VI, MG], n=8, seg=11, sq=.45))
     r.pair("wing*", "body", wo, w, side=1)
 
-    # claws: long forearm, broad hand, three hinged talons and a thumb
-    so, el, pc = V((1.15, -.20, .05)), V((2.75, -.35, -.10)), V((3.25, -1.75, -.42))
-    K = 1.28
+    # arms: upper arm, forearm with a row of blades, broad hand, three hinged talons and a thumb
+    el, wr = V((4.15, .45, 1.95)), V((4.10, -1.15, -1.05))
+    r.pair("arm*1", "body", so, [htube([so, so.lerp(el, .5) + V((0, 0, .12)), el], [.46, .46, .40], [VI_K, VI_D, VI], n=12, seg=9),
+                                 torus(so.lerp(el, .62) + V((0, 0, .09)), el - so, .37, .09, "gold", n=22, m=7)], side=1)
+    fa = [ball(el, .54, "shell", 6, DEEP), htube([el, el.lerp(wr, .35) + V((.10, 0, 0)), wr], [.42, .64, .46], [VI_D, VI, VI_L], n=13, seg=9),
+          htube([el + V((0, .05, .1)), el + V((.35, .30, .75)), el + V((.35, .30, 1.50))], [.34, .24, .015], [VI, VI_L, MG], n=10, seg=8)]
+    for t, L in ((.22, .95), (.45, .80), (.66, .60)):
+        b = el.lerp(wr, t) + V((.34, -.10, 0))
+        fa.append(htube([b, b + V((L * .8, -.12, .10)), b + V((L * 1.25, -.16, .55 * L + .1))], [.22, .17, .015], [VI, VI_L, MG], n=8, seg=7))
+    ax = (wr - el).normalized()
+    fa.append(torus(wr - ax * .34, ax, .46, .13, "gold", n=26, m=8))
+    r.pair("shin*1", "arm*1", el, fa, side=1)
+    r.pair("toe*1", "shin*1", wr, None, side=1)
+    K = 1.62
+    pc = wr + V((0, -.06, -.62))
     at = lambda x, y, z: pc + V((x, y, z)) * K
-    ps = Surf(pc, (.66, .56, .52), .9, .9)
-    claw = [htube([so, (1.95, -.20, .12), el], [.34, .27, .27], [VI_K, VI_D, VI], n=12, seg=8), ball(el, .36, "shell", 6, DEEP),
-            htube([el, (3.15, -.85, -.32), pc], [.28, .34, .40], [VI_D, VI, VI_L], n=13, seg=8),
-            torus((3.18, -1.10, -.35), (.1, -1, -.12), .43, .11, "shell", NIGHT, n=26, m=8),
-            paint(blob(ps, "hide", 9), [VI_D, VI, VI_L], up_(-.95, .1)),
-            panel(ps, (0, -.5, 1), ell(.62, .62, 2.6, 26), .06, "shell", (.62, .50, .74), bev=.16),
-            panel(ps, (0, -.6, 1), ell(.24, .24, 2, 20), .10, "bioGlow", bev=.25, nr=2)]
-    r.pair("claw*", "body", so, claw, side=1)
-    T = [VI, VI_L, MG, PK]
-    F = []
-    for a, b, c, d in (((-.20, -.20, .20), (-.72, -.42, .50), (-1.16, -.62, .16), (-1.22, -.66, -.46)),
-                       ((.12, -.30, .14), (-.10, -.80, .32), (-.42, -1.06, -.16), (-.62, -1.02, -.86)),
-                       ((.40, -.18, .02), (.52, -.70, .02), (.30, -.98, -.52), (.02, -.96, -1.14))):
-        F += [htube([at(*a), at(*b), at(*c), at(*d)], [.30, .33, .24, .015], T, n=13, seg=14), ball(at(*[u * .45 + v * .55 for u, v in zip(a, b)]), .355, "shell", 6, (.45, .30, .62))]
+    hs2 = Surf(pc, (.84, .70, .66), .9, .9)
+    claw = [paint(blob(hs2, "hide", 8), [VI_D, VI, VI_L], up_(-2.2, -1.1)),
+            panel(hs2, (0, .5, .8), ell(.70, .66, 2.6, 26), .08, "shell", (.62, .50, .74), bev=.16),
+            panel(hs2, (0, .6, .8), ell(.27, .27, 2, 20), .13, "bioGlow", bev=.25, nr=2)]
+    r.pair("claw*", "shin*1", wr, claw, side=1)
+    F, C = [], [VI, VI_L, MG, PK]
+    for a, b, c, d in (((-.20, -.20, .10), (-.74, -.46, .30), (-1.12, -.70, -.10), (-1.10, -.66, -.86)),
+                       ((.10, -.30, .06), (-.02, -.88, .24), (-.18, -1.16, -.26), (-.24, -1.04, -1.06)),
+                       ((.40, -.18, .02), (.72, -.72, .14), (.74, -1.00, -.34), (.60, -.94, -1.12))):
+        F += [htube([at(*a), at(*b), at(*c), at(*d)], [.36, .40, .29, .015], C, n=12, seg=13), ball(at(*[u * .45 + v * .55 for u, v in zip(a, b)]), .43, "shell", 5, (.45, .30, .62))]
     r.pair("fing*", "claw*", at(0, -.15, .10), F, side=1)
-    r.pair("thumb*", "claw*", at(.25, 0, -.20), [
-        htube([at(.22, 0, -.15), at(.62, -.20, -.52), at(.50, -.42, -1.05), at(.12, -.50, -1.40)], [.29, .30, .21, .015], T, n=12, seg=12),
-        ball(at(.45, -.10, -.36), .33, "shell", 6, (.45, .30, .62))], side=1)
+    r.pair("thumb*", "claw*", at(-.25, .10, -.20), [
+        htube([at(-.22, .10, -.15), at(-.50, .46, -.42), at(-.40, .62, -.90), at(-.12, .50, -1.26)], [.34, .35, .25, .015], C, n=11, seg=11),
+        ball(at(-.36, .28, -.30), .39, "shell", 5, (.45, .30, .62))], side=1)
     r.build(.85, ao_tint=(.40, .30, .46), grad=.85)
 
 

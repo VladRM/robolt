@@ -276,3 +276,53 @@ export function buzz(r: Rig, o: Out, t: number, midi: number, dur: number, gain 
   }
   tone(r, o, { t, type: 'triangle', freq: f, dur: dur + 0.03, gain: 0.14 * gain, attack: 0.008, hold: dur * 0.5 });
 }
+
+// ───────────── the bosses
+
+/** A drum as tall as a man. */
+export function taiko(r: Rig, o: Out, t: number, midi: number, gain = 1): void {
+  tone(r, o, { t, freq: hz(midi) * 1.9, to: hz(midi), glide: 0.07, dur: 0.42, gain: 0.6 * gain, attack: 0.002, hold: 0.04 });
+  noise(r, o, { t, dur: 0.12, gain: 0.3 * gain, attack: 0.001, filter: { type: 'lowpass', freq: 900, to: 250 } });
+}
+
+/** One half of a heartbeat: felt more than heard, but with enough body for a laptop. */
+export function heart(r: Rig, o: Out, t: number, gain = 1): void {
+  tone(r, o, { t, type: 'triangle', freq: 115, to: 48, glide: 0.1, dur: 0.26, gain: 0.75 * gain, attack: 0.006, hold: 0.03 });
+  noise(r, o, { t, dur: 0.07, gain: 0.25 * gain, attack: 0.004, filter: { type: 'lowpass', freq: 420 } });
+}
+
+/** One low note that slowly opens. */
+export function drone(r: Rig, o: Out, t: number, midi: number, dur: number, gain = 1): void {
+  tone(r, o, { t, freq: hz(midi), dur, gain: 0.24 * gain, attack: 0.05, hold: dur * 0.9 });
+  for (const detune of [-12, 12]) {
+    tone(r, o, {
+      t, type: 'sawtooth', freq: hz(midi + 12), detune, dur, gain: 0.1 * gain, attack: dur * 0.6, hold: dur * 0.35,
+      vib: { rate: 6.5, depth: 20 }, filter: { type: 'lowpass', freq: 220, to: 1300, q: 2 },
+    });
+  }
+}
+
+/** Low brass in a big hall: slow to speak, dark, wide. */
+export function horn(r: Rig, o: Out, t: number, midi: number, dur: number, gain = 1): void {
+  const f = hz(midi);
+  for (const detune of [-8, 8]) {
+    tone(r, o, {
+      t, type: 'sawtooth', freq: f, detune, dur: dur + 0.08, gain: 0.125 * gain, attack: 0.03, hold: dur * 0.65,
+      filter: { type: 'lowpass', freq: 420, to: 1900, time: 0.11, q: 1 },
+    });
+  }
+  tone(r, o, { t, type: 'triangle', freq: f, dur: dur + 0.05, gain: 0.1 * gain, attack: 0.02, hold: dur * 0.6 });
+}
+
+/** Voices on "ah": two groups, each leaning on another vowel. */
+export function choir(r: Rig, o: Out, t: number, notes: readonly number[], dur: number, gain = 1): void {
+  for (const n of notes) {
+    for (const [detune, vowel, rate] of [[-10, 650, 0], [9, 1080, 5.3]] as const) {
+      tone(r, o, {
+        t, type: 'sawtooth', freq: hz(n), detune, dur: dur + 0.3, gain: 0.1 * gain,
+        attack: Math.min(0.35, dur * 0.3), hold: dur * 0.6, vib: rate ? { rate, depth: 16 } : undefined,
+        filter: { type: 'bandpass', freq: vowel * 0.75, to: vowel, time: dur * 0.4, q: 1.6 },
+      });
+    }
+  }
+}

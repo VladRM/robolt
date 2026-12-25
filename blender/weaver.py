@@ -272,12 +272,13 @@ def weaver():
         h, k, t = V(h), V(k), V(t)
         d, s = k - h, t - k
         r.pair(f"leg*{i}", "body", h, [
-            htube([h, h + d * .35 + V((0, 0, .14)), h + d * .75 + V((0, 0, .08)), k], [.27, .34, .26, .22], [PL_K, PL_D, PL, PL], n=12, seg=12),
-            torus(h + d * .40 + V((0, 0, .10)), d, .325, .055, "hide", SILK, n=20, m=6), torus(h + d * .74 + V((0, 0, .06)), d, .265, .05, "hide", SILK, n=18, m=6),
-            ball(k, .30, "hide", 6, PL_K)], side=1)
+            htube([h, h + d * .35 + V((0, 0, .14)), h + d * .75 + V((0, 0, .08)), k], [.34, .46, .37, .30], [PL_K, PL_D, PL, PL], n=12, seg=12),
+            torus(h + d * .40 + V((0, 0, .10)), d, .445, .065, "hide", SILK, n=20, m=6), torus(h + d * .74 + V((0, 0, .06)), d, .375, .06, "hide", SILK, n=18, m=6),
+            ball(k, .40, "hide", 6, PL_K), tube([k + V((0, .05, .2)), k + V((.10, .12, .95))], [.17, .01], "hide", SILK_D, n=8, seg=4)], side=1)
         r.pair(f"shin*{i}", f"leg*{i}", k, [
-            htube([k, k + s * .22 + V((.22, 0, .1)), k + s * .60 + V((.16, 0, 0)), t], [.24, .235, .15, .03], [PL, PL, PL_D, SILK_D, SILK_L], n=11, seg=16),
-            torus(k + s * .20 + V((.19, 0, .08)), s, .235, .05, "hide", SILK, n=18, m=6), torus(k + s * .42 + V((.20, 0, .03)), s, .195, .045, "hide", SILK, n=16, m=6)], side=1)
+            htube([k, k + s * .22 + V((.22, 0, .1)), k + s * .60 + V((.16, 0, 0)), t], [.33, .34, .24, .035], [PL, PL, PL_D, SILK_D, SILK_L], n=11, seg=16),
+            *[tube([k + s * u + V((.20, 0, .05)), k + s * (u - .035) + V((.62 - .25 * u, 0, .10))], [.13, .008], "hide", SILK, n=7, seg=3) for u in (.30, .50, .66)],
+            torus(k + s * .20 + V((.19, 0, .08)), s, .335, .06, "hide", SILK, n=18, m=6), torus(k + s * .42 + V((.20, 0, .03)), s, .295, .055, "hide", SILK, n=16, m=6)], side=1)
         r.pair(f"toe*{i}", f"shin*{i}", t, None, side=1)
     # arms (first pair): stout, ending in a three-fingered claw
     h, k, t = V((.82, -.70, -.30)), V((2.35, -1.55, .75)), V((2.75, -3.05, -1.05))

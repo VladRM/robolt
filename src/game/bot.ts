@@ -15,7 +15,7 @@ export class Bot {
     const cost = (l: Lane) => {
       const up = s.entities.find(e => e.kind === 'lift' && e.lane === l && e.state === 'idle' && e.d > s.dist && e.d - s.dist < 22);
       let t = s.threat(l, BEAT_LEN * 2.2); if (up && t && t.e.d > up.d) t = null; let c = Math.abs(l - s.lane) * 0.6;
-      if (t) c += t.e.kind === 'pillar' || t.e.kind === 'cargo' ? 50 : t.e.kind === 'brute' ? (s.ultraReady || s.ultraOn ? 3 : 50) : ['beetle', 'shot', 'hopper', 'lunge', 'wasp'].includes(t.e.kind) ? -1 : 1;
+      if (t) c += t.e.kind === 'pillar' || t.e.kind === 'cargo' || t.e.kind === 'ray' ? 50 : t.e.kind === 'brute' ? (s.ultraReady || s.ultraOn ? 3 : 50) : ['beetle', 'shot', 'hopper', 'lunge', 'wasp'].includes(t.e.kind) ? -1 : 1;
       if (up && !s.flying) c -= 2.5;
       for (const e of s.entities) if (e.air === s.aloft && (e.kind === 'orb' || e.kind === 'battery' || e.kind === 'cocoon') && e.state === 'idle' && e.lane === l) { const r = e.d - s.dist; if (r > 0 && r < 18) c -= 0.6; }
       return c;
@@ -34,8 +34,8 @@ export class Bot {
     const t = s.threat(s.lane); if (!t) return;
     if (t.e.id !== this.seen) { this.seen = t.e.id; this.err = (this.rnd() + this.rnd() - 1) * (1 - this.skill) * 0.55; }
     const eta = t.rel / s.speed + this.err;
-    if (t.e.kind === 'acid' && eta < 0.26 && !s.airborne) s.action('jump');
-    else if (t.e.kind === 'maw' && eta < 0.2 && !s.sliding) { s.action('duck'); this.duckUntil = s.time + 0.3; }
+    if ((t.e.kind === 'acid' || t.e.kind === 'wave') && eta < 0.26 && !s.airborne) s.action('jump');
+    else if ((t.e.kind === 'maw' || t.e.kind === 'sweep') && eta < 0.2 && !s.sliding) { s.action('duck'); this.duckUntil = s.time + 0.3; }
     else if ((t.e.kind === 'beetle' || t.e.kind === 'spitter' || t.e.kind === 'hopper' || t.e.kind === 'lunge' || t.e.kind === 'wasp') && eta < 0.2 && s.strikeT > 0.4 && !s.ultraOn) s.action('strike');
     else if (t.e.kind === 'shot' && eta < 0.13 && (s.shieldFree || s.shieldT > T.shieldCooldown)) s.action('shield');
   }

@@ -116,7 +116,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
       </div>
       <div class="boss" hidden>
         <div class="bossName">${icons.crown}<span></span></div>
-        <div class="bossBar"><div class="ghost"></div><div class="hp"></div></div>
+        <div class="bossBar"><div class="ghost"></div><div class="hp"></div><div class="marks"></div></div>
       </div>
     </div>
     <div class="tr">
@@ -635,7 +635,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
         boss.hidden = !hasBoss;
         road.hidden = hasBoss;
         sBoss = -1;
-        if (s.boss) { const n = q(boss, '.bossName span'), k = s.boss.kind === 'queen' ? 'hud.boss' : `hud.${s.boss.kind}` as const; n.setAttribute('data-td', k); n.innerHTML = disp(t(k)); }
+        if (s.boss) { const n = q(boss, '.bossName span'), k = s.boss.kind === 'queen' ? 'hud.boss' : `hud.${s.boss.kind}` as const; n.setAttribute('data-td', k); n.innerHTML = disp(t(k)); q(boss, '.marks').innerHTML = s.boss.marks.map(m => `<i style="left:${m * 100}%"></i>`).join(''); }
         if (hasBoss) restartAnim(boss, [{ transform: 'translateY(-140%)' }, { transform: 'translateY(0)' }], 600);
       }
       if (s.boss) {

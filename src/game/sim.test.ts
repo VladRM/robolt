@@ -4,7 +4,7 @@ import { DIFFICULTIES, POINTS, TEMPO } from './difficulty.ts';
 import { Bot } from './bot.ts';
 import { build, expand, LEVELS, nextLevel, parseRows, type Level, type Spawn } from './level.ts';
 
-const CITY = LEVELS[0], LOOP = CITY.finale.loop;
+const CITY = LEVELS[0], loops = (l: (typeof LEVELS)[number]) => l.finale.phases.flatMap(p => p.loop), LOOP = loops(CITY);
 
 const rng = (s: number) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 export function play(skill: number, seed = 1, opts: { greedy?: boolean; assist?: number; fps?: number; tempo?: number; level?: Level } = {}) {
@@ -38,11 +38,11 @@ describe('levels', () => {
     const s = new Sim({ ...LEVELS[1], finale: { kind: 'gate' } }); expect(s.boss).toBeNull(); expect(s.finishBeat).toBe(s.level.endBeat); s.startAt(s.level.sections[1].beat); expect(s.finishBeat).toBe(s.level.endBeat);
   });
   it('a hopper never waits inside something else', () => {
-    for (const l of LEVELS) for (const rows of [...l.sections.map(x => x.rows), ...l.finale.loop]) { const out: Spawn[] = []; expand(parseRows(rows), 0, out); for (const h of out.filter(o => o.kind === 'hopper')) expect(out.filter(o => o.beat === h.beat && o.lane === h.from), rows).toEqual([]); }
+    for (const l of LEVELS) for (const rows of [...l.sections.map(x => x.rows), ...loops(l)]) { const out: Spawn[] = []; expand(parseRows(rows), 0, out); for (const h of out.filter(o => o.kind === 'hopper')) expect(out.filter(o => o.beat === h.beat && o.lane === h.from), rows).toEqual([]); }
   });
   it('level 2 always leaves time to answer', () => {
     const all: number[] = [];
-    for (const s of [...LEVELS[1].sections, ...LEVELS[1].finale.loop.map(rows => ({ name: 'loop', rows, bpm: 128 }))]) { const at = parseRows(s.rows).map((r, n, q) => ((/[hgsjwbBHG]/.test(r) && r !== q[n - 1]) || r === 'PPP' ? n : -1)).filter(n => n >= 0), g = at.slice(1).map((n, k) => (n - at[k]) * 60 / s.bpm); if (g.length) expect(Math.min(...g), `${s.name} ${at}`).toBeGreaterThan(s.name === 'loop' ? 1.3 : 0.9); all.push(...g); }
+    for (const s of [...LEVELS[1].sections, ...loops(LEVELS[1]).map(rows => ({ name: 'loop', rows, bpm: 128 }))]) { const at = parseRows(s.rows).map((r, n, q) => ((/[hgsjwbBHGx]/.test(r) && r !== q[n - 1]) || r === 'PPP' ? n : -1)).filter(n => n >= 0), g = at.slice(1).map((n, k) => (n - at[k]) * 60 / s.bpm); if (g.length) expect(Math.min(...g), `${s.name} ${at}`).toBeGreaterThan(s.name === 'loop' ? 1.3 : 0.9); all.push(...g); }
     expect(all.reduce((a, b) => a + b) / all.length).toBeGreaterThan(1.7);
   });
   it('switching levels leaves nothing behind', () => {
@@ -86,6 +86,13 @@ describe('pacing', () => {
   it('the last stretch before the queen is no denser than her own fight', () => {
     const s = CITY.sections.find(x => x.name === 'Furtuna')!, g = gaps(parseRows(s.rows), s.bpm); expect(Math.min(...g)).toBeGreaterThan(1.3); expect(g.reduce((a, b) => a + b) / g.length).toBeGreaterThan(1.7);
   });
+  it('every boss lasts longer than the one before, in phases that none of her blows can skip', () => {
+    const secs = LEVELS.map(level => { const r = play(1, 1, { level }), at = (t: string) => r.ev.filter(e => e.type === t); expect(at('bossRage').length, level.id).toBe(level.finale.phases.length - 1); return (at('bossDie')[0].at - at('bossIn')[0].at) * 60 / 130; });
+    console.log('boss seconds', secs.map(x => x.toFixed(0)).join(' ')); expect(secs[1]).toBeGreaterThan(secs[0] * 1.1); expect(secs[2]).toBeGreaterThan(secs[1] * 1.3);
+  });
+  it('boss loops leave time between answers', () => {
+    for (const l of LEVELS) for (const rows of loops(l)) { const at = parseRows(rows).map((r, n, q) => (/[hgsjwbBGHxvr]/.test(r) || r === 'PPP') && !(/o/.test(r) && !r.includes('/') && !/[hgsjwbBGHxvr]/.test(r)) && r !== q[n - 1] ? n : -1).filter(n => n >= 0), g = at.slice(1).map((n, k) => (n - at[k]) * 60 / 130); if (g.length) expect(Math.min(...g), rows).toBeGreaterThan(1.3); }
+  });
   it('the finale leaves room to breathe', () => {
     const g = gaps(LOOP.flatMap(parseRows), 132); console.log('boss gaps s', g.map(x => x.toFixed(2)).join(' ')); expect(Math.min(...g)).toBeGreaterThan(1.3); expect(g.reduce((a, b) => a + b) / g.length).toBeGreaterThan(1.7);
     for (const s of CITY.sections) { const q = gaps(parseRows(s.rows), s.bpm); if (q.length) console.log(s.name, 'avg gap', (q.reduce((a, b) => a + b) / q.length).toFixed(2), 'min', Math.min(...q).toFixed(2)); }
@@ -103,7 +110,7 @@ describe('level 2 mechanics', () => {
   });
   it('punching the Weaver as she swoops hurts her, standing still hurts you, stepping aside is safe', () => {
     for (const [act, hp, hits] of [['strike', 8, 0], ['', 10, 1], ['left', 10, 0]] as const) {
-      const s = new Sim({ ...LEVELS[1], sections: [{ name: 'b', music: 'boss', mood: 'lair', bpm: 120, rows: '... ... ... ... ... ... ... ...' }], finale: { kind: 'weaver', hp: 10, loop: ['... ... ... ... .w. ... ... ... ... ... ... ... ... ... ... ...'] } });
+      const s = new Sim({ ...LEVELS[1], sections: [{ name: 'b', music: 'boss', mood: 'lair', bpm: 120, rows: '... ... ... ... ... ... ... ...' }], finale: { kind: 'weaver', phases: [{ hp: 10, loop: ['... ... ... ... .w. ... ... ... ... ... ... ... ... ... ... ...'] }] } });
       s.invulnT = 0; until(s, () => s.world > (act === 'left' ? 11 : 11.65)); expect(s.boss!.lunge).not.toBeNull(); if (act) s.action(act); until(s, () => s.world > 13); expect([act, s.boss!.hp, s.hits]).toEqual([act, hp, hits]); expect(s.boss!.lunge).toBeNull();
     }
   });
@@ -120,18 +127,37 @@ describe('level 3 mechanics', () => {
   it('cargo is in its new lane two beats before it arrives, and must be gone round', () => {
     for (const [act, hits] of [['', 1], ['left', 0]] as const) { const s = only('... ... ... ... ... .m. ... ...'); until(s, () => s.world > 0.5); const c = s.entities.find(e => e.kind === 'cargo')!; expect(Math.abs(c.x)).toBe(2.4); until(s, () => s.world > 3); expect(c.x).toBeCloseTo(0); if (act) s.action(act); until(s, () => s.world > 7); expect(s.hits).toBe(hits); }
   });
-  it('the Hornet comes to whoever flies: a punch up there hurts her, the road below is safe', () => {
+  it('the Queen comes to whoever flies: a punch up there hurts her, the road below is safe', () => {
     for (const [fan, act, hp, hits] of [['u', 'strike', 10, 0], ['u', '', 12, 1], ['.', '', 12, 0]] as const) {
-      const s = new Sim({ ...LEVELS[2], sections: [{ name: 'b', music: 'boss', mood: 'eye', bpm: 120, rows: '... ... ... ... ... ... ... ...' }], finale: { kind: 'hornet', hp: 12, loop: [`... .${fan}. .../.o. .../.o. .../.w. ... ... ... ... ... ... ... ... ... ... ...`] } });
+      const s = new Sim({ ...LEVELS[2], sections: [{ name: 'b', music: 'boss', mood: 'eye', bpm: 120, rows: '... ... ... ... ... ... ... ...' }], finale: { kind: 'queen', phases: [{ hp: 12, loop: [`... .${fan}. .../.o. .../.o. .../.w. ... ... ... ... ... ... ... ... ... ... ...`] }] } });
       s.invulnT = 0; until(s, () => s.world > 11.65); expect(s.boss!.lunge).not.toBeNull(); if (act) s.action(act); until(s, () => s.world > 14); expect([fan, act, s.boss!.hp, s.hits]).toEqual([fan, act, hp, hits]);
     }
   });
   it('rows are fair: air things only after a fan, a clear landing, no orbs under a flight, cargo with room to wait', () => {
-    const L = LEVELS[2]; for (const rows of [L.sections.map(s => s.rows).join(' '), ...L.finale.loop].map(parseRows)) rows.forEach((r, i) => {
+    const L = LEVELS[2]; for (const rows of [L.sections.map(s => s.rows).join(' '), ...loops(L)].map(parseRows)) rows.forEach((r, i) => {
       if (r[3]) { const n = [1, 2, 3, 4].find(k => rows[i - k]?.slice(0, 3).includes('u')); expect(n, `${i} ${r}`).toBeDefined(); expect(r.slice(0, 3), `${i} ${r}`).not.toMatch(/[oHG]/); }
       if (r.slice(0, 3).includes('u')) for (const k of [5, 6]) expect(rows[i + k] ?? '...', `landing ${i}+${k}`).toMatch(/^[.o]{3}$/);
       if (/m/.test(r)) expect(r[1] === 'm' ? r[0] + r[2] : r[1], r).toContain('.');
     });
+  });
+});
+describe('boss attacks', () => {
+  const duel = (loop: string, o: Partial<{ hp: number; phases: any[] }> = {}) => { const s = new Sim({ ...LEVELS[2], sections: [{ name: 'b', music: 'boss', mood: 'eye', bpm: 120, rows: '... ... ... ... ... ... ... ...' }], finale: { kind: 'queen', phases: o.phases ?? [{ hp: 9, loop: [loop] }] } }); s.invulnT = 0; return s; };
+  const R = '... ... ... ... ... ... ... ... ... ... ...';
+  it('her wave is jumped, her sweep is slid under, her ray is left', () => {
+    for (const [row, act, hits] of [['vvv', 'jump', 0], ['vvv', '', 1], ['vvv', 'duck', 1], ['xxx', 'duck', 0], ['xxx', '', 1], ['xxx', 'jump', 1], ['.r.', 'left', 0], ['.r.', '', 1], ['r.r', '', 0]] as const) {
+      const s = duel(`... ... ... ... ${row} ${R}`); until(s, () => s.world > (row.includes('r') ? 11 : 11.6)); if (act) s.action(act); until(s, () => s.world > 15); expect([row, act, s.hits]).toEqual([row, act, hits]);
+    }
+  });
+  it('the ray still burns whoever steps into it, once', () => { const s = duel(`... ... ... ... r.. ${R}`); until(s, () => s.world > 12.5); s.action('left'); until(s, () => s.world > 15); expect(s.hits).toBe(1); });
+  it('a blow stops at the end of a phase; she rages, he gets a heart, and a fall resumes there', () => {
+    const calm = [`... ... ... ... ... ${R}`], s = duel('', { phases: [{ hp: 1, loop: calm }, { hp: 4, loop: calm }, { hp: 1, loop: calm, punch: true }] }); s.hearts = 1; until(s, () => s.boss?.state === 'fight'); s.action('ultra'); until(s, () => s.boss!.state === 'rage');
+    expect(s.boss!.hp).toBe(5); expect(s.hearts).toBe(2); until(s, () => s.boss!.state === 'fight', 6); expect(s.boss!.phase).toBe(1); s.hearts = 1; s.invulnT = 0;
+    (s as any).respawn(); until(s, () => s.boss?.state === 'fight'); expect(s.boss!.phase).toBe(1); expect(s.boss!.hp).toBe(5); expect(s.boss!.max).toBe(6);
+  });
+  it('only a punch ends it, and she follows the lane he is in', () => {
+    const s = duel('', { phases: [{ hp: 1, punch: true, loop: ['... ... ... uuu .../.o. .../.o. .../.W. ... ... ... ... ... ... ... ... ...'] }] }); until(s, () => s.boss?.state === 'fight'); s.action('ultra'); until(s, () => !s.ultraOn && s.ultraT < 9); expect(s.boss!.hp).toBe(1);
+    until(s, () => s.world > 12.5); s.action('left'); until(s, () => s.world > 13.65); expect(s.boss!.lunge!.lane).toBe(-1); s.action('strike'); s.update(0.05); expect(s.boss!.state).toBe('dying');
   });
 });
 describe('mechanics', () => {

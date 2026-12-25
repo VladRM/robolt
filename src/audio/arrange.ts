@@ -1,5 +1,6 @@
 /** The city's arrangement: turns (section, bar, 16th) into instrument calls. */
 import type { MusicSection } from '../contracts.ts';
+import { playHornet } from './boss.ts';
 import * as I from './instruments.ts';
 import { chordAt, melodyAt, WIN_CADENCE_BARS } from './song.ts';
 import type { Out, Rig } from './synth.ts';
@@ -23,6 +24,12 @@ export interface Step {
   d: number;
   /** The hero is up in the air. */
   fly?: boolean;
+  /** Phases the boss has lost so far. */
+  rage: number;
+  /** 16ths left, this one included, before the music comes back after a lost phase; 0 = it plays. */
+  hush: number;
+  /** The first step since the music (re)started. */
+  fresh: boolean;
   /** Dips the sidechain at time t. */
   pumpKick(t: number): void;
 }
@@ -31,11 +38,12 @@ export interface Step {
 export const SECTION_TRIM: Record<MusicSection, number> = {
   menu: 1.6, intro: 0.75, run: 0.73, fight: 0.95, mix: 1, boss: 0.95, win: 0.85,
 };
-
-const OSTINATO = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 1];
+/** The boss section again, by phases lost. */
+export const CITY_BOSS = [1.03, 0.88];
 
 export function playStep(rig: Rig, l: Lanes, st: Step): void {
   const { section: sec, bar, s, t, d } = st;
+  if (sec === 'boss') return playHornet(rig, l, st);
   const ch = chordAt(sec, bar);
   const calm = sec === 'win' && bar >= WIN_CADENCE_BARS;
   const cadence = sec === 'win' && !calm;
@@ -70,13 +78,6 @@ export function playStep(rig: Rig, l: Lanes, st: Step): void {
       if (s % 4 === 2) I.hat(rig, l.drums, t, 0.9, true);
       else I.hat(rig, l.drums, t, 0.55);
       break;
-    case 'boss':
-      if (beat || s === 7 || s === 14) kick(beat ? 1 : 0.7);
-      if (s === 4 || s === 12) I.snare(rig, l.drums, t, 1.1);
-      if (s === 3 || s === 6 || s === 11) I.tom(rig, l.drums, t, s === 11 ? 38 : 43, 0.8);
-      if (bar % 2 === 1 && s >= 13) I.tom(rig, l.drums, t, 50 - (s - 13) * 5, 0.9);
-      if (eighth) I.hat(rig, l.drums, t, 0.7);
-      break;
     case 'win':
       if (cadence) {
         if (bar < 2) {
@@ -106,8 +107,6 @@ export function playStep(rig: Rig, l: Lanes, st: Step): void {
     if (s === 0 || s === 8) I.bass(rig, l.pump, t, root, d * 1.6, 0.8);
   } else if (sec === 'fight' || sec === 'mix') {
     if (s % 4 !== 1) I.bass(rig, l.pump, t, root + (s % 4 === 3 ? 12 : 0), d * 0.95, s % 4 === 3 ? 0.7 : 0.9);
-  } else if (sec === 'boss') {
-    I.bass(rig, l.pump, t, root + (s % 8 === 6 ? 12 : 0), d * 0.9, beat ? 1 : 0.75);
   } else if (sec === 'win') {
     if (cadence ? (bar < 2 ? eighth : s === 0) : s === 0) {
       I.bass(rig, l.pump, t, root, cadence && bar < 2 ? d * 1.7 : d * 14, 0.8);
@@ -116,7 +115,7 @@ export function playStep(rig: Rig, l: Lanes, st: Step): void {
 
   // ── pad
   if (s === 0) {
-    const g = { menu: 1.3, intro: 1, run: 0.9, fight: 0.7, mix: 0.95, boss: 0.9, win: 1.2 }[sec];
+    const g = { menu: 1.3, intro: 1, run: 0.9, fight: 0.7, mix: 0.95, win: 1.2 }[sec];
     I.pad(rig, l.pump, t, ch.notes, d * 16, g);
   }
 
@@ -135,14 +134,11 @@ export function playStep(rig: Rig, l: Lanes, st: Step): void {
     if (eighth) I.pluck(rig, l.keys, t, arp[(s / 2) % 8] + 12, 0.7);
   }
 
-  // ── stabs / ostinato
+  // ── stabs
   if (sec === 'fight' && (s === 2 || s === 6 || (bar % 2 === 1 && s === 11))) {
     I.stab(rig, l.keys, t, ch.notes, d * 1.4);
   }
   if (sec === 'mix' && bar % 2 === 0 && (s === 0 || s === 3 || s === 6)) I.stab(rig, l.keys, t, ch.notes, d * 1.4, 0.7);
-  if (sec === 'boss' && OSTINATO[s]) {
-    I.stab(rig, l.keys, t, [root + 24, root + 31], d * 1.1, beat ? 1.15 : 0.85);
-  }
 
   // ── lead
   const note = melodyAt(sec, bar)?.get(s);

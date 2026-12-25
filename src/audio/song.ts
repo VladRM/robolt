@@ -7,8 +7,6 @@ const D: Chord = { root: 38, notes: [62, 66, 69] };
 const A: Chord = { root: 33, notes: [61, 64, 69] };
 const Bm: Chord = { root: 35, notes: [62, 66, 71] };
 const G: Chord = { root: 31, notes: [62, 67, 71] };
-const Em: Chord = { root: 40, notes: [64, 67, 71] };
-const Fs: Chord = { root: 30, notes: [61, 66, 70] };
 
 export interface Note { midi: number; len: number }
 /** One bar as step (0..15) → note. */
@@ -64,13 +62,6 @@ const CALLS = [
   'E5.3 E5.3 E5.2 A5.8',
 ].map(bar);
 
-const BOSS = [
-  'B4.3 B4.3 D5.2 C#5.2 B4.2 F#4.4',
-  'G4.3 G4.3 B4.2 D5.6 B4.2',
-  'E5.3 E5.3 G5.2 F#5.2 E5.2 B4.4',
-  'F#5.6 E5.2 C#5.4 A#4.4',
-].map(bar);
-
 const FANFARE = [
   'D5.2 D5.1 D5.1 G5.4 B5.4 G5.4',
   'A5.2 A5.1 A5.1 C#6.4 A5.4 C#6.4',
@@ -88,12 +79,10 @@ const WIN_CHORDS = [G, A, D, D];
 const WIN_LOOP = [D, G, A, D];
 
 const MAIN = [D, A, Bm, G, D, A, G, A];
-const BOSS_CHORDS = [Bm, G, Em, Fs];
 const MENU_CHORDS = [D, Bm, G, A];
 
-/** `n` = bars since the section started. */
+/** `n` = bars since the section started. The boss has a score of her own, in boss.ts. */
 export function chordAt(s: MusicSection, n: number): Chord {
-  if (s === 'boss') return BOSS_CHORDS[n % 4];
   if (s === 'menu') return MENU_CHORDS[n % 4];
   if (s === 'win') return n < WIN_CADENCE_BARS ? WIN_CHORDS[n] : WIN_LOOP[(n - WIN_CADENCE_BARS) % 4];
   return MAIN[n % 8];
@@ -104,7 +93,6 @@ export function melodyAt(s: MusicSection, n: number): Bar | null {
     case 'run': return HOOK[n % 8];
     case 'mix': return HOOK_UP[n % 8];
     case 'fight': return CALLS[n % 8];
-    case 'boss': return BOSS[n % 4];
     case 'win': return n < WIN_CADENCE_BARS ? FANFARE[n] : CALM[(n - WIN_CADENCE_BARS) % 8];
     default: return null;
   }
