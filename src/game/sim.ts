@@ -309,7 +309,7 @@ export class Sim {
         if (e.t > T.bowlTime) { this.kill(e, 'timeout'); this.events.push({ type: 'boom', e }); }
       }
     }
-    // bowling: launched things clear whatever stands in their lane
+    // bowling: a launched bug knocks down other bugs and stops at walls; it sails over acid and under maws
     for (const f of near) {
       if (f.state === 'dead') continue;
       for (const o of this.entities) {
@@ -317,7 +317,8 @@ export class Sim {
         if (Math.abs(o.d - f.d) > 1.7) continue;
         if (f.state === 'reflect' && o !== f.src && o.kind !== 'beetle' && o.kind !== 'brute') continue;
         if (o.kind === 'pillar' || o.kind === 'brute') { this.kill(f, 'pillar'); this.events.push({ type: 'boom', e: f }); break; }
-        f.chain++; if (o.kind === 'beetle' || o.kind === 'spitter') this.smashed++;
+        if (o.kind !== 'beetle' && o.kind !== 'spitter') continue;
+        f.chain++; this.smashed++;
         this.kill(o, 'chain'); this.events.push({ type: 'chain', e: o, n: f.chain });
         this.award(T.pts.chain * f.chain, 1, o); this.warp('chain');
         if (o === f.src) { this.kill(f, 'src'); break; }

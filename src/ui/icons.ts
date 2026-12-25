@@ -24,6 +24,8 @@ export const icons = {
   flag: svg(line('M6 22V3', 2.6) + solid('M7 3.500h13l-3.500 4.500L20 12.500H7z', '#FFC52E')),
   play: svg(solid('M7 4l13 8-13 8z')),
   pause: svg(solid('M5.500 4h4.5v16H5.5z') + solid('M14 4h4.500v16H14z')),
+  full: svg(line('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', 3)),
+  unfull: svg(line('M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5', 3)),
   sound: svg(solid('M3 9h4l6-5v16l-6-5H3z') + line('M16.500 8.500c1.800 2 1.8 5 0 7M19.500 6c3 3.300 3 8.700 0 12', 2)),
   muted: svg(solid('M3 9h4l6-5v16l-6-5H3z') + line('M16 9l6 6M22 9l-6 6', 2.6)),
   keys: svg(solid('M8.5 3h7v7h-7z', '#F4E6CF') + solid('M2 13h6v7H2zM9 13h6v7H9zM16 13h6v7h-6z', '#F4E6CF')),

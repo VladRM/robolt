@@ -40,6 +40,8 @@ const en = {
   'legend.strike': 'punch',
   'legend.shield': 'shield',
   'legend.ultra': 'laser',
+  'full.on': 'Full screen',
+  'full.off': 'Exit full screen',
   'lang.label': 'Language',
 
   // HUD, pause, results
@@ -228,6 +230,8 @@ const ro: Record<TextKey, string> = {
   'legend.strike': 'lovește',
   'legend.shield': 'scut',
   'legend.ultra': 'raza',
+  'full.on': 'Ecran complet',
+  'full.off': 'Ieși din ecran complet',
   'lang.label': 'Limba',
 
   'hud.lives': 'Vieți',

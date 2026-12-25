@@ -78,6 +78,12 @@ describe('mechanics', () => {
     const s = only('... ... .b. .b. .b. ... ... ...'); until(s, () => s.world > 1.62); s.action('strike'); until(s, () => s.world > 5);
     expect(s.smashed).toBe(3); expect(s.hits).toBe(0); expect(s.events.filter(e => e.type === 'chain').length).toBe(2);
   });
+  it('a bowled bug knocks down bugs only: acid and maws stay', () => {
+    for (const c of ['h', 'g']) {
+      const s = only(`... ... .b. .${c}. .b. ... ... ...`); until(s, () => s.world > 1.62); s.action('strike'); until(s, () => s.smashed === 2);
+      expect(s.entities.find(e => e.kind === (c === 'h' ? 'acid' : 'maw'))?.state).toBe('idle'); until(s, () => s.world > 3.6); expect(s.hits).toBe(1);
+    }
+  });
   it('a parried shot destroys its spitter; an ignored one hurts', () => {
     const s = only('... ... ... ... .s. ... ... ...'); until(s, () => s.world > 3.85); s.action('shield'); until(s, () => s.world > 5.6);
     expect(s.hits).toBe(0); expect(s.smashed).toBe(1);

@@ -159,6 +159,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     <p class="loadText"><span data-t="loading"></span> <b>0%</b></p>`);
 
   const menu = make('screen menu', `
+    <button type="button" class="btn plain bFull"></button>
     <div class="col">
       ${logo()}
       <p class="tag" data-t="menu.tag"></p>
@@ -258,11 +259,21 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     each('title', (e, k) => { e.title = t(k); });
     for (const b of el.querySelectorAll<HTMLElement>('.bLang')) b.setAttribute('aria-pressed', String(b.dataset.lang === getLang()));
     drawPlayer();
+    drawFull();
     scoreNum.textContent = sScore = num(shown);
     if (hMax) hearts.setAttribute('aria-label', t('hud.livesCount', { n: hNow, max: hMax }));
     if (!guide.hidden) drawGuide();
     if (!who.el.hidden) who.render();
   }
+
+  // full screen: the browser can also leave it on its own (Esc), so the button follows the real state
+  function drawFull() {
+    const on = !!document.fullscreenElement, b = q(menu, '.bFull');
+    b.innerHTML = `${on ? icons.unfull : icons.full}<span class="lbl"><span class="dw">${disp(t(on ? 'full.off' : 'full.on'))}</span></span>`;
+    b.setAttribute('aria-label', t(on ? 'full.off' : 'full.on'));
+    b.hidden = !document.fullscreenEnabled; // iPhones have no full screen for pages
+  }
+  document.addEventListener('fullscreenchange', drawFull);
 
   // the chip, the best score and the results name all follow the active player
   function drawPlayer() {
@@ -386,6 +397,10 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     const n = DIFFICULTIES.length, d = DIFFICULTIES[(DIFFICULTIES.indexOf(players.active.difficulty) + step + n) % n];
     setDifficulty(d);
     q<HTMLButtonElement>(diff, `[data-diff="${d}"]`).focus();
+  });
+  q(menu, '.bFull').addEventListener('click', (e) => {
+    void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => { /* refused: stay as we are */ });
+    if (e.detail) (e.currentTarget as HTMLElement).blur(); // after a mouse click, Enter means Play again
   });
   click('.bPause', () => cb.onPause());
   click('.bResume', () => cb.onResume());
