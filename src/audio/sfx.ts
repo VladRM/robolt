@@ -49,6 +49,8 @@ export const SFX: Record<Sfx, Spec> = {
   hop: spec(0.2, 1.3),
   rescue: spec(0.8, 0.64, 2, 0.75, 0.3),
   lunge: spec(1.45, 1, 1, 0.75, 0.2),
+  lift: spec(0.85, 0.56, 2, 1, 0.25),
+  cargo: spec(0.75, 0.45, 2, 1, 0.15),
   count: spec(0.22, 0.76, 2, 0.8),
   checkpoint: spec(0.85, 1.2, 1, 0.75, 0.35),
 };
@@ -318,6 +320,26 @@ export function playSfx(g: Graph, out: Out, name: Sfx, t: number, step: number, 
       }
       break;
     }
+    case 'lift':
+      // the column of air: opens quickly, climbs, thins out at the top
+      N({ dur: 0.82, gain: 0.6, attack: 0.16, filter: { type: 'bandpass', freq: 280 * v, to: 1700 * v, time: 0.6, q: 0.9 } });
+      N({ dur: 0.6, gain: 0.14, attack: 0.3, filter: { type: 'bandpass', freq: 1200 * v, to: 3200 * v, q: 1.2 } }, 0.12);
+      T({ freq: hz(50), to: hz(62), glide: 0.35, dur: 0.5, gain: 0.3, attack: 0.05, hold: 0.12 });
+      // and a smile in it: A D A, round and soft
+      for (const [i, m] of [69, 74, 81].entries()) {
+        T({ type: 'triangle', freq: hz(m - 2), to: hz(m), glide: 0.05, dur: i === 2 ? 0.45 : 0.22, gain: 0.13, attack: 0.03, filter: { type: 'lowpass', freq: 1800 } }, 0.1 + i * 0.1);
+      }
+      break;
+    case 'cargo':
+      // the brake lets go, the winch pulls, the chain takes the weight
+      thump(130, 62, 0.12, 0.5);
+      T({ type: 'sawtooth', freq: 58 * v, to: 88 * v, glide: 0.4, dur: 0.66, gain: 0.34, attack: 0.09, hold: 0.32, vib: { rate: 17, depth: 45 }, filter: { type: 'lowpass', freq: 260, to: 480, time: 0.4, q: 1.5 } }, 0.03);
+      for (let i = 0; i < 4; i++) {
+        const at = 0.09 + i * 0.13 + Math.random() * 0.02;
+        N({ dur: 0.05, gain: 0.34 - i * 0.04, attack: 0.002, filter: { type: 'bandpass', freq: (850 + (i % 2) * 260) * v, q: 4 } }, at);
+        T({ freq: (610 + (i % 2) * 170) * v, dur: 0.09, gain: 0.09 - i * 0.012, attack: 0.002 }, at);
+      }
+      break;
     case 'ui':
       T({ type: 'triangle', freq: hz(86), dur: 0.08, gain: 0.45 });
       break;

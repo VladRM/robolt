@@ -89,7 +89,7 @@ async function boot() {
   const popAt = (kind: Parameters<typeof ui.popup>[0], text: string, p: THREE.Vector3) => { tmp.copy(p).project(stage.camera); ui.popup(kind, text, THREE.MathUtils.clamp(tmp.x * 0.5 + 0.5, 0.12, 0.88), THREE.MathUtils.clamp(0.5 - tmp.y * 0.5, 0.2, 0.75)); };
   const VIOLET = ['#7b3fe4', '#4a1fa0', '#ff3da5', '#a77bff'], STONE = ['#3b2f45', '#5a4866', '#ff5a1f'], GOLD = ['#ffd23f', '#fff3c0', '#ffb52e'], CYAN = ['#7df3ff', '#ffffff', '#2fa8ff'];
   const snd = (n: Sfx, o?: { step?: number; pan?: number; gain?: number }) => audio.sfx(n, o);
-  function explode(e: Entity, big = 1) { fx.impact(e.kind === 'shot' ? 'shot' : e.kind === 'beetle' || e.kind === 'spitter' || e.kind === 'maw' || e.kind === 'hopper' || (e.kind === 'pillar' && sim.level.closed.has(e.beat)) ? 'bug' : 'machine', at(e, 0.8), big); }
+  function explode(e: Entity, big = 1) { fx.impact(e.kind === 'shot' ? 'shot' : e.kind === 'beetle' || e.kind === 'spitter' || e.kind === 'maw' || e.kind === 'hopper' || e.kind === 'wasp' || (e.kind === 'pillar' && sim.level.closed.has(e.beat)) ? 'bug' : 'machine', at(e, 0.8), big); }
   function drain() {
     for (const ev of sim.events) switch (ev.type) {
       case 'orb': { const p = at(ev.e, 0); snd('orb', { step: Math.min(ev.streak, 14), pan: sim.lane * 0.25 }); fx.pickup(p); break; }
@@ -99,7 +99,7 @@ async function boot() {
       case 'land': snd('land'); hero.land(); fx.puff(V(sim.x, 0.1, 0), 9, 3); kick -= 0.12; break;
       case 'slam': snd('slam'); break;
       case 'slide': snd('slide'); fx.puff(V(sim.x, 0.1, 0.4), 6, 2); break;
-      case 'strike': snd('strike'); hero.bark(); fx.punch(sim.x, 0.95, -1.3, sim.strikeHand); break;
+      case 'strike': snd('strike'); hero.bark(); fx.punch(sim.x, sim.y + 0.95, -1.3, sim.strikeHand); break;
       case 'shield': snd('shield'); break;
       case 'smash': snd('smash', { pan: ev.e.lane * 0.3 }); if (ev.perfect) snd('perfect', { gain: 0.6 }); trauma = Math.max(trauma, 0.42); kick += 0.5; fx.impact('bug', at(ev.e, 0.9), 0.8); learned.strike = (learned.strike ?? 0) + 1; break;
       case 'chain': snd('chain', { step: ev.n }); explode(ev.e, 1.3); trauma = Math.max(trauma, 0.35); if (ev.n === 2 || ev.n > 3) popAt('chain', ev.n > 3 ? tr('pop.chainN', { n: ev.n }) : tr('pop.chain'), at(ev.e, 2.4)); break;
@@ -109,12 +109,14 @@ async function boot() {
       case 'parry': snd('parry'); hero.shieldHit(); if (ev.perfect) snd('perfect'); trauma = Math.max(trauma, 0.3); fx.ring(at(ev.e, 0), '#7df3ff', ev.perfect ? 3.4 : 2.6, 0.4); fx.spark(at(ev.e, 0), CYAN, ev.perfect ? 34 : 18, 18, 0.13, 2.6, 8); learned.shield = (learned.shield ?? 0) + 1; break;
       case 'deflect': snd('parry', { gain: 0.5 }); explode(ev.e); break;
       case 'hop': snd('hop', { pan: ev.e.lane * 0.3 }); fx.puff(at(ev.e, 0.1), 5, 2); break;
+      case 'lift': snd('lift'); hero.jump(); fx.puff(V(sim.x, 0.1, 0.2), 16, 5); fx.ring(V(sim.x, 0.2, 0), '#9fe8e4', 3, 0.5, true); kick += 0.35; learned.lift = (learned.lift ?? 0) + 1; break;
+      case 'cargo': snd('cargo', { pan: ev.e.from * 0.4 }); break;
       case 'lunge': snd('lunge', { pan: ev.e.lane * 0.3 }); break;
       case 'rescue': snd('rescue', { step: Math.min(ev.n, 12), pan: ev.e.lane * 0.3 }); fx.spark(at(ev.e, 0.4), ['#22e3dc', '#ffffff', '#efe6f4'], 30, 12, 0.16); fx.ring(at(ev.e, 0.2), '#22e3dc', 2.6, 0.45); kick += 0.25; popAt(ev.heal ? 'perfect' : 'good', ev.heal ? tr('pop.rescueHeal') : tr('pop.rescue', { n: ev.n, max: sim.rescuedTotal }), at(ev.e, 2)); learned.rescue = (learned.rescue ?? 0) + 1; break;
       case 'near': snd('nearmiss'); popAt('near', tr('pop.near'), V(sim.x, 2.4, -1)); break;
-      case 'clear': if (ev.e.kind === 'acid') learned.jump = (learned.jump ?? 0) + 1; if (ev.e.kind === 'maw') learned.duck = (learned.duck ?? 0) + 1; break;
-      case 'points': if (ev.pts >= 100 && ev.e && ev.e.deadBy !== 'chain' && ev.e.deadBy !== 'beam' && (ev.e.kind !== 'shot' || ev.e.state === 'reflect') && !['acid', 'maw', 'pillar'].includes(ev.e.kind)) popAt(ev.e.state === 'reflect' ? 'parry' : 'good', `+${ev.pts}`, at(ev.e, 1.6)); break;
-      case 'mult': if (ev.up) { snd('multUp'); popAt('perfect', `×${ev.mult}!`, V(sim.x, 2.9, 0)); } break;
+      case 'clear': if (ev.e.kind === 'acid') learned.jump = (learned.jump ?? 0) + 1; if (ev.e.kind === 'cargo') learned.cargo = (learned.cargo ?? 0) + 1; if (ev.e.kind === 'maw') learned.duck = (learned.duck ?? 0) + 1; break;
+      case 'points': if (ev.pts >= 100 && ev.e && ev.e.deadBy !== 'chain' && ev.e.deadBy !== 'beam' && (ev.e.kind !== 'shot' || ev.e.state === 'reflect') && !['acid', 'maw', 'pillar', 'cargo'].includes(ev.e.kind)) popAt(ev.e.state === 'reflect' ? 'parry' : 'good', `+${ev.pts}`, at(ev.e, 1.6)); break;
+      case 'mult': if (ev.up) { snd('multUp'); popAt('perfect', `×${ev.mult}!`, V(sim.x, sim.y + 2.9, 0)); } break;
       case 'hurt': snd('hurt'); ui.hurt(); trauma = 1; hurtFx = 1; hero.land(); if (ev.e.kind === 'acid') { fx.spark(V(sim.x, 0.3, 0), ['#b6f03a', '#6fb80a', '#e6ff8a'], 40, 13, 0.2); fx.ring(V(sim.x, 0.2, 0), '#a8e82e', 2.8, 0.45); } else explode(ev.e); break;
       case 'die': snd('die'); audio.setMuffle(1); fx.burst(V(sim.x, 1, 0), ['#fff3dc', '#ffb52e', '#ff4b3e'], 20, 9, 0.25); ui.banner(tr('tryAgain')); break;
       case 'respawn': audio.setMuffle(0); showGate(); snd('checkpoint'); swoop = 0.55; break;
@@ -134,14 +136,14 @@ async function boot() {
     sim.events.length = 0;
   }
   const HINTS: Record<string, [{ text: TextKey; key: string; icon: 'jump' | 'duck' | 'strike' | 'shield' }, string]> = {
-    acid: [{ text: 'hint.jump', key: '↑', icon: 'jump' }, 'jump'], maw: [{ text: 'hint.duck', key: '↓', icon: 'duck' }, 'duck'], beetle: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], spitter: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], hopper: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], lunge: [{ text: 'hint.lunge', key: 'Space', icon: 'strike' }, 'lunge'], shot: [{ text: 'hint.shield', key: 'D', icon: 'shield' }, 'shield'],
+    acid: [{ text: 'hint.jump', key: '↑', icon: 'jump' }, 'jump'], maw: [{ text: 'hint.duck', key: '↓', icon: 'duck' }, 'duck'], beetle: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], spitter: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], hopper: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], wasp: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], lunge: [{ text: 'hint.lunge', key: 'Space', icon: 'strike' }, 'lunge'], shot: [{ text: 'hint.shield', key: 'D', icon: 'shield' }, 'shield'],
   };
   let hintKey = '';
   function hints() {
     let k = ''; const t = sim.threat(sim.lane, 26);
-    if (sim.phase === 'run') { if (sim.ultraReady && sim.wallAhead()) k = 'wall'; else if (t?.e.kind === 'brute') k = sim.ultraReady ? 'ultra' : 'lanes'; else if (t && HINTS[t.e.kind] && (learned[HINTS[t.e.kind][1]] ?? 0) < 2) k = t.e.kind; else if (t?.e.kind === 'pillar' && sim.world < 34) k = 'lanes'; else if (!t && (learned.rescue ?? 0) < 2 && sim.entities.some(e => e.kind === 'cocoon' && e.state === 'idle' && e.d - sim.dist > 0 && e.d - sim.dist < 26)) k = 'cocoon'; else if (!t && sim.ultraReady && !learned.ultra && (sim.world < 11 || sim.level.sections[sim.section]?.laser)) k = 'ultra'; }
+    if (sim.phase === 'run') { if (sim.ultraReady && sim.wallAhead()) k = 'wall'; else if (t?.e.kind === 'brute') k = sim.ultraReady ? 'ultra' : 'lanes'; else if (t && HINTS[t.e.kind] && (learned[HINTS[t.e.kind][1]] ?? 0) < 2) k = t.e.kind; else if (t?.e.kind === 'pillar' && sim.world < 34) k = 'lanes'; else if (t?.e.kind === 'cargo' && (learned.cargo ?? 0) < 3) k = 'cargo'; else if (!t && (learned.lift ?? 0) < 2 && !sim.flying && sim.entities.some(e => e.kind === 'lift' && e.state === 'idle' && e.d - sim.dist > 0 && e.d - sim.dist < 32)) k = 'lift'; else if (!t && (learned.rescue ?? 0) < 2 && sim.entities.some(e => e.kind === 'cocoon' && e.state === 'idle' && e.d - sim.dist > 0 && e.d - sim.dist < 26)) k = 'cocoon'; else if (!t && sim.ultraReady && !learned.ultra && (sim.world < 11 || sim.level.sections[sim.section]?.laser)) k = 'ultra'; }
     if (k === hintKey) return; hintKey = k; const cam = control === 'camera';
-    const h = k === 'cocoon' ? { text: tr('hint.rescue'), key: 'Space', icon: 'strike' as const } : k === 'wall' ? { text: tr(cam ? 'hint.wallBody' : 'hint.wallKeys'), key: 'E', icon: 'ultra' as const } : k === 'ultra' ? { text: tr(cam ? 'hint.ultraBody' : 'hint.ultraKeys'), key: 'E', icon: 'ultra' as const } : k === 'lanes' ? { text: tr(cam ? 'hint.lanesBody' : 'hint.lanesKeys'), key: '← →', icon: 'lanes' as const } : k ? { ...HINTS[k][0], text: tr(HINTS[k][0].text) } : null;
+    const h = k === 'lift' || k === 'cargo' ? { text: tr(`hint.${k}`), key: '← →', icon: 'lanes' as const } : k === 'cocoon' ? { text: tr('hint.rescue'), key: 'Space', icon: 'strike' as const } : k === 'wall' ? { text: tr(cam ? 'hint.wallBody' : 'hint.wallKeys'), key: 'E', icon: 'ultra' as const } : k === 'ultra' ? { text: tr(cam ? 'hint.ultraBody' : 'hint.ultraKeys'), key: 'E', icon: 'ultra' as const } : k === 'lanes' ? { text: tr(cam ? 'hint.lanesBody' : 'hint.lanesKeys'), key: '← →', icon: 'lanes' as const } : k ? { ...HINTS[k][0], text: tr(HINTS[k][0].text) } : null;
     ui.hint(h ? { ...h, key: cam ? null : h.key } : null);
   }
 
@@ -174,8 +176,8 @@ async function boot() {
     const cam = stage.camera, tall = cam.aspect < 1 ? 1.5 : 1;
     if (inMenu) { const a = Math.sin(time * 0.35) * 0.16; const wide = cam.aspect > 1.1; camPos.set((wide ? -1.5 : -0.4) + a, 1.5 + Math.sin(time * 0.5) * 0.06, wide ? 5 : 7.6); camAim.set(wide ? -1.7 : 0, wide ? 1.35 : 0.95, 0); }
     else {
-      const w = stage.rush, b = sim.boss ? 1 : 0; bossCam += (b - bossCam) * (1 - Math.exp(-dt * 1.5));
-      const px = sim.x * 0.62, z = 6.3 * tall - kick * 0.7 - w * 0.5; const p = V(px, 4.0 * tall + sim.y * 0.22 + kick * 0.05 - w * 0.4 - bossCam * 0.4, z), t = V(sim.x * 0.5, 1.15 + sim.y * 0.16 + bossCam * 0.85, -8);
+      const w = stage.rush, b = sim.boss ? 1 : 0; bossCam += (b - bossCam) * (1 - Math.exp(-dt * 1.5)); fly += ((sim.flying ? sim.y / T.flyHeight : 0) - fly) * (1 - Math.exp(-dt * 7));
+      const px = sim.x * 0.62, z = 6.3 * tall - kick * 0.7 - w * 0.5; const p = V(px, 4.0 * tall + sim.y * 0.22 + kick * 0.05 - w * 0.4 - bossCam * 0.4 + fly * 3.3, z + fly * 0.5), t = V(sim.x * 0.5, 1.15 + sim.y * 0.16 + bossCam * 0.85 + fly * 2.1, -8);
       const k = ease(swoop); if (k < 1) { const s = V(3.6, 1.6, -3.2); const mid = V(6.5, 3.2, 3); p.copy(s.multiplyScalar((1 - k) ** 2).add(mid.multiplyScalar(2 * k * (1 - k))).add(p.multiplyScalar(k * k))); t.lerp(V(sim.x, 1.1, 0), 1 - k); }
       camPos.copy(p); camAim.copy(t);
       if (mode === 'results' || (sim.phase === 'won' && sim.phaseT > 0.4)) { win = Math.min(1, win + dt / 1.6); const a = Math.sin(time * 0.3) * 0.25, e = ease(win), side = cam.aspect > 1.2 && mode === 'results' ? 1 : 0; camPos.lerp(V(Math.sin(a) * 4.8 + sim.x, 1.8, Math.cos(a) * 4.8), e); camAim.lerp(V(sim.x + side * 2.9, 1.3, 0), e); } else win = 0;
@@ -184,7 +186,7 @@ async function boot() {
     fov += ((stage.rush * 15 + kick * 2) - fov) * (1 - Math.exp(-dt * 10)); const F = (inMenu ? 38 : 59) + fov + (inMenu ? 0 : (cam.aspect < 1 ? 10 : 0)); if (Math.abs(F - cam.fov) > 0.01) { cam.fov = F; cam.updateProjectionMatrix(); }
     stage.render(dt, time, dist);
   }
-  let bossCam = 0, win = 0, held = false;
+  let bossCam = 0, fly = 0, win = 0, held = false;
 
   menu();
   // Warm every shader before the first frame the player sees, including things that only appear later.

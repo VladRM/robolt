@@ -180,3 +180,99 @@ export function glass(r: Rig, o: Out, t: number, midi: number, dur: number, gain
     attack: 0.12, hold: dur * 0.6, vib: { rate: 5, depth: 18, delay: 0.25 },
   });
 }
+
+// ───────────── Sky Harbor
+
+/** A puff of wind instead of a cymbal: slow to speak, nothing sharp in it. */
+export function breeze(r: Rig, o: Out, t: number, gain = 1): void {
+  noise(r, o, { t, dur: 0.11, gain: 0.3 * gain, attack: 0.022, filter: { type: 'bandpass', freq: 2900, q: 0.8 } });
+}
+
+/** A boot on the planks of the dock. */
+export function plank(r: Rig, o: Out, t: number, gain = 1): void {
+  tone(r, o, { t, type: 'triangle', freq: 250, to: 150, glide: 0.04, dur: 0.13, gain: 0.42 * gain, attack: 0.002 });
+  noise(r, o, { t, dur: 0.15, gain: 0.42 * gain, attack: 0.001, filter: { type: 'bandpass', freq: 1350, q: 0.7 } });
+}
+
+/** A tight rope: the bass that gallops. */
+export function rope(r: Rig, o: Out, t: number, midi: number, dur: number, gain = 1): void {
+  tone(r, o, { t, freq: hz(midi), dur, gain: 0.3 * gain, attack: 0.005, hold: dur * 0.5 });
+  tone(r, o, {
+    t, type: 'sawtooth', freq: hz(midi + 12), dur, gain: 0.13 * gain, attack: 0.004, hold: dur * 0.25,
+    filter: { type: 'lowpass', freq: 1100, to: 280, q: 1.5 },
+  });
+}
+
+/** Soft brass that opens like a sail. */
+export function sail(r: Rig, o: Out, t: number, notes: readonly number[], dur: number, gain = 1): void {
+  for (const n of notes) {
+    for (const detune of [-6, 6]) {
+      tone(r, o, {
+        t, type: 'sawtooth', freq: hz(n), detune, dur: dur + 0.25, gain: 0.036 * gain,
+        attack: Math.min(0.3, dur * 0.3), hold: dur * 0.6,
+        filter: { type: 'lowpass', freq: 480, to: 1500, time: dur * 0.45, q: 0.5 },
+      });
+    }
+  }
+}
+
+/** Short brass, rounder than the city's stab. */
+export function brass(r: Rig, o: Out, t: number, notes: readonly number[], dur: number, gain = 1): void {
+  for (const n of notes) {
+    tone(r, o, {
+      t, type: 'sawtooth', freq: hz(n), dur: dur + 0.06, gain: 0.075 * gain, attack: 0.018, hold: dur * 0.45,
+      filter: { type: 'lowpass', freq: 500, to: 2300, time: 0.06, q: 0.9 },
+    });
+  }
+}
+
+/** A nylon string: round, gone quickly. */
+export function lute(r: Rig, o: Out, t: number, midi: number, dur: number, gain = 1): void {
+  const f = hz(midi);
+  tone(r, o, { t, type: 'triangle', freq: f, dur, gain: 0.13 * gain, attack: 0.003 });
+  tone(r, o, {
+    t, type: 'sawtooth', freq: f, dur: dur * 0.6, gain: 0.05 * gain, attack: 0.003,
+    filter: { type: 'lowpass', freq: 2600, to: 600, time: 0.1, q: 0.8 },
+  });
+}
+
+/** The melody of Sky Harbor: a wooden whistle carried by soft brass, with a little breath at the front. */
+export function whistle(r: Rig, o: Out, t: number, midi: number, dur: number, gain = 1): void {
+  const f = hz(midi);
+  const vib = dur > 0.4 ? { rate: 5, depth: 13, delay: 0.25 } : undefined;
+  tone(r, o, {
+    t, type: 'triangle', freq: f * 0.985, to: f, glide: 0.04, vib, dur: dur + 0.1, gain: 0.13 * gain, attack: 0.022, hold: dur * 0.72,
+  });
+  tone(r, o, {
+    t, type: 'sawtooth', freq: f, detune: 5, vib, dur: dur + 0.06, gain: 0.075 * gain, attack: 0.03, hold: dur * 0.65,
+    filter: { type: 'lowpass', freq: 900, to: 2600, time: 0.09, q: 0.7 },
+  });
+  noise(r, o, { t, dur: 0.09, gain: 0.07 * gain, attack: 0.02, filter: { type: 'bandpass', freq: f * 2, q: 3 } });
+}
+
+/** The second voice, under the melody while he flies. */
+export function reed(r: Rig, o: Out, t: number, midi: number, dur: number, gain = 1): void {
+  tone(r, o, {
+    t, type: 'sawtooth', freq: hz(midi), detune: -5, dur: dur + 0.08, gain: 0.085 * gain, attack: 0.04, hold: dur * 0.65,
+    filter: { type: 'lowpass', freq: 700, to: 2000, time: 0.12, q: 0.7 },
+  });
+}
+
+/** A buoy bell somewhere below. */
+export function buoy(r: Rig, o: Out, t: number, midi: number, gain = 1): void {
+  const f = hz(midi);
+  tone(r, o, { t, freq: f, dur: 1.6, gain: 0.09 * gain, attack: 0.004 });
+  tone(r, o, { t, freq: f * 2.4, dur: 0.5, gain: 0.022 * gain, attack: 0.004 });
+}
+
+/** The Hornet: wings beating around one low note; swells and lets go, never holds. */
+export function buzz(r: Rig, o: Out, t: number, midi: number, dur: number, gain = 1): void {
+  const f = hz(midi);
+  for (const detune of [-11, 11]) {
+    tone(r, o, {
+      t, type: 'sawtooth', freq: f, detune, dur: dur + 0.05, gain: 0.15 * gain, attack: Math.min(0.05, dur * 0.3), hold: dur * 0.5,
+      vib: { rate: 27, depth: 48 }, filter: { type: 'lowpass', freq: 600, to: 2300, time: dur * 0.6, q: 1.4 },
+    });
+  }
+  tone(r, o, { t, type: 'triangle', freq: f, dur: dur + 0.03, gain: 0.14 * gain, attack: 0.008, hold: dur * 0.5 });
+}

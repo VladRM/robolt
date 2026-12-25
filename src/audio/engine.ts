@@ -15,6 +15,9 @@ interface Core {
   voices: Map<Sfx, SfxVoice[]>;
 }
 
+/** How long the music stays up after a `lift`, in beats: he lands at 5.4. */
+const FLY_BEATS = 5;
+
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
 /**
@@ -97,6 +100,7 @@ function engine(make: () => BaseAudioContext, eager: boolean): AudioEngine {
     sfx(name, opts = {}) {
       const c = ready();
       if (!c || !volume) return;
+      if (name === 'lift') c.seq.fly(FLY_BEATS);
       const { ctx, sfx, verbSend, duck } = c.g;
       const now = ctx.currentTime;
       const sp = SFX[name];

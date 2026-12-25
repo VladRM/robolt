@@ -1,5 +1,5 @@
 // The real player path with real key presses.  node scripts/e2e.mjs OUT [url]
-// PART=controls|death|finish runs one independent part (run them in parallel); default runs all.
+// PART=controls|death|finish|last runs one independent part (run them in parallel); default runs all.
 import { chromium } from 'playwright'; import { homedir } from 'node:os'; import { mkdirSync } from 'node:fs';
 const out = process.argv[2], url = process.argv[3] ?? 'http://127.0.0.1:5200/'; mkdirSync(out, { recursive: true }); const bad = [];
 const b = await chromium.launch({ headless: true, executablePath: homedir() + '/Library/Caches/ms-playwright/chromium-1259/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -26,7 +26,14 @@ if (dev && part('finish')) {
   await p.keyboard.press('Enter'); await p.waitForTimeout(500); ok('Enter starts the next level', await g(() => game.mode === 'play' && game.sim.world < 2 && game.sim.level.sections[0].name === 'Luna')); await p.screenshot({ path: out + '/level2.png' });
   await g(() => { game.setBot(1); game.sim.startAt(game.sim.level.sections.at(-1).beat); }); await p.waitForFunction(() => game.sim.boss?.lunge, null, { timeout: 30000 }); await p.screenshot({ path: out + '/weaver.png' });
   await p.waitForFunction(() => game.mode === 'results', null, { timeout: 60000 }); await p.waitForTimeout(3300); await p.screenshot({ path: out + '/results2.png' }); ok('the Weaver was the boss', await g(() => game.sim.boss?.kind === 'weaver'));
-  await p.keyboard.press('Enter'); await p.waitForTimeout(300); ok('Enter replays the last level', await g(() => game.mode === 'play' && game.sim.world < 2 && game.sim.level.sections[0].name === 'Luna'));
-  await p.keyboard.press('Escape'); await p.waitForTimeout(100); await p.click('.pause .bMenu'); await p.reload(); await p.waitForFunction(() => window.game?.mode === 'menu', null, { timeout: 15000 }); ok('the chosen level is remembered', await g(() => game.sim.level.sections[0].name === 'Luna')); await p.screenshot({ path: out + '/menu2.png' });
+  await p.keyboard.press('Enter'); await p.waitForTimeout(500); ok('Enter goes on to level 3', await g(() => game.mode === 'play' && game.sim.world < 2 && game.sim.level.sections[0].name === 'Norii')); await p.screenshot({ path: out + '/level3.png' });
+  await p.keyboard.press('Escape'); await p.waitForTimeout(100); await p.click('.pause .bMenu'); await p.reload(); await p.waitForFunction(() => window.game?.mode === 'menu', null, { timeout: 15000 }); ok('the chosen level is remembered', await g(() => game.sim.level.sections[0].name === 'Norii')); await p.screenshot({ path: out + '/menu3.png' });
+}
+if (dev && part('last')) { // the last level, by itself: a flight, the Hornet, and the end
+  await p.goto(url + '?level=port'); await p.waitForFunction(() => window.game?.mode === 'menu', null, { timeout: 30000 }); await p.keyboard.press('Enter'); await p.waitForTimeout(400); await g(() => game.setBot(1));
+  ok('the fan makes him fly', await p.waitForFunction(() => game.sim.flying && game.sim.y > 4, null, { timeout: 15000 }).then(() => true, () => false)); await p.waitForTimeout(700); await p.screenshot({ path: out + '/fly.png' });
+  await g(() => { game.sim.startAt(game.sim.level.sections.at(-1).beat); }); await p.waitForFunction(() => game.sim.boss?.lunge && game.sim.aloft, null, { timeout: 40000 }); await p.screenshot({ path: out + '/hornet.png' });
+  await p.waitForFunction(() => game.mode === 'results', null, { timeout: 80000 }); await p.waitForTimeout(3300); await p.screenshot({ path: out + '/results3.png' }); ok('the Hornet was the boss', await g(() => game.sim.boss?.kind === 'hornet'));
+  await p.keyboard.press('Enter'); await p.waitForTimeout(300); ok('Enter replays the last level', await g(() => game.mode === 'play' && game.sim.world < 2 && game.sim.level.sections[0].name === 'Norii'));
 }
 ok('no errors', bad.length === 0, bad.join('\n')); await b.close();

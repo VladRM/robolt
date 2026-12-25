@@ -57,3 +57,27 @@ stands on it are always the clearest thing on the screen.
 | The Weaver, hoppers | dark plum #3A2348 with ivory-lilac silk markings; eyes and danger magenta #FF3DC8 |
 
 Silk that is only scenery stays outside the lanes and above 4 m; silk in the lanes is always an obstacle or a cocoon.
+
+# Level 3: Sky Harbor
+
+Targets: `docs/concept/port-1.png` (calm harbour), `port-2.png` (storm and boss). Differences from them, on purpose: NO street lamps or lanterns, no
+plants or green on the islands, the hero keeps his own short scarf, lightning is soft and rare (never a flash over the whole screen).
+
+**Story.** Morning after the Weaver fell. High over the clouds, the city's cargo airships wait at their docks. The Hornet has nested among them and brews a
+storm. Bolt has no wings, but the harbour's big fans throw him up into the air, which is the only place where he can reach her.
+
+**Look.** The same moulded toys, now clean, airy and open: few big shapes, lots of sky, soft clouds instead of mist. Calm and pastel, never glaring.
+Three stretches: calm harbour (to 0.45 of the level), storm closing in with the Swarm on the ships (to 1), the eye of the storm (boss), then clear gold sky when she falls.
+
+| Role | Colour |
+|---|---|
+| Sky, calm | dusty teal #5F9CA8 above, peach-cream #F2CDAA at the horizon |
+| Clouds | warm cream #F3DFCB lit, mauve-grey #A99BB0 shaded |
+| Storm clouds | plum-grey #4B3A55 to #6E5A78, inner light dull magenta |
+| Docks, towers, cranes | ivory, brass, gunmetal, turquoise strips, as in level 1 but clean |
+| Cargo containers (material `cargo`) | deep teal #1F6A6C panels, ivory and brass corners |
+| Fans and their column of air | brass ring, pale turquoise air: friendly, always worth stepping on |
+| Hornet, wasps | dark plum with ivory stripes, magenta eyes and danger, pale wings |
+
+A container is always "go around": stacked on the road it stands still, hanging from a crane it moves to another lane first.
+Scenery stays outside the lanes, and above 9 m over them: the hero flies at 4.2 m.

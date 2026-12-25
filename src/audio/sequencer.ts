@@ -2,6 +2,7 @@
 import { BEATS_PER_BAR, type MusicSection, type Song } from '../contracts.ts';
 import { playStep, SECTION_TRIM, type Lanes, type Step } from './arrange.ts';
 import type { Graph } from './graph.ts';
+import { playPort, PORT_TRIM } from './port.ts';
 import { playRuins, RUINS_TRIM } from './ruins.ts';
 import type { Out, Rig } from './synth.ts';
 
@@ -9,6 +10,7 @@ interface Score { trim: Record<MusicSection, number>; play(rig: Rig, l: Lanes, s
 const SCORES: Record<Song, Score> = {
   city: { trim: SECTION_TRIM, play: playStep },
   ruins: { trim: RUINS_TRIM, play: playRuins },
+  port: { trim: PORT_TRIM, play: playPort },
 };
 
 const LOOKAHEAD = 0.12;
@@ -32,6 +34,8 @@ export class Sequencer {
   private score = SCORES.city;
   /** The next start counts its bars from there: a new song begins at its beginning. */
   private fresh = false;
+  /** Beat until which the hero is in the air. */
+  private flyEnd = -Infinity;
   private g: Graph;
 
   constructor(g: Graph) {
@@ -44,6 +48,11 @@ export class Sequencer {
     this.score = SCORES[s];
     this.fresh = true;
     this.stop();
+  }
+
+  /** The hero took off: scores that care play their flying form for this long. */
+  fly(beats: number): void {
+    this.flyEnd = this.lastBeat + beats;
   }
 
   setSection(s: MusicSection): void {
@@ -59,6 +68,7 @@ export class Sequencer {
       return;
     }
     const jumped = beat < this.lastBeat - 0.02 || beat > this.lastBeat + 1;
+    if (jumped) this.flyEnd = -Infinity;
     this.lastBeat = beat;
     if (!this.epoch || jumped) this.restart(beat);
     const now = this.g.ctx.currentTime;
@@ -87,7 +97,7 @@ export class Sequencer {
     const trim = this.score.trim[this.section];
     for (const n of epoch.nodes) n.gain.setValueAtTime(trim, t);
     this.score.play(this.g, epoch.lanes, {
-      section: this.section, bar, s, t, d,
+      section: this.section, bar, s, t, d, fly: step / STEPS_PER_BEAT < this.flyEnd,
       pumpKick: (at) => {
         epoch.pump.gain.setTargetAtTime(0.4, at, 0.005);
         epoch.pump.gain.setTargetAtTime(1, at + 0.04, 0.07);

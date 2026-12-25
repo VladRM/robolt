@@ -39,8 +39,9 @@ interface Rotor { d: number; m: THREE.Matrix4; spin: number; speed: number }
 interface Citizen { d: number; m: THREE.Matrix4; ph: number }
 /** How each near-row building sits: distance from the road, height, turn. Eggs have no foundation, so they cling to the road edge. */
 const NEAR: Record<string, [number, number, number]> = { house: [11.4, 0, 0.62], house_x: [11.4, 0, 0.62], turbine_tower: [13.6, -3.5, 0.6], turbine_tower_x: [13.6, -3.5, 0.6], dome_lab: [12, -1.4, 0.6], dome_lab_x: [12, -1.4, 0.6], spire: [11.5, -4, 0.4], crane: [11.5, -1, 0], ruin: [11.5, -1.6, 0.5], eggs: [5.7, 0.1, 0.3], hive_spire: [13, -5, 0.4],
-  leaning_tower: [13.8, -1, 0.35], turbine_husk: [12.6, -1.6, 0.45], dome_husk: [13.4, -1.2, 0.4], silk_spire: [15, -1.5, 0.2], rubble_a: [9.4, -0.2, 0.3], rubble_b: [9.6, -0.2, 0.35] };
-const BIG = new Set(['road_slab', 'road_slab_b', 'road_edge', 'road_slab_r', 'road_slab_r2', 'road_edge_r']), SHADOWED = new Set(['bollard', 'gearpost', 'beacon', 'arch']);
+  leaning_tower: [13.8, -1, 0.35], turbine_husk: [12.6, -1.6, 0.45], dome_husk: [13.4, -1.2, 0.4], silk_spire: [15, -1.5, 0.2], rubble_a: [9.4, -0.2, 0.3], rubble_b: [9.6, -0.2, 0.35],
+  dock_tower: [13.2, 0, 0.62], dock_tower_x: [13.2, 0, 0.62], port_crane: [11.8, 0, 1.2], crane_load: [12.4, 0, 1.3], control_house: [10.6, -0.2, 0.55], control_house_x: [10.6, -0.2, 0.55], quay: [11.4, -0.3, 0.75], quay_x: [11.4, -0.3, 0.75], whale: [15, 0, 0.95], whale_x: [15, 0, 0.95] };
+const BIG = new Set(['road_slab', 'road_slab_b', 'road_edge', 'road_slab_r', 'road_slab_r2', 'road_edge_r', 'road_slab_p', 'road_slab_p2', 'road_edge_p']), SHADOWED = new Set(['bollard', 'gearpost', 'beacon', 'arch']);
 
 /** Pools of lamp light on the plates: cheap decals instead of real lights. */
 function decal(color: string, r: number, k: number) {
@@ -63,7 +64,7 @@ export class World {
       return { i: this.inst(m, 60), arm, pivot, local: m.matrixWorld.clone() };
     });
     // Materials only later levels use must sit in the scene from the start, instanced, or they would compile on the switch.
-    const silk = assets.props.get('silk_arch'); if (silk) for (const m of meshesOf(silk)) if ((m.material as THREE.Material).name === 'silk') this.inst(m, 1).count = 0;
+    for (const [prop, mat] of [['silk_arch', 'silk'], ['quay', 'cargo'], ['quay', 'ivory'], ['road_slab_p', 'roadLight']]) { const o = assets.props.get(prop); if (o) for (const m of meshesOf(o)) if ((m.material as THREE.Material).name === mat) this.inst(m, 1).count = 0; }
     this.finish = assets.props.get('finish_gate') ?? new THREE.Group(); this.finish.visible = false; this.track.add(this.finish);
   }
   /** Lays out the scenery of a level in place of the previous one. The same level again only resets it. */
@@ -71,7 +72,7 @@ export class World {
     const key = [theme, endBeat, bossBeat, ...sections.map(s => s.beat)].join(); if (key === this.key) return this.reset(); this.key = key;
     for (const f of this.fields.values()) f.dispose();
     this.fields.clear(); this.rotors = []; this.citizens = []; this.revived = []; this.cheer = 0; this.last = NaN;
-    const T = THEMES[theme], { props } = this.assets;
+    const T = THEMES[theme], { props } = this.assets, air = T.air ?? 1;
     let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
     const L: Record<string, Item[]> = {}, put = (n: string, p: Item) => { (L[n] ??= []).push(p); }, len = endBeat + 260;
     const lost = (beat: number, side: number) => T.lost(beat / endBeat, side), deckAt = (beat: number, side: number) => beat > endBeat - 6 ? 'hive' : rnd() < lost(beat, side) ? 'lost' : 'alive';
@@ -97,12 +98,12 @@ export class World {
     // Near row: the buildings you run past. A shuffled deck per bank, so neighbours never repeat.
     for (const side of [-1, 1]) {
       let n = side > 0 ? 3 : 0;
-      for (let d = -20; d < len * BEAT_LEN; d += 19 + rnd() * 4) {
+      for (let d = -20; d < len * BEAT_LEN; d += (19 + rnd() * 4) * air) {
         const beat = d / BEAT_LEN, deck = T.near(beat / endBeat, side)[deckAt(beat, side)]; if (taken.some(t => t.side === side && d > t.a && d < t.b)) continue; const name = deck[n++ % deck.length], [x, y, t] = NEAR[name];
         put(name, item(d, side * (x + rnd() * 1.2), y - rnd() * 0.5, face(side, t + rnd() * 0.15), name === 'hive_spire' ? 0.8 + rnd() * 0.4 : 1));
       }
       // Second row, lower and hazier.
-      for (let d = 0; d < len * BEAT_LEN; d += 25 + rnd() * 9) {
+      for (let d = 0; d < len * BEAT_LEN; d += (25 + rnd() * 9) * air) {
         const beat = d / BEAT_LEN, pick = T.far(beat / endBeat)[deckAt(beat, side)];
         put(pick[Math.floor(rnd() * pick.length)], item(d, side * (25 + rnd() * 12), -5 + rnd() * 2.5, face(side, 0.5 + rnd() * 0.3), 1 + rnd() * 0.35));
       }

@@ -19,7 +19,7 @@ export const T = {
   // Raza: the special attack
   ultraCooldown: 14, ultraCharge: 0.18, ultraBeam: 1.1, ultraRange: 62, ultraSpeed: 190, ultraBurn: 0.28, ultraBossDmg: 2,
   // score
-  pts: { orb: 10, clear: 25, smash: 100, chain: 150, stomp: 120, parry: 150, perfect: 100, near: 75, beam: 60, brute: 500, rescue: 200, lunge: 600, bossHit: 400, bossDie: 2500 },
+  pts: { orb: 10, clear: 25, smash: 100, chain: 150, stomp: 120, parry: 150, perfect: 100, near: 75, beam: 60, brute: 500, rescue: 200, lift: 30, lunge: 600, bossHit: 400, bossDie: 2500 },
   multAt: [0, 6, 14, 26, 42],
   hearts: 3,
   // time warps: [duration s, time scale]
@@ -30,6 +30,10 @@ export const T = {
   hopLead: 2.2, hopTime: 0.68,
   // the Weaver swoops: she starts `lungeLead` beats ahead; a punch then costs her `lungeDmg`
   lungeLead: 2.4, lungeDmg: 2,
+  // a fan throws the hero up to `flyHeight` for `flyBeats` beats: `flyRise` of them going up, `flyFall` coming down
+  flyHeight: 4.2, flyBeats: 5.4, flyRise: 0.7, flyFall: 0.8,
+  // hanging cargo starts to slide `cargoLead` beats ahead and is in its lane `cargoTime` beats later
+  cargoLead: 4.4, cargoTime: 2,
   rescueHeal: 3,              // every so many freed robots give a heart back
 };
 export const JUMP_G = (8 * T.jumpHeight) / T.jumpTime ** 2;

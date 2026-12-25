@@ -41,12 +41,12 @@ Up to six players can share a browser. Each keeps their own best score, standing
 
 ## Folders
 
-- `src/game/`: pure simulation with no rendering. `level.ts` holds the levels as text rows (one row = one beat, three characters = left, middle, right lane). Legend: `.` nothing, `o` two orbs, `P` pillar (go around), `h` acid pool (jump), `H` the same with an orb arc, `g` Swarm maw (slide), `G` the same with low orbs, `b` beetle (punch), `s` spitter (its shot arrives on that beat), `T` = energy cell (Raza ready at once), `B` = Colossus (only the Raza breaks it), `j` = hopper (leaps into this lane shortly before it arrives), `c` = cocoon (punch it to free a robot), `w` = the Weaver swoops down this lane (boss loop only). `tuning.ts` holds every feel number.
+- `src/game/`: pure simulation with no rendering. `level.ts` holds the levels as text rows (one row = one beat, three characters = left, middle, right lane). Legend: `.` nothing, `o` two orbs, `P` pillar (go around), `h` acid pool (jump), `H` the same with an orb arc, `g` Swarm maw (slide), `G` the same with low orbs, `b` beetle (punch), `s` spitter (its shot arrives on that beat), `T` = energy cell (Raza ready at once), `B` = Colossus (only the Raza breaks it), `j` = hopper (leaps into this lane shortly before it arrives), `c` = cocoon (punch it to free a robot), `w` = the Weaver swoops down this lane (boss loop only), `u` = fan (throws the hero up, he flies for 5.4 beats over the road), `m` = crane cargo (slides into this lane from the next one, go around). A row may have a second storey after a slash, met only while flying: `.../ob.` with `o` orbs, `b` wasp (punch), `w` the Hornet's charge (boss loop only). `tuning.ts` holds every feel number.
 - `src/render/`: three.js scene, scenery themes (`themes.ts`), hero, actors, effects, world bending over the horizon (`bend.ts`).
 - `src/audio/`: procedural music sequencer and sound effects.
 - `src/ui/`: menu, HUD, pause and results screens (`ui.ts`, `ui.css`).
 - `src/input/body/`: camera control. Pose estimation runs in `pose.worker.ts`, gestures are in `gestures.ts`.
-- `blender/`: procedural asset scripts, run with `blender -b -P <script>`. `city.py` writes `public/models/city.glb` (level 1 scenery), `ruins.py` writes `ruins.glb` (level 2 scenery), `weaver.py` writes the Weaver, hopper and cocoon, `play.py` writes `play.glb` (road, obstacles, collectibles), `characters.py` writes the hero, beetle, spitter, queen and brute GLBs. `render_characters.py` makes preview renders.
+- `blender/`: procedural asset scripts, run with `blender -b -P <script>`. `city.py` writes `public/models/city.glb` (level 1 scenery), `ruins.py` writes `ruins.glb` (level 2 scenery), `weaver.py` writes the Weaver, hopper and cocoon, `port.py` writes `port.glb` (level 3 scenery), `hornet.py` writes the Hornet and wasp, `play.py` writes `play.glb` (road, obstacles, collectibles), `characters.py` writes the hero, beetle, spitter, queen and brute GLBs. `render_characters.py` makes preview renders.
 - `public/models/`, `public/textures/`: the models and images shipped with the game.
 - `docs/`: `DESIGN.md`, `ART.md` (colours, materials, budgets) and `concept/` (target pictures).
 - `dev/`: standalone benches. Open `dev/audio.html`, `dev/ui.html` or `dev/body.html` through the dev server.
@@ -54,7 +54,7 @@ Up to six players can share a browser. Each keeps their own best score, standing
 
 ## Adding a level
 
-1. In `src/game/level.ts`, write its sections and add an entry to `LEVELS`: `id`, `theme`, `sections` and `finale` (`queen` or `weaver` with health and attack loop, or `gate` for a plain finish). Each section sets its music, light (`mood`), speed and rows, in whole bars (multiples of 4 rows).
+1. In `src/game/level.ts`, write its sections and add an entry to `LEVELS`: `id`, `theme`, `sections` and `finale` (`queen`, `weaver` or `hornet` with health and attack loop, or `gate` for a plain finish). Each section sets its music, light (`mood`), speed and rows, in whole bars (multiples of 4 rows).
 2. Add its name as `level.<id>` in both languages in `src/i18n.ts`.
 3. For new scenery, add a theme to `src/render/themes.ts`; otherwise reuse one.
 4. Run `npx vitest run`: the bot must finish the level without a scratch at every difficulty.
@@ -66,7 +66,7 @@ Saved records use the level's `id`, so never rename one.
 These work only in `npm run dev`:
 
 - `?bot=1`: autoplays the level with the built-in bot. The value is the skill from 0 to 1, which adds reaction error. A value of 0 is treated as 1.
-- `?level=ruins`: selects a level, even a locked one.
+- `?level=ruins`, `?level=port`: selects a level, even a locked one.
 - `?at=120`: starts the run at beat 120. Combine with `?bot=` to watch from there.
 
 Example: `http://127.0.0.1:5200/?bot=0.8&at=120`

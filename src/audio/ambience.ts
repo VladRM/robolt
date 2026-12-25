@@ -1,20 +1,32 @@
 /**
- * Quiet beds under the music: a turbine hum with stray robot chirps in the city, a hive drone for
- * the boss; night wind, far creaks and a plucked thread in the ruins, with a restless low string for
- * the Weaver. The beds are built once and only crossfaded, so the node count does not grow, and the
- * ones of the song that is not playing are unplugged, so they cost nothing.
+ * Quiet beds under the music, two for each song: one for the way, one for the boss.
+ * City: a turbine hum with stray robot chirps; a hive drone. Ruins: night wind, far creaks and a
+ * plucked thread; a restless low string for the Weaver. Harbour: soft wind over the clouds, a buoy
+ * bell, a ship far off; darker wind and distant thunder for the Hornet. The beds are built once and
+ * only crossfaded, so the node count does not grow, and the ones of the songs that are not playing
+ * are unplugged, so they cost nothing.
  */
 import type { MusicSection, Song } from '../contracts.ts';
 import type { Graph } from './graph.ts';
-import { hz, tone, type Out } from './synth.ts';
+import { hz, noise, tone, type Out } from './synth.ts';
 
 /** Bed levels, set from offline measurements (about 18 dB under the music). */
 const CITY = 0.29;
 const HIVE = 0.245;
 const NIGHT = 0.34;
 const LAIR = 0.245;
-/** Seconds-ish time constant of the city ↔ hive crossfade. */
+const SKY = 0.62;
+const EYE = 0.3;
+/** Seconds-ish time constant of every crossfade between beds. */
 const FADE = 0.6;
+
+interface Bed {
+  node: GainNode;
+  level: number;
+  /** A sound that turns up now and then, at least `rest` seconds apart, at most twice that and a bit. */
+  stray?: { play(t: number): void; rest: number };
+}
+interface Beds { way: Bed; boss: Bed }
 
 export interface Ambience {
   set(song: Song, s: MusicSection): void;
@@ -104,8 +116,7 @@ export function createAmbience(g: Graph): Ambience {
     }
   };
 
-  /** Built the first time the ruins are played. */
-  const buildRuins = (): { night: GainNode; lair: GainNode; stray(t: number): void } => {
+  const buildRuins = (): Beds => {
     const night = gain(0, g.muffle);
     const lair = gain(0, g.muffle);
 
@@ -161,50 +172,127 @@ export function createAmbience(g: Graph): Ambience {
         tone(g, out, { t: t + i * 0.16, type: 'triangle', freq: f * 1.012, to: f, glide: 0.03, dur: 0.7, gain: 0.13, attack: 0.004 });
       }
     };
-    return { night, lair, stray };
+    return { way: { node: night, level: NIGHT, stray: { play: stray, rest: 6 } }, boss: { node: lair, level: LAIR } };
   };
 
-  type Kind = 'city' | 'hive' | 'night' | 'lair';
-  const LEVEL: Record<Kind, number> = { city: CITY, hive: HIVE, night: NIGHT, lair: LAIR };
-  let ruins: ReturnType<typeof buildRuins> | null = null;
-  let kind: Kind | null = null;
+  const buildPort = (): Beds => {
+    const sky = gain(0, g.muffle);
+    const eye = gain(0, g.muffle);
+
+    // ── wind over the clouds: two broad streams that come and go by turns, never a whistle
+    const wind = gain(0.07, sky);
+    const stream = filter('bandpass', 420, 0.6, wind);
+    noiseLoop(stream);
+    osc('sine', 0.08, gain(150, stream.frequency));
+    osc('sine', 0.11, gain(0.03, wind.gain));
+    const high = gain(0.022, sky);
+    const veil = filter('bandpass', 1300, 0.7, high);
+    noiseLoop(veil);
+    osc('sine', 0.063, gain(350, veil.frequency));
+    osc('sine', 0.09, gain(0.014, high.gain));
+
+    // ── the eye of the storm: lower, heavier air that turns, over a deep fifth
+    const gale = gain(0.13, eye);
+    const turn = filter('bandpass', 210, 0.9, gale);
+    noiseLoop(turn);
+    osc('sine', 0.19, gain(80, turn.frequency));
+    osc('sine', 0.27, gain(0.045, gale.gain));
+    const howl = gain(0.03, eye);
+    const throat = filter('bandpass', 560, 4, howl);
+    noiseLoop(throat);
+    osc('sine', 0.12, gain(140, throat.frequency));
+    const deep = gain(0.03, eye);
+    osc('sine', hz(35), deep);
+    osc('sine', hz(42) * 1.003, deep);
+
+    // ── strays, far away: mostly reverb
+    const far = (bed: GainNode, wet: number): AudioNode[] => [-0.6, 0.6].map((pan) => {
+      const p = ctx.createStereoPanner();
+      p.pan.value = pan;
+      p.connect(bed);
+      p.connect(gain(wet, g.verbSend));
+      return p;
+    });
+    const pick = (from: AudioNode[]): Out => ({ dest: from[Math.random() < 0.5 ? 0 : 1], live: new Set() });
+    const quay = far(sky, 0.1);
+    const clouds = far(eye, 0.1);
+    const harbour = (t: number): void => {
+      const out = pick(quay);
+      if (Math.random() < 0.4) {
+        // an airship answers from another dock
+        for (const [i, m] of [50, 57].entries()) {
+          tone(g, out, { t: t + i * 0.05, type: 'triangle', freq: hz(m) * 0.985, to: hz(m), glide: 0.25, dur: 1.7, gain: 0.05, attack: 0.3, hold: 0.7, filter: { type: 'lowpass', freq: 600 } });
+        }
+        return;
+      }
+      const m = [69, 74, 76][Math.floor(Math.random() * 3)];
+      for (let i = 0; i < 2; i++) {
+        tone(g, out, { t: t + i * 0.55, freq: hz(m), dur: 1.3, gain: 0.04 - i * 0.015, attack: 0.005 });
+        tone(g, out, { t: t + i * 0.55, freq: hz(m) * 2.4, dur: 0.4, gain: 0.007, attack: 0.005 });
+      }
+    };
+    /** It rolls, it never cracks. */
+    const thunder = (t: number): void => {
+      const out = pick(clouds);
+      for (const [at, dur, level] of [[0, 2.2, 1], [0.5, 1.6, 0.7], [1.2, 2.4, 0.8]] as const) {
+        noise(g, out, { t: t + at + Math.random() * 0.2, dur, gain: 0.8 * level, attack: 0.35, rate: 0.5, filter: { type: 'lowpass', freq: 190 + Math.random() * 60, to: 70, q: 0.6 } });
+      }
+    };
+    return {
+      way: { node: sky, level: SKY, stray: { play: harbour, rest: 7 } },
+      boss: { node: eye, level: EYE, stray: { play: thunder, rest: 8 } },
+    };
+  };
+
+  /** The city's beds exist from the start, the others from the first time their song is played. */
+  const build: Record<Exclude<Song, 'city'>, () => Beds> = { ruins: buildRuins, port: buildPort };
+  const made: Partial<Record<Song, Beds>> = {
+    city: { way: { node: city, level: CITY, stray: { play: chirp, rest: 6 } }, boss: { node: hive, level: HIVE } },
+  };
+  const bedsOf = (s: Song): Beds => (made[s] ??= build[s as Exclude<Song, 'city'>]());
+  let bed: Bed | null = null;
   let playing: Song = 'city';
   let nextStray = -1;
-  /** When the other song's beds have faded out and can be unplugged. */
+  /** When the beds of the songs left behind have faded out and can be unplugged. */
   let unplugAt = Infinity;
-  const beds = (s: Song): [Kind, GainNode][] => (s === 'city' ? [['city', city], ['hive', hive]] : ruins ? [['night', ruins.night], ['lair', ruins.lair]] : []);
 
   return {
     set(song, s) {
-      const boss = s === 'boss';
-      const next: Kind = song === 'city' ? (boss ? 'hive' : 'city') : boss ? 'lair' : 'night';
-      if (next === kind) return;
-      kind = next;
+      const beds = bedsOf(song);
+      const next = s === 'boss' ? beds.boss : beds.way;
+      if (next === bed) return;
+      bed = next;
+      nextStray = -1;
       const now = ctx.currentTime;
       if (song !== playing) {
-        if (song === 'ruins') ruins ??= buildRuins();
-        for (const [, bed] of beds(song)) bed.connect(g.muffle);
+        beds.way.node.connect(g.muffle);
+        beds.boss.node.connect(g.muffle);
         playing = song;
-        nextStray = -1;
         unplugAt = now + FADE * 6;
       }
-      for (const [k, bed] of [...beds('city'), ...beds('ruins')]) bed.gain.setTargetAtTime(k === next ? LEVEL[k] : 0, now, FADE);
+      for (const { way, boss } of Object.values(made)) {
+        for (const b of [way, boss]) b.node.gain.setTargetAtTime(b === next ? b.level : 0, now, FADE);
+      }
     },
     sync(running) {
       const now = ctx.currentTime;
       if (now > unplugAt) {
         unplugAt = Infinity;
-        for (const [, bed] of beds(playing === 'city' ? 'ruins' : 'city')) bed.disconnect();
+        for (const [song, { way, boss }] of Object.entries(made)) {
+          if (song === playing) continue;
+          way.node.disconnect();
+          boss.node.disconnect();
+        }
       }
-      if (!running || (kind !== 'city' && kind !== 'night')) {
+      const stray = bed?.stray;
+      if (!running || !stray) {
         nextStray = -1;
         return;
       }
       if (nextStray < 0) nextStray = now + 2 + Math.random() * 4;
       if (now < nextStray) return;
-      if (kind === 'city') chirp(now + 0.05);
-      else ruins!.stray(now + 0.05);
-      nextStray = now + 6 + Math.random() * 7;
+      stray.play(now + 0.05);
+      nextStray = now + stray.rest + Math.random() * (stray.rest + 1);
     },
   };
 }

@@ -108,6 +108,32 @@ describe('level 2 mechanics', () => {
     }
   });
 });
+describe('level 3 mechanics', () => {
+  it('a fan lifts him over a closed wall and sets him down again', () => {
+    const s = only('... ... .u. PPP hhh ... ... ... ... ... ... ...'); until(s, () => s.world > 4); expect(s.flying).toBe(true); expect(s.y).toBeCloseTo(4.2); s.action('duck'); s.action('jump'); until(s, () => s.world > 9); expect(s.hits).toBe(0); expect(s.y).toBe(0); expect(s.flying).toBe(false); expect(s.events.filter(e => e.type === 'land').length).toBe(1);
+  });
+  it('wasps are met only in the air: punch or get hurt; from the road they are harmless', () => {
+    for (const [fan, act, hits, smashed] of [['u', 'strike', 0, 1], ['u', '', 1, 0], ['.', '', 0, 0], ['.', 'strike', 0, 0]] as const) {
+      const s = only(`... ... .${fan}. .../.o. .../.b. ... ... ... ... ... ... ...`); until(s, () => s.world > 3.65); if (act) s.action(act); until(s, () => s.world > 9); expect([fan, act, s.hits, s.smashed]).toEqual([fan, act, hits, smashed]);
+    }
+  });
+  it('cargo is in its new lane two beats before it arrives, and must be gone round', () => {
+    for (const [act, hits] of [['', 1], ['left', 0]] as const) { const s = only('... ... ... ... ... .m. ... ...'); until(s, () => s.world > 0.5); const c = s.entities.find(e => e.kind === 'cargo')!; expect(Math.abs(c.x)).toBe(2.4); until(s, () => s.world > 3); expect(c.x).toBeCloseTo(0); if (act) s.action(act); until(s, () => s.world > 7); expect(s.hits).toBe(hits); }
+  });
+  it('the Hornet comes to whoever flies: a punch up there hurts her, the road below is safe', () => {
+    for (const [fan, act, hp, hits] of [['u', 'strike', 10, 0], ['u', '', 12, 1], ['.', '', 12, 0]] as const) {
+      const s = new Sim({ ...LEVELS[2], sections: [{ name: 'b', music: 'boss', mood: 'eye', bpm: 120, rows: '... ... ... ... ... ... ... ...' }], finale: { kind: 'hornet', hp: 12, loop: [`... .${fan}. .../.o. .../.o. .../.w. ... ... ... ... ... ... ... ... ... ... ...`] } });
+      s.invulnT = 0; until(s, () => s.world > 11.65); expect(s.boss!.lunge).not.toBeNull(); if (act) s.action(act); until(s, () => s.world > 14); expect([fan, act, s.boss!.hp, s.hits]).toEqual([fan, act, hp, hits]);
+    }
+  });
+  it('rows are fair: air things only after a fan, a clear landing, no orbs under a flight, cargo with room to wait', () => {
+    const L = LEVELS[2]; for (const rows of [L.sections.map(s => s.rows).join(' '), ...L.finale.loop].map(parseRows)) rows.forEach((r, i) => {
+      if (r[3]) { const n = [1, 2, 3, 4].find(k => rows[i - k]?.slice(0, 3).includes('u')); expect(n, `${i} ${r}`).toBeDefined(); expect(r.slice(0, 3), `${i} ${r}`).not.toMatch(/[oHG]/); }
+      if (r.slice(0, 3).includes('u')) for (const k of [5, 6]) expect(rows[i + k] ?? '...', `landing ${i}+${k}`).toMatch(/^[.o]{3}$/);
+      if (/m/.test(r)) expect(r[1] === 'm' ? r[0] + r[2] : r[1], r).toContain('.');
+    });
+  });
+});
 describe('mechanics', () => {
   it('hurts when you do nothing and dies after three', () => {
     const s = only('... ... .h. ... ... ... .P. ... ... ... .P. ...'); until(s, () => s.phase === 'dead'); expect(s.hits).toBe(3);

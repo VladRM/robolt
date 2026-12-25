@@ -21,6 +21,8 @@ export interface Step {
   t: number;
   /** Seconds per 16th. */
   d: number;
+  /** The hero is up in the air. */
+  fly?: boolean;
   /** Dips the sidechain at time t. */
   pumpKick(t: number): void;
 }

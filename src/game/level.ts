@@ -1,10 +1,10 @@
 import { BEAT_LEN, type Lane, type MusicSection, type Song } from '../contracts.ts';
 import { T } from './tuning.ts';
 
-export type Kind = 'orb' | 'battery' | 'acid' | 'maw' | 'pillar' | 'beetle' | 'spitter' | 'shot' | 'brute' | 'hopper' | 'cocoon' | 'lunge';
-export interface Spawn { kind: Kind; lane: Lane; beat: number; y?: number; /** Hopper: the lane it waits in. */ from?: Lane }
+export type Kind = 'orb' | 'battery' | 'acid' | 'maw' | 'pillar' | 'beetle' | 'spitter' | 'shot' | 'brute' | 'hopper' | 'cocoon' | 'lunge' | 'lift' | 'cargo' | 'wasp';
+export interface Spawn { kind: Kind; lane: Lane; beat: number; y?: number; /** Hopper, cargo: the lane it waits in. */ from?: Lane; /** Up where the hero flies: nothing to him while he runs below. */ air?: boolean }
 /** Light, sky and particles of a stretch. */
-export type Mood = 'city' | 'siege' | 'hive' | 'moon' | 'silk' | 'lair';
+export type Mood = 'city' | 'siege' | 'hive' | 'moon' | 'silk' | 'lair' | 'harbor' | 'storm' | 'eye';
 export interface Section { name: string; music: MusicSection; mood: Mood; bpm: number; checkpoint?: boolean; rows: string }
 
 /**
@@ -15,6 +15,10 @@ export interface Section { name: string; music: MusicSection; mood: Mood; bpm: n
  *  j  hopper: waits in the next lane and leaps into this one about 2 beats before it arrives (then punch or stomp)
  *  c  cocoon with a robot inside: punch to free it; harmless if you miss it
  *  w  only in the Weaver's loop: she swoops down this lane herself. Punch her, or get out of the way
+ *  u  fan: throws the hero up, he flies for T.flyBeats beats over everything on the road
+ *  m  cargo on a crane: hangs in the next lane and slides into this one well before it arrives (go around)
+ * After a slash, what is up in the air on the same beat: o orbs, b wasp (punch), w the Hornet herself (boss loop only).
+ * Air rows go 1 to 4 beats after a fan, with no orbs on the road below them; keep the road clear 5 and 6 beats after it.
  *  B  Colossus: only the Raza breaks it. A row with no other way out needs a TTT at most 7 beats before.
  */
 const CITY: Section[] = [
@@ -83,10 +87,40 @@ const WEAVER_LOOP: string[] = [
   `... ..w ... ... | TTT ... ... ... | PPP ... ... .o. | .j. ... ... ...`,
 ];
 
-export type BossKind = 'queen' | 'weaver';
+/** The sky harbour. New here: fans that make him fly, cargo that changes lanes, and a boss who can only be punched up in the air. */
+const PORT: Section[] = [
+  { name: 'Norii', music: 'intro', mood: 'harbor', bpm: 120, rows: `
+    ... ... .o. .o. | .u. .../.o. .../.o. .../o.. | .../o.. ... ... .o. | .oP .o. Po. .o. | hHh ... .o. .o. | .u. .../.o. .../..o .../..o
+    .../.o. ... ... .o. ` },
+  { name: 'Curenții', music: 'run', mood: 'harbor', bpm: 122, checkpoint: true, rows: `
+    ... ... .o. .o. | PuP hhh/.o. .../.o. b.b/o.. | .../o.. ... ... .o. | gGg ... o.. o.. | u.. PbP/o.. .../.o. hhh/..o | .../..o ... ... .o.
+    uuu .../.o. PPP/.o. .../..o | .../..o ... ... ... ` },
+  { name: 'Macaralele', music: 'fight', mood: 'harbor', bpm: 124, checkpoint: true, rows: `
+    ... ... .o. .o. | .m. ... .o. .o. | m.. ... .o. .o. | Pm. ... ..o ..o | hHh ... ... .o. | m.P ... ... .o. | .u. .../.o. m../.o. .../o..
+    .../o.. ... ... .o. | PbP ... .o. .mP | ... ... ggg ... | .m. ... ..b ... | .o. .o. ... ... ` },
+  { name: 'Viespile', music: 'fight', mood: 'storm', bpm: 126, checkpoint: true, rows: `
+    ... ... .o. .o. | .u. .../.o. .../.b. .../.o. | .../.o. ... ... .o. | PsP ... .o. .o. | .u. hhh/.o. .../o.. .../b.. | .../o.. ... ... .o.
+    .m. ... .o. .s. | ... ... hHh ... | .o. PbP ... .o. | uuu .../.o. PPP/.b. .../.b. | .../.o. ... ... ... ` },
+  { name: 'Fulgerele', music: 'mix', mood: 'storm', bpm: 128, checkpoint: true, rows: `
+    ... ... .o. .o. | TTT ... ... ... | PPP ... .o. .o. | .mP ... ... .o. | hHh ... ... .o. | .o. .j. ... .o. | .u. .../o.. P.P/b.. .../o..
+    .../.o. ... ... .o. | PsP ... .o. TTT | ... ... PBP ... | .o. .o. ... ... ` },
+  { name: 'Ochiul', music: 'mix', mood: 'storm', bpm: 128, checkpoint: true, rows: `
+    ... ... .o. .o. | ggg ... ... .m. | ... .o. .o. PbP | ... .o. .s. ... | .o. .u. .../.o. b.b/.b. | hhh/..o .../..o ... ... | .o. Pm. ... ...
+    hHh ... .o. .s. | ... ... uuu .../.o. | PPP/.b. .../.b. .../.o. ... | ... .o. .o. ... ` },
+  { name: 'Viespea', music: 'boss', mood: 'eye', bpm: 130, checkpoint: true, rows: `
+    ... ... ... ... | ... ... ... ... ` },
+];
+/** The Hornet stays out of reach: every round has a fan, and she comes to meet whoever takes it. */
+const HORNET_LOOP: string[] = [
+  `... .s. ... ... | .u. .../.o. .../.o. .../.w. | .../.o. ... ... .o. | .m. ... .o. ...`,
+  `... PsP ... ... | .o. ... ggg ... | .o. u.. .../o.. .../o.. | .../w.. .../o.. ... ...`,
+  `... TTT ... ... | ... PPP ... .o. | .o. .s. ... .o. | uuu .../.o. .../..o .../..w | .../..o ... ... ...`,
+];
+
+export type BossKind = 'queen' | 'weaver' | 'hornet';
 /** How a level ends: a fight with a boss, or simply reaching the gate at the end of the road. */
 export type Finale = { kind: BossKind; hp: number; /** Repeated until she falls. */ loop: string[] } | { kind: 'gate' };
-export type ThemeId = 'city' | 'ruins';
+export type ThemeId = 'city' | 'ruins' | 'port';
 /** Everything that makes one level. Its name is the text `level.<id>` in i18n.ts. */
 export interface Level { id: string; /** Scenery, see render/themes.ts. */ theme: ThemeId; song: Song; sections: Section[]; finale: Finale }
 
@@ -94,6 +128,7 @@ export interface Level { id: string; /** Scenery, see render/themes.ts. */ theme
 export const LEVELS = [
   { id: 'city', theme: 'city', song: 'city', sections: CITY, finale: { kind: 'queen', hp: 7, loop: QUEEN_LOOP } },
   { id: 'ruins', theme: 'ruins', song: 'ruins', sections: RUINS, finale: { kind: 'weaver', hp: 10, loop: WEAVER_LOOP } },
+  { id: 'port', theme: 'port', song: 'port', sections: PORT, finale: { kind: 'hornet', hp: 12, loop: HORNET_LOOP } },
 ] as const satisfies readonly Level[];
 export type LevelId = (typeof LEVELS)[number]['id'];
 export const LEVEL_IDS: readonly LevelId[] = LEVELS.map(l => l.id);
@@ -102,12 +137,14 @@ export const levelById = (id: LevelId): Level => LEVELS.find(l => l.id === id)!;
 export const nextLevel = (id: LevelId): LevelId | null => LEVEL_IDS[LEVEL_IDS.indexOf(id) + 1] ?? null;
 
 const LANES: Lane[] = [-1, 0, 1];
+/** How high the hero is `u` beats after a fan threw him up. */
+export const flyY = (u: number) => { const s = (x: number) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }; return T.flyHeight * s(u / T.flyRise) * s((T.flyBeats - u) / T.flyFall); };
 export function parseRows(rows: string): string[] {
   return rows.replace(/\|/g, ' ').trim().split(/\s+/);
 }
 export function expand(rows: string[], startBeat: number, out: Spawn[]): void {
   rows.forEach((row, i) => {
-    if (!/^[.oPhHgGbBsTjcw]{3}$/.test(row)) throw new Error(`Bad level row "${row}" at ${i}`);
+    if (!/^[.oPhHgGbBsTjcwum]{3}(\/[.obw]{3})?$/.test(row)) throw new Error(`Bad level row "${row}" at ${i}`);
     const beat = startBeat + i;
     LANES.forEach((lane, k) => {
       const c = row[k];
@@ -127,9 +164,15 @@ export function expand(rows: string[], startBeat: number, out: Spawn[]): void {
         const sides = ([0, 2] as const).filter(q => row[q] === '.'), side = sides[beat % sides.length] ?? 0;
         out.push({ kind: 'hopper', lane, beat, from: lane ? 0 : LANES[side] });
       }
+      else if (c === 'm') { const sides = ([0, 2] as const).filter(q => row[q] === '.'), side = sides[beat % sides.length] ?? 0; out.push({ kind: 'cargo', lane, beat, from: lane ? 0 : LANES[side] }); }
+      else if (c === 'u') { add('lift'); for (const o of [0.15, 0.35, 0.55]) out.push({ kind: 'orb', lane, beat: beat + o, y: 0.95 + flyY(o), air: true }); }
       else if (c === 'c') add('cocoon', beat, 1.2);
       else if (c === 'w') add('lunge');
       else if (c === 'T') add('battery', beat, 1.1);
+      const a = row[k + 4], up = (kind: Kind, b: number, y: number) => out.push({ kind, lane, beat: b, y, air: true });
+      if (a === 'o') { up('orb', beat, T.flyHeight + 0.95); up('orb', beat + 0.5, T.flyHeight + 0.95); }
+      else if (a === 'b') up('wasp', beat, T.flyHeight);
+      else if (a === 'w') up('lunge', beat, T.flyHeight);
     });
   });
 }
@@ -144,7 +187,7 @@ export function build({ sections, finale }: Pick<Level, 'sections' | 'finale'>):
   for (const s of sections) {
     const rows = parseRows(s.rows);
     if (rows.length % 4) throw new Error(`Section ${s.name} has ${rows.length} beats, not whole bars`);
-    laser ||= /[TB]/.test(rows.join(''));
+    laser ||= /[TB]/.test(rows.map(r => r.slice(0, 3)).join(''));
     meta.push({ name: s.name, music: s.music, mood: s.mood, bpm: s.bpm, beat, checkpoint: !!s.checkpoint, laser });
     expand(rows, beat, spawns);
     beat += rows.length;

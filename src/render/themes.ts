@@ -35,6 +35,8 @@ export interface Theme {
   roof?: { name: string; at(f: number): boolean };
   /** Sheets hung along the banks between the rows: chance per 24 m. */
   drapes?: { name: string; chance(f: number): number };
+  /** Room between buildings, 1 = as in the city. */
+  air?: number;
 }
 const { smoothstep } = MathUtils;
 
@@ -51,6 +53,15 @@ const LAIR = ['silk_spire', 'leaning_tower', 'dome_husk', 'silk_spire', 'turbine
 const OPEN = only(['leaning_tower', 'rubble_a', 'turbine_husk', 'dome_husk', 'rubble_b']), DENSE = only(['turbine_husk', 'leaning_tower', 'rubble_b', 'dome_husk', 'silk_spire']), DEEP = only(LAIR);
 const RUINS_FAR = only(['leaning_tower', 'turbine_husk', 'dome_husk']), LAIR_FAR = only(['silk_spire', 'leaning_tower', 'silk_spire', 'turbine_husk']);
 const WALL = ['aqueduct', 'aqueduct', 'aqueduct_x'];
+
+/** Sky Harbor: ships are landmarks, so the near row is mostly low or slender. */
+const PORT_NEAR: Decks = {
+  alive: ['crane_load', 'quay', 'dock_tower', 'control_house', 'port_crane', 'quay', 'dock_tower', 'control_house'],
+  lost: ['dock_tower_x', 'quay_x', 'port_crane', 'control_house_x', 'quay_x', 'dock_tower_x', 'control_house_x'],
+  hive: ['dock_tower_x', 'quay_x', 'control_house_x', 'quay_x', 'control_house_x'],
+};
+const PORT_FAR: Decks = { alive: ['airship', 'port_crane', 'airship', 'dock_tower', 'control_house'], lost: ['airship_x', 'dock_tower_x', 'airship_x', 'control_house_x'], hive: ['airship_x', 'dock_tower_x', 'airship_x'] };
+const ship = (f: number, side: -1 | 1, name = f < 0.45 ? 'whale' : 'whale_x'): Landmark => ({ name, f, side, x: 15, y: 0, turn: 0.95 });
 
 export const THEMES: Record<ThemeId, Theme> = {
   /** A living city that falls as you run: the right bank first, the left holds out until the hive. */
@@ -90,5 +101,22 @@ export const THEMES: Record<ThemeId, Theme> = {
     ],
     roof: { name: 'silk_canopy', at: f => f > 0.57 && f < 0.73 },
     drapes: { name: 'silk_span', chance: f => f > 0.57 && f < 0.73 ? 0 : 0.15 + 0.7 * smoothstep(f, 0.2, 0.8) },
+  },
+  /** Sky Harbor: open sky and moored ships (to 0.45), then the Swarm takes them one by one. */
+  port: {
+    road: { slab: 'road_slab_p', other: 'road_slab_p2', edge: 'road_edge_p' },
+    marks: () => [],
+    near: () => PORT_NEAR,
+    far: () => PORT_FAR,
+    skyline: ['port_skyline', 'isles'], spire: null,
+    gate: () => 'port_arch',
+    bossGate: { every: 13, name: () => null }, // he flies there and the Hornet hangs above the road
+    lost: (f, side) => smoothstep(f, side > 0 ? 0.42 : 0.5, side > 0 ? 0.85 : 0.97),
+    growth: { name: 'port_creep', most: 0.45, flip: true },
+    landmarks: [
+      ship(0.028, 1), ship(0.1, -1), ship(0.2, 1), ship(0.29, -1), ship(0.39, 1), ship(0.5, -1), ship(0.6, 1), ship(0.72, -1), ship(0.82, 1), ship(0.95, -1),
+      ship(1.08, 1), ship(1.24, -1), ship(1.42, 1), ship(1.6, -1), ship(1.78, 1), ship(1.96, -1),
+    ],
+    air: 1.5,
   },
 };

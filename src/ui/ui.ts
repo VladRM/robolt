@@ -635,7 +635,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
         boss.hidden = !hasBoss;
         road.hidden = hasBoss;
         sBoss = -1;
-        if (s.boss) { const n = q(boss, '.bossName span'), k = s.boss.kind === 'weaver' ? 'hud.weaver' : 'hud.boss'; n.setAttribute('data-td', k); n.innerHTML = disp(t(k)); }
+        if (s.boss) { const n = q(boss, '.bossName span'), k = s.boss.kind === 'queen' ? 'hud.boss' : `hud.${s.boss.kind}` as const; n.setAttribute('data-td', k); n.innerHTML = disp(t(k)); }
         if (hasBoss) restartAnim(boss, [{ transform: 'translateY(-140%)' }, { transform: 'translateY(0)' }], 600);
       }
       if (s.boss) {

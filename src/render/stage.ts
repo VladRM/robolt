@@ -9,7 +9,7 @@ export type Quality = 'high' | 'medium' | 'low';
 const TIERS: Record<Quality, { dpr: number; mp: number; shadow: number }> = { high: { dpr: 2, mp: 4.2, shadow: 2048 }, medium: { dpr: 1.5, mp: 2.3, shadow: 1024 }, low: { dpr: 1, mp: 1.3, shadow: 1024 } }; // mp: most megapixels drawn, whatever the window size
 const MIN_DPR = 0.75;
 /** Old names, until every caller uses the new ones. */
-const ALIAS: Record<string, keyof typeof MOODS> = { day: 'city', gold: 'city', dusk: 'siege', storm: 'hive' };
+const ALIAS: Record<string, keyof typeof MOODS> = { day: 'city', gold: 'city', dusk: 'siege' };
 const STATES = Object.fromEntries(Object.entries(MOODS).map(([k, m]) => [k, moodState(m)])) as Record<keyof typeof MOODS, MoodState>;
 
 export class Stage {
@@ -82,9 +82,9 @@ export class Stage {
 
   // ---- mood
   setMood(name: string, instant = false) {
-    let n = (name in MOODS ? name : ALIAS[name] ?? 'city') as keyof typeof MOODS; if (n === 'victory' && MOODS[this.to].night) n = 'dawn'; // the night is won when day breaks
+    let n = (name in MOODS ? name : ALIAS[name] ?? 'city') as keyof typeof MOODS; if (n === 'victory') n = MOODS[this.to].night ? 'dawn' : MOODS[this.to].port ? 'clear' : n; // the night is won when day breaks, the harbour when the storm clears
     if (n === this.to && (!instant || this.k >= 1)) return;
-    mixMood(this.from, this.now, this.now, 0); this.fade = MOODS[n].night === MOODS[this.to].night ? 4 : 1.2; this.to = n; this.k = instant ? 1 : 0; this.envs.start(Object.keys(MOODS).indexOf(n)); this.applyMood();
+    mixMood(this.from, this.now, this.now, 0); this.fade = MOODS[n].night === MOODS[this.to].night && MOODS[n].port === MOODS[this.to].port ? 4 : 1.2; this.to = n; this.k = instant ? 1 : 0; this.envs.start(Object.keys(MOODS).indexOf(n)); this.applyMood();
   }
   private applyMood() {
     const e = this.k * this.k * (3 - 2 * this.k), m = this.now; mixMood(m, this.from, STATES[this.to], e); this.envs.blend(e);

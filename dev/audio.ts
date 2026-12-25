@@ -7,7 +7,7 @@ import type { MusicSection, Sfx, Song } from '../src/contracts.ts';
 
 const audio = createAudio();
 const SECTIONS: MusicSection[] = ['menu', 'intro', 'run', 'fight', 'mix', 'boss', 'win'];
-const SONGS: Song[] = ['city', 'ruins'];
+const SONGS: Song[] = ['city', 'ruins', 'port'];
 const NAMES = Object.keys(SFX) as Sfx[];
 
 let running = false;
@@ -161,8 +161,8 @@ async function stack(names: Sfx[], gap = 0): Promise<{ peak: number; rms: number
   return measure(await ctx.startRendering(), 0.5);
 }
 
-/** Music alone or ambience alone, through the real mix graph. Skips the first 4 s (fade-in). */
-async function layer(section: MusicSection, what: 'music' | 'ambience', song: Song = 'city', secs = 34): Promise<{ peak: number; rms: number; loud: number }> {
+/** Music alone or ambience alone, through the real mix graph. Skips the first 4 s (fade-in). `fly`: as if the hero never landed. */
+async function layer(section: MusicSection, what: 'music' | 'ambience', song: Song = 'city', secs = 34, fly = false): Promise<{ peak: number; rms: number; loud: number }> {
   const tempo = 128;
   const ctx = new OfflineAudioContext(2, 44100 * secs, 44100);
   const g = createGraph(ctx);
@@ -171,7 +171,7 @@ async function layer(section: MusicSection, what: 'music' | 'ambience', song: So
   part?.setSong(song);
   part?.setSection(section);
   amb?.set(song, section);
-  const tick = (t: number): void => { part?.sync((t * tempo) / 60, tempo, true); amb?.sync(true); };
+  const tick = (t: number): void => { if (fly) part?.fly(1); part?.sync((t * tempo) / 60, tempo, true); amb?.sync(true); };
   tick(0);
   every(ctx, secs, 0.02, tick);
   return measure(await ctx.startRendering(), 4);
@@ -213,7 +213,40 @@ async function nodes(song: Song = 'city'): Promise<number[][]> {
   return samples;
 }
 
-declare global {
-  interface Window { bench: { render: typeof render; stack: typeof stack; layer: typeof layer; nodes: typeof nodes; sections: MusicSection[]; sfx: Sfx[]; lens: Record<string, number> } }
+/** A stretch of the whole engine, sections and effects, as 16-bit mono, base64: to keep as a file or to look at its spectrum. */
+async function tape(song: Song, parts: { section: MusicSection; beats: number; bpm: number; sfx?: [beat: number, name: Sfx][] }[]): Promise<string> {
+  const secs = parts.reduce((sum, x) => sum + (x.beats * 60) / x.bpm, 0) + 0.5;
+  const ctx = new OfflineAudioContext(1, Math.ceil(44100 * secs), 44100);
+  const a = createAudioOn(ctx);
+  a.setSong(song);
+  a.setSection(parts[0].section);
+  const fired = new Set<unknown>();
+  const tick = (t: number): void => {
+    let from = 0, beats = 0;
+    for (const x of parts) {
+      const len = (x.beats * 60) / x.bpm;
+      if (t < from + len) {
+        const b = ((t - from) * x.bpm) / 60;
+        a.setSection(x.section);
+        a.sync(beats + b, x.bpm, true);
+        for (const hit of x.sfx ?? []) if (b >= hit[0] && !fired.has(hit)) { fired.add(hit); a.sfx(hit[1], { step: fired.size % 8 }); }
+        return;
+      }
+      from += len;
+      beats += x.beats;
+    }
+    a.sync(beats, 120, false);
+  };
+  tick(0);
+  every(ctx, secs, 0.02, tick);
+  const d = (await ctx.startRendering()).getChannelData(0);
+  const bytes = new Uint8Array(Int16Array.from(d, (x) => Math.max(-1, Math.min(1, x)) * 32767).buffer);
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 32766) out += btoa(String.fromCharCode(...bytes.subarray(i, i + 32766)));
+  return out;
 }
-window.bench = { render, stack, layer, nodes, sections: SECTIONS, sfx: NAMES, lens: Object.fromEntries(NAMES.map((n) => [n, SFX[n].len])) };
+
+declare global {
+  interface Window { bench: { render: typeof render; stack: typeof stack; layer: typeof layer; nodes: typeof nodes; tape: typeof tape; sections: MusicSection[]; sfx: Sfx[]; lens: Record<string, number> } }
+}
+window.bench = { render, stack, layer, nodes, tape, sections: SECTIONS, sfx: NAMES, lens: Object.fromEntries(NAMES.map((n) => [n, SFX[n].len])) };

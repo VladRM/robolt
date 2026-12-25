@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_PLAYERS, Players, record, unlocked, type Best } from './players.ts';
 const mem = (init: Record<string, string> = {}) => { const m = new Map(Object.entries(init)); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
 const cal = { cx: 0.6, ys: 0.7, yh: 0.4, u: 0.15 }, pose = { rise: 0, gap: 0.2, level: 0.05, y: -0.4 };
-const best = (city: Partial<Best['city']>, ruins: Partial<Best['ruins']> = {}): Best => { const z = { easy: 0, normal: 0, hard: 0 }; return { city: { ...z, ...city }, ruins: { ...z, ...ruins } }; };
+const best = (city: Partial<Best['city']>, ruins: Partial<Best['ruins']> = {}): Best => { const z = { easy: 0, normal: 0, hard: 0 }; return { city: { ...z, ...city }, ruins: { ...z, ...ruins }, port: { ...z } }; };
 describe('players', () => {
   it('keeps calibration, moves and best score apart, and remembers them', () => {
     const s = mem(), a = new Players(s), one = a.active.id; a.update(one, { best: best({ normal: 500 }), body: cal, difficulty: 'easy' });

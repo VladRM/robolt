@@ -17,12 +17,12 @@ export interface InputSink {
 // ───────────────────────── audio
 export type MusicSection = 'menu' | 'intro' | 'run' | 'fight' | 'mix' | 'boss' | 'win';
 /** One score per level, named by the level's `song`. */
-export type Song = 'city' | 'ruins';
+export type Song = 'city' | 'ruins' | 'port';
 export type Sfx =
   | 'orb' | 'jump' | 'land' | 'lane' | 'slide' | 'slam'
   | 'strike' | 'smash' | 'chain' | 'stomp'
   | 'shield' | 'parry' | 'perfect' | 'shot'
-  | 'hop' | 'rescue' | 'lunge' | 'nearmiss' | 'hurt' | 'die' | 'multUp'
+  | 'hop' | 'rescue' | 'lunge' | 'lift' | 'cargo' | 'nearmiss' | 'hurt' | 'die' | 'multUp'
   | 'ultraReady' | 'ultra' | 'clang' | 'bruteDie' | 'revive'
   | 'bossRoar' | 'bossHit' | 'bossDie' | 'win' | 'ui' | 'count' | 'checkpoint';
 export interface AudioEngine {
@@ -59,7 +59,7 @@ export interface HudState {
   ultra: { charge: number; ready: boolean; active: boolean } | null;
   progress: number;       // 0..1 through the level
   checkpoints: number[];  // positions 0..1 on the progress bar
-  boss: { kind: 'queen' | 'weaver'; hp: number; max: number } | null;
+  boss: { kind: 'queen' | 'weaver' | 'hornet'; hp: number; max: number } | null;
 }
 export interface RunResult {
   won: boolean; score: number; best: number; newBest: boolean;
