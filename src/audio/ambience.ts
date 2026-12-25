@@ -49,7 +49,7 @@ export function createAmbience(g: Graph): Ambience {
     s.start();
   };
 
-  // behind the muffle filter, so pause and hits dull the beds too; mute comes later in the chain
+  // behind the muffle filter, so pause and hits dull the beds too; the volume comes later in the chain
   const city = gain(0, g.muffle);
   const hive = gain(0, g.muffle);
 

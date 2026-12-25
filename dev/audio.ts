@@ -43,7 +43,7 @@ const sectionButtons = SECTIONS.map((s) => button('sections', s, (b) => {
   sectionButtons.forEach((x) => x.classList.toggle('on', x === b));
 }));
 for (const n of NAMES) button('sfx', n, () => audio.sfx(n, { step }));
-toggle('Mute', (on) => audio.setMuted(on));
+slider('volume', 0, 1, 1, 0.05, (v) => audio.setVolume(v));
 slider('muffle', 0, 1, 0, 0.01, (v) => audio.setMuffle(v));
 slider('tempo', 90, 160, bpm, 1, (v) => { bpm = v; });
 slider('sfx step', 0, 16, 0, 1, (v) => { step = v; });

@@ -28,7 +28,7 @@ async function boot() {
   let mode: Mode = 'loading', control: ControlMode = 'keys', body: BodyControl | null = null, bot: Bot | null = null, swoop = 1, menuDist = 0, menuT = 0;
   const ui = createUi(document.querySelector('#ui')!, {
     onPlay: m => void begin(m), onResume: () => resume(), onRestart: () => start(), onMenu: () => menu(), onPause: () => pause(),
-    onMute: m => audio.setMuted(m),
+    onVolume: (v, byPlayer) => { audio.setVolume(v); if (byPlayer) void audio.unlock().then(() => audio.sfx('ui')); }, // a blip to judge the level by
   });
   ui.showLoading(0);
   const assets = await loadAssets(f => ui.showLoading(f * 0.95));

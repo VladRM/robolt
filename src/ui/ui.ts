@@ -50,6 +50,15 @@ const HOWTO = 'robolt.howto.v1';
 /** How this device is played; the camera until somebody picks the keyboard. */
 const INPUT = 'robolt.input.v1', MODES: ControlMode[] = ['camera', 'keys'];
 const storedMode = (): ControlMode => { try { return localStorage.getItem(INPUT) === 'keys' ? 'keys' : 'camera'; } catch { return 'camera'; } };
+/** Sound on this device: the level and whether it is on, kept apart so that turning it back on restores the level. */
+const SOUND = 'robolt.sound.v1';
+const storedSound = (): { on: boolean; vol: number } => {
+  try {
+    const s = JSON.parse(localStorage.getItem(SOUND) ?? 'null');
+    if (s && typeof s.on === 'boolean' && Number.isFinite(s.vol)) return { on: s.on, vol: clamp01(s.vol) };
+  } catch { /* private mode or damaged */ }
+  return { on: true, vol: 1 };
+};
 const howtoSeen = () => { try { return localStorage.getItem(HOWTO) === '1'; } catch { return false; } };
 
 let logoId = 0;
@@ -78,6 +87,7 @@ const logo = (id = `td-gold-${++logoId}`) => `
   <g transform="translate(520 178) scale(3.2) rotate(10 12 12)">${icons.bolt.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>
 </svg>`;
 
+const soundCtl = `<div class="snd" role="group" data-aria="sound.title"><button type="button" class="bMute" data-title="sound.title"></button><input type="range" class="vol" min="0" max="100" step="5" data-aria="sound.volume"></div>`;
 const kc = (k: string, wide = false) => `<kbd class="kc${wide ? ' wide' : ''}">${k}</kbd>`;
 
 export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
@@ -110,7 +120,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     </div>
     <div class="tr">
       <button class="round bPause" data-aria="hud.pause" data-title="hud.pause">${icons.pause}</button>
-      <button class="round bMute" data-aria="sound.off" aria-pressed="false" data-title="sound.title">${icons.sound}</button>
+      <button class="round bMute" data-title="sound.title"></button>
     </div>
     <div class="ultra" role="img" data-aria="ultra.name" hidden>
       <div class="uBtn">
@@ -163,6 +173,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
 
   const menu = make('screen menu', `
     <div class="menuTop">
+      ${soundCtl}
       <div class="best">${icons.star}<span data-t="menu.best"></span><b>0</b></div>
       <div class="langs" role="group" data-aria="lang.label">
         <button type="button" class="bLang" data-lang="en" lang="en" aria-label="English">EN</button>
@@ -190,6 +201,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
       </div>
       <div class="helpRow">
         <button class="btn plain bHow">${icons.body}<span class="lbl"><span class="dw" data-td="how.title"></span></span></button>
+        ${soundCtl}
       </div>
       <ul class="legend" data-aria="menu.controls">
         <li><span class="ks">${kc('←')}${kc('→')}</span><span data-t="legend.lanes"></span></li>
@@ -211,8 +223,8 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
         <button class="btn plain bHow">${icons.body}<span class="lbl"><span class="dw" data-td="how.title"></span></span></button>
         <div class="pair">
           <button class="btn plain bMenu">${icons.home}<span class="lbl"><span class="dw" data-td="menu"></span></span></button>
-          <button class="round bMute" data-aria="sound.off" aria-pressed="false" data-title="sound.title">${icons.sound}</button>
         </div>
+        ${soundCtl}
       </div>
     </div>`);
 
@@ -253,7 +265,6 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   let shownAt = 0;
   let countRaf = 0;
   let focusTimer = 0;
-  let muted = false;
 
   // ───────────── language: static markup names its text with data-* keys
   let hMax = 0, hNow = 0;
@@ -270,11 +281,40 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     for (const b of el.querySelectorAll<HTMLElement>('.bLang')) b.setAttribute('aria-pressed', String(b.dataset.lang === getLang()));
     drawPlayer();
     drawFull();
+    drawSound();
     drawMode();
     scoreNum.textContent = sScore = num(shown);
     if (hMax) hearts.setAttribute('aria-label', t('hud.livesCount', { n: hNow, max: hMax }));
     if (!guide.hidden) drawGuide();
     if (!who.el.hidden) who.render();
+  }
+
+  // sound: the on/off button (also in the game) and the volume slider (menu and pause) show one shared state
+  const sound = storedSound();
+  const level = () => (sound.on ? sound.vol : 0);
+  function drawSound() {
+    const v = Math.round(level() * 100);
+    for (const b of el.querySelectorAll<HTMLElement>('.bMute')) {
+      b.innerHTML = v ? icons.sound : icons.muted;
+      b.setAttribute('aria-pressed', String(!v));
+      aria(b, v ? 'sound.off' : 'sound.on');
+    }
+    for (const r of el.querySelectorAll<HTMLInputElement>('.vol')) {
+      r.value = String(v);
+      r.style.setProperty('--v', `${v}%`);
+      r.setAttribute('aria-valuetext', `${v}%`);
+    }
+  }
+  function setSound(on: boolean, vol: number) {
+    sound.on = on; sound.vol = vol;
+    try { localStorage.setItem(SOUND, JSON.stringify(sound)); } catch { /* private mode */ }
+    drawSound();
+    cb.onVolume(level(), true);
+  }
+  for (const r of el.querySelectorAll<HTMLInputElement>('.vol')) {
+    // dragging to zero turns the sound off but remembers the last level that could be heard
+    r.addEventListener('input', () => { const v = Number(r.value) / 100; setSound(v > 0, v || sound.vol); });
+    r.addEventListener('pointerup', () => r.blur()); // after a drag, Enter means Play again
   }
 
   // one Play button; the drop-down beside it says with what
@@ -448,15 +488,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   click('.bRestart', () => cb.onRestart());
   click('.bAgain', () => cb.onRestart());
   click('.bMenu', () => cb.onMenu());
-  click('.bMute', () => {
-    muted = !muted;
-    for (const b of el.querySelectorAll('.bMute')) {
-      b.innerHTML = muted ? icons.muted : icons.sound;
-      b.setAttribute('aria-pressed', String(muted));
-      aria(b, muted ? 'sound.on' : 'sound.off');
-    }
-    cb.onMute(muted);
-  });
+  click('.bMute', () => setSound(!level(), sound.vol || 0.5));
 
   window.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -700,6 +732,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   };
   applyLang();
   onLangChange(applyLang);
+  cb.onVolume(level(), false);
   players.onChange(() => { drawPlayer(); if (!who.el.hidden) who.render(); });
   return api;
 }

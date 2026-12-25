@@ -10,7 +10,7 @@ const ui = createUi(document.getElementById('ui')!, {
   onRestart: () => go('hud'),
   onMenu: () => go('menu'),
   onPause: () => go('pause'),
-  onMute: (m) => log('mute', m),
+  onVolume: (v) => log('volume', v),
 });
 
 const base: HudState = {

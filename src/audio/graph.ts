@@ -12,7 +12,8 @@ export interface Graph extends Rig {
   duck: GainNode;
   tone: BiquadFilterNode;
   muffle: BiquadFilterNode;
-  mute: GainNode;
+  /** The player's volume, last before the safety curve. */
+  master: GainNode;
 }
 
 export const MUSIC_TONE = 7500;
@@ -57,7 +58,7 @@ export function createGraph(ctx: BaseAudioContext): Graph {
   const safety = ctx.createWaveShaper();
   safety.curve = safetyCurve();
   safety.connect(ctx.destination);
-  const mute = gain(1, safety);
+  const master = gain(1, safety);
   const limiter = ctx.createDynamicsCompressor();
   limiter.threshold.value = -8;
   limiter.knee.value = 4;
@@ -65,7 +66,7 @@ export function createGraph(ctx: BaseAudioContext): Graph {
   limiter.attack.value = 0.002;
   limiter.release.value = 0.12;
   // Chrome's compressor adds its own make-up gain; trim it back.
-  const trim = gain(0.72, mute);
+  const trim = gain(0.72, master);
   limiter.connect(trim);
 
   const muffle = ctx.createBiquadFilter();
@@ -90,5 +91,5 @@ export function createGraph(ctx: BaseAudioContext): Graph {
   verb.connect(gain(0.5, muffle));
   const verbSend = gain(1, verb);
 
-  return { ctx, noise: makeNoise(ctx), drums, music, verbSend, sfx, duck, tone: toneF, muffle, mute };
+  return { ctx, noise: makeNoise(ctx), drums, music, verbSend, sfx, duck, tone: toneF, muffle, master };
 }

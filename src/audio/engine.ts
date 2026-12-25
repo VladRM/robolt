@@ -25,14 +25,14 @@ function engine(make: () => BaseAudioContext, eager: boolean): AudioEngine {
   let core: Core | null = null;
   let section: MusicSection = 'menu';
   let muffle = 0;
-  let muted = false;
+  let volume = 1;
 
   const applyMuffle = (c: Core): void => {
     // exponential sweep 18 kHz → 500 Hz
     c.g.muffle.frequency.setTargetAtTime(18000 * Math.pow(500 / 18000, muffle), c.g.ctx.currentTime, 0.08);
   };
-  const applyMute = (c: Core): void => {
-    c.g.mute.gain.setTargetAtTime(muted ? 0 : 1, c.g.ctx.currentTime, 0.02);
+  const applyVolume = (c: Core): void => {
+    c.g.master.gain.setTargetAtTime(volume * volume, c.g.ctx.currentTime, 0.02);
   };
 
   const build = (): Core => {
@@ -41,7 +41,7 @@ function engine(make: () => BaseAudioContext, eager: boolean): AudioEngine {
     c.seq.setSection(section);
     c.amb.setSection(section);
     applyMuffle(c);
-    applyMute(c);
+    applyVolume(c);
     return c;
   };
   /** A real context that is not running has a frozen clock: scheduling would pile up. */
@@ -80,13 +80,13 @@ function engine(make: () => BaseAudioContext, eager: boolean): AudioEngine {
       muffle = n;
       if (core) applyMuffle(core);
     },
-    setMuted(m) {
-      muted = m;
-      if (core) applyMute(core);
+    setVolume(v) {
+      volume = clamp(v, 0, 1);
+      if (core) applyVolume(core);
     },
     sfx(name, opts = {}) {
       const c = ready();
-      if (!c || muted) return;
+      if (!c || !volume) return;
       const { ctx, sfx, verbSend, duck } = c.g;
       const now = ctx.currentTime;
       const sp = SFX[name];

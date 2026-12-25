@@ -39,7 +39,8 @@ export interface AudioEngine {
   setMuffle(v: number): void;
   /** `step` raises the pitch along the scale (orb streaks, chains). pan -1..1. */
   sfx(name: Sfx, opts?: { step?: number; pan?: number; gain?: number }): void;
-  setMuted(m: boolean): void;
+  /** 0 = silent, 1 = full, in steps that sound even to the ear. */
+  setVolume(v: number): void;
 }
 
 // ───────────────────────── ui
@@ -69,7 +70,8 @@ export interface UiCallbacks {
   onRestart(): void;
   onMenu(): void;
   onPause(): void;
-  onMute(muted: boolean): void;
+  /** 0..1, 0 when the sound is off. `byPlayer` is false for the stored setting at startup. */
+  onVolume(v: number, byPlayer: boolean): void;
 }
 export interface Ui {
   /** Called every frame while playing; must only touch the DOM on change. */

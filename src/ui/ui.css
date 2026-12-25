@@ -236,7 +236,6 @@
 .td .card .btn .lbl { text-align: left; }
 .td .pair { display: flex; gap: .9em; align-items: stretch; }
 .td .pair .btn { flex: 1; }
-.td .pair .round { height: auto; }
 
 .td .results .card { width: min(34em, 100%); }
 .td .results.won h2 { color: var(--gold); }
@@ -292,16 +291,31 @@
 .td .hwPanel footer .lbl { flex: 0 0 auto; }
 
 .td .dw { display: contents; }
-/* top bar: record in the middle, language and full screen on the right */
+/* top bar: sound on the left, record in the middle, language and full screen on the right */
 .td .menuTop { position: fixed; z-index: 2; top: max(1em, env(safe-area-inset-top)); left: max(1em, env(safe-area-inset-left)); right: max(1em, env(safe-area-inset-right)); display: flex; align-items: center; justify-content: flex-end; gap: .6em; pointer-events: none; }
 .td .menuTop > * { pointer-events: auto; }
+.td .menuTop .snd { margin-right: auto; }
+.td .helpRow .snd { display: none; }
+.td .snd { display: flex; align-items: center; gap: .3em; padding: .2em 1em .2em .2em; background: var(--glass); border: .14em solid var(--brass); border-radius: 2em; box-shadow: var(--inset), 0 0 0 .1em var(--ink), 0 .22em 0 .1em var(--ink); pointer-events: auto; }
+.td .snd .bMute { display: grid; place-items: center; flex: none; min-width: 40px; min-height: 40px; color: var(--ivory); background: transparent; border: 0; border-radius: 50%; }
+.td .snd .bMute .ic { font-size: 1.6em; }
+.td .snd .bMute:focus-visible { outline-offset: 0; box-shadow: none; }
+.td .vol { --v: 100%; appearance: none; -webkit-appearance: none; flex: 1; width: 9em; min-width: 0; height: 40px; background: transparent; cursor: pointer; touch-action: none; }
+.td .vol:focus { outline: none; }
+.td .vol:focus-visible { outline: 3px solid var(--turq); outline-offset: -2px; border-radius: 1em; }
+.td .vol::-webkit-slider-runnable-track { height: .55em; border-radius: 1em; background: linear-gradient(90deg, var(--turq) var(--v), rgba(255,255,255,.2) var(--v)); }
+.td .vol::-moz-range-track { height: .55em; border-radius: 1em; background: linear-gradient(90deg, var(--turq) var(--v), rgba(255,255,255,.2) var(--v)); }
+.td .vol::-webkit-slider-thumb { -webkit-appearance: none; width: 1.5em; height: 1.5em; margin-top: -.475em; border-radius: 50%; background: linear-gradient(#FFE89A, var(--gold)); border: .16em solid var(--ink); }
+.td .vol::-moz-range-thumb { box-sizing: border-box; width: 1.5em; height: 1.5em; border-radius: 50%; background: linear-gradient(#FFE89A, var(--gold)); border: .16em solid var(--ink); }
 .td .menuTop .best { position: absolute; left: 50%; transform: translateX(-50%); }
 .td .menu .bFull { min-height: 44px; min-width: 44px; padding-block: .25em; }
 .td .menu .bFull[hidden] { display: none; }
 .td .menu .bFull > .ic { font-size: 1.4em; }
-.td[data-input="camera"] .menu .legend, .td[data-input="keys"] .menu .helpRow, .td[data-input="keys"] .pause .bHow { display: none; }
+.td[data-input="camera"] .menu .legend, .td[data-input="keys"] .menu .bHow, .td[data-input="keys"] .pause .bHow { display: none; }
 @media (max-width: 700px) { .td .menu .bFull { width: 44px; padding: 0; justify-content: center; } .td .menu .bFull .lbl { display: none; } }
-@media (max-aspect-ratio: 1/1) { .td .menuTop { top: 8px; } .td .menuTop .best { position: static; transform: none; margin-right: auto; } .td .menu .col { padding-top: 48px; } }
+@media (max-aspect-ratio: 1/1) { .td .menuTop { top: 8px; } .td .menuTop .best { position: static; transform: none; margin-right: auto; } .td .menu .menuTop .snd { display: none; } .td .menu .helpRow .snd { display: flex; flex: 0 1 15em; margin-left: auto; } .td .menu .col { padding-top: 48px; } }
+/* on a tall screen the top bar is full, so the sound sits by "How to move" */
+@media (min-aspect-ratio: 1001/1000) { .td[data-input="keys"] .menu .helpRow { display: none; } }
 .td .playRow { position: relative; display: flex; gap: .7em; }
 .td .playRow .bPlay { flex: 1; min-width: 0; }
 .td .playRow .bMode { flex: none; gap: .5em; padding-inline: .9em; }
