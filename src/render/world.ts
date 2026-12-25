@@ -8,20 +8,27 @@ const AHEAD = 230, BEHIND = -24;
 const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const item = (d: number, x = 0, y = 0, ry = 0, s = 1, mirror = false): Item => ({ d, x, m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, -d), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(mirror ? -s : s, s, s)) });
 
-/** A module drawn many times; only the copies near the camera are submitted. */
+const NEAR_LOD = 62;
+/** A module drawn many times; only copies near the camera are submitted, distant ones as the light version. */
 class Field {
-  private inst: { i: THREE.InstancedMesh; local: THREE.Matrix4 }[]; private tmp = new THREE.Matrix4();
-  constructor(parent: THREE.Object3D, src: THREE.Object3D, public items: Item[], private max: number, shadow: boolean, private reach = AHEAD) {
-    this.inst = meshesOf(src).map(m => {
-      const i = new THREE.InstancedMesh(m.geometry, m.material, max); i.castShadow = shadow; i.receiveShadow = true; i.frustumCulled = false; parent.add(i); return { i, local: m.matrixWorld.clone() };
+  private hi: { i: THREE.InstancedMesh; local: THREE.Matrix4 }[]; private lo: { i: THREE.InstancedMesh; local: THREE.Matrix4 }[] = []; private tmp = new THREE.Matrix4();
+  constructor(private parent: THREE.Object3D, src: THREE.Object3D, public items: Item[], private max: number, private shadow: boolean, light?: THREE.Object3D, private reach = AHEAD) {
+    this.hi = this.make(src, light ? 10 : max); if (light) this.lo = this.make(light, max); this.sort();
+  }
+  private make(src: THREE.Object3D, max: number) {
+    return meshesOf(src).map(m => {
+      const i = new THREE.InstancedMesh(m.geometry, m.material, max); i.castShadow = this.shadow; i.receiveShadow = true; i.frustumCulled = false; this.parent.add(i); return { i, local: m.matrixWorld.clone() };
     });
-    this.sort();
   }
   sort() { this.items.sort((a, b) => a.d - b.d); }
   update(dist: number) {
-    let n = 0;
-    for (const p of this.items) { if (p.d < dist + BEHIND) continue; if (p.d > dist + this.reach || n >= this.max) break; for (const { i, local } of this.inst) i.setMatrixAt(n, this.tmp.multiplyMatrices(p.m, local)); n++; }
-    for (const { i } of this.inst) { i.count = n; i.visible = n > 0; i.instanceMatrix.needsUpdate = true; }
+    let h = 0, l = 0; const lod = this.lo.length > 0;
+    for (const p of this.items) {
+      if (p.d < dist + BEHIND) continue; if (p.d > dist + this.reach) break;
+      if (lod && (h >= 10 || p.d > dist + NEAR_LOD || Math.abs(p.x) > 18)) { if (l < this.max) { for (const { i, local } of this.lo) i.setMatrixAt(l, this.tmp.multiplyMatrices(p.m, local)); l++; } }
+      else if (h < this.max) { for (const { i, local } of this.hi) i.setMatrixAt(h, this.tmp.multiplyMatrices(p.m, local)); h++; }
+    }
+    for (const [list, n] of [[this.hi, h], [this.lo, l]] as const) for (const { i } of list) { i.count = n; i.visible = n > 0; i.instanceMatrix.needsUpdate = true; }
   }
 }
 interface Rotor { d: number; m: THREE.Matrix4; spin: number; speed: number }
@@ -73,7 +80,7 @@ export class World {
     for (let b = bossBeat + 2; b < len; b += 9) put('hive_arch', item(b * BEAT_LEN));
 
     const big = new Set(['road_slab', 'road_slab_b', 'road_edge']), shadowed = new Set(['lamp', 'beacon', 'arch', 'creep']);
-    for (const [n, list] of Object.entries(L)) { const src = assets.props.get(n); if (src) this.fields.set(n, new Field(this.track, src, list, big.has(n) ? 80 : 44, shadowed.has(n), n.startsWith('skyline') ? 420 : AHEAD)); }
+    for (const [n, list] of Object.entries(L)) { const src = assets.props.get(n); if (src) this.fields.set(n, new Field(this.track, src, list, big.has(n) ? 80 : 44, shadowed.has(n), assets.props.get(n + '_lo'), n.startsWith('skyline') ? 420 : AHEAD)); }
     // revived towers need a field even when the level starts without one nearby
     for (const [n, f] of this.fields) for (const it of f.items) { this.addRotors(n, it, 1); this.addCitizens(n, it, rnd); }
 
@@ -125,7 +132,7 @@ export class World {
       const near = 1 - smooth(20, 70, c.d - dist), hop = Math.abs(Math.sin(time * 5 + c.ph)) * 0.22 * Math.max(near, Math.min(1, this.cheer));
       for (const p of this.bot) {
         this.a.makeTranslation(0, hop, 0).premultiply(c.m);
-        if (p.arm) { const w = p.arm * (0.5 + near * (1.9 + Math.sin(time * 11 + c.ph) * 0.45)); this.a.multiply(this.b.makeTranslation(p.pivot.x, p.pivot.y, p.pivot.z)).multiply(this.b.makeRotationZ(w)).multiply(this.b.makeTranslation(-p.pivot.x, -p.pivot.y, -p.pivot.z)); }
+        if (p.arm) { const w = p.arm * (0.25 + near * (0.95 + Math.sin(time * 11 + c.ph) * 0.35)); this.a.multiply(this.b.makeTranslation(p.pivot.x, p.pivot.y, p.pivot.z)).multiply(this.b.makeRotationZ(w)).multiply(this.b.makeTranslation(-p.pivot.x, -p.pivot.y, -p.pivot.z)); }
         p.i.setMatrixAt(n, this.a.multiply(p.local));
       }
       n++;
