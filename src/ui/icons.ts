@@ -39,6 +39,8 @@ export const icons = {
   ultra: svg(
     solid('M9.500 10.500L22 5.500v13L9.500 13.500z', '#7DF3FF', 1.8) + '<path d="M12 12h9" fill="none" stroke="#fff" stroke-width="2.600" stroke-linecap="round"/>' +
     `<circle cx="7.500" cy="12" r="5.600" fill="#FFC52E" stroke="${P}" stroke-width="1.800"/><circle cx="7.500" cy="12" r="2.500" fill="#fff"/>`),
+  back: svg(line('M20 12H5M11 5l-7 7 7 7', 3.6)),
+  body: svg('<circle cx="12" cy="4.5" r="3.200" fill="currentColor"/>' + line('M12 9v6M4 6.500l8 4 8-4M8 22l4-7 4 7', 3)),
   warning: svg(solid('M12 2.500L23 21H1z', '#FFC52E') + line('M12 9.500v5M12 18v.1', 2.6).replace('currentColor', P).replace('currentColor', P)),
 };
 export type IconName = keyof typeof icons;

@@ -2,6 +2,7 @@ import '@fontsource/lilita-one';
 import '@fontsource-variable/nunito';
 import './ui.css';
 import { icons } from './icons.ts';
+import { guideCards } from './howto.ts';
 import type { ControlMode, HudState, Popup, RunResult, Ui, UiCallbacks } from '../contracts.ts';
 
 type Screen = 'loading' | 'menu' | 'play' | 'pause' | 'results';
@@ -41,6 +42,9 @@ const q = <T extends Element = HTMLElement>(root: Element, sel: string) => root.
 const num = (n: number) => Math.round(n).toLocaleString('ro-RO');
 const clamp01 = (n: number) => (n < 0 ? 0 : n > 1 ? 1 : n);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+/** Set once the player has confirmed the "Cum te miști" guide. */
+const HOWTO = 'turbodor.howto.v1';
+const howtoSeen = () => { try { return localStorage.getItem(HOWTO) === '1'; } catch { return false; } };
 
 let logoId = 0;
 // each copy needs its own gradient: a paint server inside a display:none screen does not render
@@ -160,7 +164,10 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
         <button class="btn primary bPlay">${icons.keys}<span class="lbl">${disp('Joacă')}<small>cu tastele</small></span>${kc('Enter', true)}</button>
         <button class="btn secondary bBody">${icons.camera}<span class="lbl">${disp('Joacă cu corpul')}<small>cu camera web</small></span></button>
       </div>
-      <div class="best">${icons.star}<span>Record</span><b>0</b></div>
+      <div class="helpRow">
+        <button class="btn plain bHow">${icons.body}<span class="lbl">${disp('Cum te miști')}</span></button>
+        <div class="best">${icons.star}<span>Record</span><b>0</b></div>
+      </div>
       <ul class="legend" aria-label="Comenzi">
         <li><span class="ks">${kc('←')}${kc('→')}</span>schimbă banda</li>
         <li><span class="ks">${kc('↑')}</span>sari</li>
@@ -178,6 +185,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
       <div class="actions">
         <button class="btn primary bResume">${icons.play}<span class="lbl">${disp('Continuă')}</span></button>
         <button class="btn secondary bRestart">${icons.restart}<span class="lbl">${disp('De la capăt')}</span></button>
+        <button class="btn plain bHow">${icons.body}<span class="lbl">${disp('Cum te miști')}</span></button>
         <div class="pair">
           <button class="btn plain bMenu">${icons.home}<span class="lbl">${disp('Meniu')}</span></button>
           <button class="round bMute" aria-label="Oprește sunetul" aria-pressed="false" title="Sunet">${icons.sound}</button>
@@ -200,7 +208,19 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
 
   const cameraSlot = make('cameraSlot');
 
-  el.append(hurtEl, hud, popups, hintEl, loading, menu, pause, results, bannerEl, cameraSlot);
+  const guide = make('howto', `
+    <div class="hwPanel" role="dialog" aria-modal="true" aria-label="Cum te miști">
+      <header>
+        <button class="round bBack" aria-label="Înapoi" title="Înapoi (Esc)">${icons.back}</button>
+        <div><h2>${disp('Cum te miști')}</h2><p>Te vezi ca în oglindă: dreapta ta e în dreapta.</p></div>
+      </header>
+      <ul class="hwGrid" tabindex="0" aria-label="Mișcările"></ul>
+      <footer><button class="btn primary bGot">${icons.play}<span class="lbl">${disp('Am înțeles')}</span></button></footer>
+    </div>`);
+  guide.hidden = true;
+  const guideList = q(guide, '.hwGrid');
+
+  el.append(hurtEl, hud, popups, hintEl, loading, menu, pause, results, bannerEl, cameraSlot, guide);
   root.appendChild(el);
 
   // ───────────── state
@@ -210,7 +230,39 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   let focusTimer = 0;
   let muted = false;
 
+  // ───────────── "Cum te miști" guide, on top of the menu or the pause screen
+  let guideThen: (() => void) | null = null;
+  let opener: HTMLElement | null = null;
+  const drawGuide = () => { guideList.innerHTML = guideCards(reduced.matches); };
+  function openGuide(then: (() => void) | null = null) {
+    guideThen = then;
+    opener = document.activeElement as HTMLElement | null;
+    drawGuide();
+    guide.hidden = false;
+    guideList.scrollTop = 0;
+    for (const c of el.children) (c as HTMLElement).inert = c !== guide;
+    q<HTMLButtonElement>(guide, '.bGot').focus({ preventScroll: true });
+  }
+  function closeGuide(refocus = true) {
+    if (guide.hidden) return;
+    guide.hidden = true;
+    guideThen = null;
+    guideList.innerHTML = '';
+    for (const c of el.children) (c as HTMLElement).inert = false;
+    if (refocus && opener && el.contains(opener)) opener.focus({ preventScroll: true });
+  }
+  reduced.addEventListener('change', () => { if (!guide.hidden) drawGuide(); });
+  // capture phase: while the guide is open no key may reach the menu, the pause screen or the game
+  window.addEventListener('keydown', (e) => {
+    if (guide.hidden) return;
+    e.stopImmediatePropagation();
+    if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); if (!e.repeat) closeGuide(); return; }
+    // a held Enter or Space must not click through
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+  }, true);
+
   function setScreen(s: Screen, focus?: string, focusDelay = 0) {
+    closeGuide(false);
     screen = s;
     shownAt = performance.now();
     el.dataset.screen = s;
@@ -247,7 +299,18 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   };
   const play = (m: ControlMode) => cb.onPlay(m);
   click('.bPlay', () => play('keys'));
-  click('.bBody', () => play('camera'));
+  click('.bBody', () => {
+    if (howtoSeen()) play('camera');
+    else openGuide(() => play('camera'));
+  });
+  click('.bHow', () => openGuide());
+  click('.bBack', () => closeGuide());
+  click('.bGot', () => {
+    try { localStorage.setItem(HOWTO, '1'); } catch { /* private mode */ }
+    const then = guideThen;
+    closeGuide(!then);
+    then?.();
+  });
   click('.bPause', () => cb.onPause());
   click('.bResume', () => cb.onResume());
   click('.bRestart', () => cb.onRestart());

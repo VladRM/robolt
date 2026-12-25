@@ -1,5 +1,6 @@
 /** Calibration screen and the small in-game preview, rendered into the slot given by the UI. */
 import './body.css';
+import { figure } from '../../ui/howto.ts';
 import type { PoseMsg } from './protocol';
 
 export const TRY = [
@@ -44,8 +45,11 @@ export class BodyView {
     this.back.type = 'button';
     this.back.setAttribute('aria-label', 'Înapoi');
     this.back.onclick = () => this.onCancel();
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     for (const [k, text] of TRY) {
-      const li = el('li', '', text);
+      const li = el('li', '');
+      li.innerHTML = figure(k, still);
+      li.append(el('span', '', text));
       this.items.set(k, li); this.list.append(li);
     }
     const chip = el('div', 'bc-chip');
@@ -69,7 +73,7 @@ export class BodyView {
   phase(p: 'load' | 'cal' | 'try' | 'play') {
     this.root.dataset.phase = p;
     if (p === 'load') this.say('Pornim camera', 'Permite accesul la cameră. Imaginea rămâne pe calculatorul tău; detectorul MediaPipe trimite la Google doar statistici tehnice de folosire.');
-    if (p === 'try') { this.say('Încearcă mișcările', 'Scut: încrucișează brațele la piept. Rază: împinge ambele mâini înainte. Apasă Enter ca să începi.'); }
+    if (p === 'try') { this.say('Încearcă mișcările', 'Fă mișcările ca în desene. Scut: brațe încrucișate. Rază: ambele palme înainte. Enter ca să începi.'); }
     if (p === 'play') { this.slot.classList.remove('big'); this.setLabel(''); }
   }
   say(title: string, sub: string) {

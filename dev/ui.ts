@@ -1,5 +1,6 @@
 /** UI test bench. /dev/ui.html#ready shows one state; add ?shot to hide the switcher. */
 import { createUi } from '../src/ui/ui.ts';
+import { BodyView } from '../src/input/body/view.ts';
 import type { HudState, RunResult } from '../src/contracts.ts';
 
 const log = (...a: unknown[]) => console.log('[ui]', ...a);
@@ -56,8 +57,26 @@ const states: Record<string, () => void> = {
   'results-win': () => ui.showResults(result),
   'results-lose': () => ui.showResults({ ...result, won: false, score: 9120, newBest: false, stars: 1, deaths: 2, hits: 6 }),
   cam: () => { play(); fakeCam(false); },
-  calib: () => { ui.showMenu(0); fakeCam(true); },
+  calib: () => calib('try'),
+  'calib-still': () => calib('cal'),
+  howto: () => { ui.showMenu(48250); click('.menu .bHow'); },
+  'howto-pause': () => { play(); ui.showPause(); click('.pause .bHow'); },
+  'howto-first': () => { localStorage.removeItem('turbodor.howto.v1'); ui.showMenu(0); click('.menu .bBody'); },
 };
+
+const click = (sel: string) => document.querySelector<HTMLButtonElement>(sel)!.click();
+let view: BodyView | null = null;
+/** The real calibration panel, without a camera. */
+function calib(phase: 'cal' | 'try') {
+  ui.showMenu(0);
+  ui.showPlay();
+  view = new BodyView(ui.cameraSlot, document.createElement('video'));
+  view.onCancel = () => go('menu');
+  view.onSkip = () => go('hud');
+  view.phase(phase);
+  if (phase === 'cal') view.say('Stai în mijloc, cu genunchii în cadru', 'Fă un pas în spate, să ți se vadă genunchii.');
+  else view.tick('jump');
+}
 
 function fakeCam(big: boolean) {
   const c = document.createElement('canvas');
@@ -71,6 +90,8 @@ function fakeCam(big: boolean) {
 }
 
 function go(name: string) {
+  view?.destroy();
+  view = null;
   ui.cameraSlot.replaceChildren();
   ui.cameraSlot.classList.remove('big');
   state = null;
