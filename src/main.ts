@@ -39,19 +39,19 @@ async function boot() {
   // ───────── level
   let level: LevelId | null = null, cps: number[] = [];
   function loadLevel(id: LevelId = players.active.level) {
-    if (id === level) return; level = id; const def = levelById(id); sim.load(def); sim.events.length = 0; world.load(sim.level, def.theme);
+    if (id === level) return; level = id; const def = levelById(id); sim.load(def); sim.events.length = 0; world.load(sim.level, def.theme); actors.skin(def.theme); audio.setSong(def.song);
     cps = sim.level.sections.filter(s => s.checkpoint && s.beat < sim.level.endBeat).map(s => s.beat / sim.level.endBeat);
   }
   /** The gate stands from the start in a level without a boss; otherwise it appears when she falls. */
   const showGate = () => world.showFinish(sim.finishBeat < Infinity ? sim.finishBeat : null);
-  const setting = (i: number) => { const m = sim.level.sections[i].mood; stage.setMood(m); fx.ambient(m); };
+  const setting = (i: number, instant = false) => { const m = sim.level.sections[i].mood; stage.setMood(m, instant); fx.ambient(m); };
   players.onChange(() => { if (mode === 'menu') { loadLevel(); setting(0); } });
 
   // ───────── flow
   const learned: Record<string, number> = {};
-  function menu() { mode = 'menu'; menuT = 0; body?.stop(); body = null; bot = null; control = 'keys'; loadLevel(); sim.reset(); sim.events.length = 0; world.showFinish(null); audio.setMuffle(0); audio.setSection('menu'); world.reset(); setting(0); ui.showMenu(record(players.active)); }
+  function menu() { mode = 'menu'; menuT = 0; body?.stop(); body = null; bot = null; control = 'keys'; loadLevel(); sim.reset(); sim.events.length = 0; world.showFinish(null); audio.setMuffle(0); audio.setSection('menu'); world.reset(); setting(0, true); ui.showMenu(record(players.active)); }
   function start() {
-    void audio.unlock(); loadLevel(); sim.tempo = TEMPO[players.active.difficulty]; sim.worth = POINTS[players.active.difficulty]; sim.reset(); world.reset(); sim.assist = control === 'camera' ? bodyAssist() : 0; swoop = mode === 'menu' || mode === 'calib' ? 0 : 0.55; mode = 'play'; showGate();
+    void audio.unlock(); loadLevel(); sim.tempo = TEMPO[players.active.difficulty]; sim.worth = POINTS[players.active.difficulty]; sim.reset(); world.reset(); sim.assist = control === 'camera' ? bodyAssist() : 0; swoop = mode === 'menu' || mode === 'calib' ? 0 : 0.55; mode = 'play'; showGate(); setting(0, true);
     audio.setMuffle(0); ui.showPlay(); ui.banner(tr('banner.start')); audio.sfx('count');
   }
   const bodyAssist = () => 0.16; // measured: a movement is recognised ~160-260 ms after it starts
@@ -71,7 +71,7 @@ async function boot() {
     mode = 'results'; const p = players.active, b = record(p), nb = sim.score > b, next = nextLevel(p.level), shut = !!next && !unlocked(p, next);
     if (nb) players.update(p.id, { best: { ...p.best, [p.level]: { ...p.best[p.level], [p.difficulty]: sim.score } } });
     const orbs = Math.min(sim.orbs, sim.orbsTotal), stars = sim.deaths === 0 && sim.hits <= 1 && orbs > sim.orbsTotal * 0.8 ? 3 : sim.deaths <= 1 && sim.hits <= 5 ? 2 : 1;
-    ui.showResults({ won: true, score: sim.score, best: Math.max(b, sim.score), newBest: nb, orbs, orbsTotal: sim.orbsTotal, smashed: Math.min(sim.smashed, sim.enemiesTotal), enemiesTotal: sim.enemiesTotal, maxCombo: sim.maxCombo, perfects: sim.perfects, hits: sim.hits, deaths: sim.deaths, stars, unlockedNext: shut && unlocked(players.active, next!) });
+    ui.showResults({ won: true, score: sim.score, best: Math.max(b, sim.score), newBest: nb, orbs, orbsTotal: sim.orbsTotal, smashed: Math.min(sim.smashed, sim.enemiesTotal), enemiesTotal: sim.enemiesTotal, rescued: Math.min(sim.rescued, sim.rescuedTotal), rescuedTotal: sim.rescuedTotal, maxCombo: sim.maxCombo, perfects: sim.perfects, hits: sim.hits, deaths: sim.deaths, stars, unlockedNext: shut && unlocked(players.active, next!) });
   }
 
   // ───────── keyboard
@@ -89,7 +89,7 @@ async function boot() {
   const popAt = (kind: Parameters<typeof ui.popup>[0], text: string, p: THREE.Vector3) => { tmp.copy(p).project(stage.camera); ui.popup(kind, text, THREE.MathUtils.clamp(tmp.x * 0.5 + 0.5, 0.12, 0.88), THREE.MathUtils.clamp(0.5 - tmp.y * 0.5, 0.2, 0.75)); };
   const VIOLET = ['#7b3fe4', '#4a1fa0', '#ff3da5', '#a77bff'], STONE = ['#3b2f45', '#5a4866', '#ff5a1f'], GOLD = ['#ffd23f', '#fff3c0', '#ffb52e'], CYAN = ['#7df3ff', '#ffffff', '#2fa8ff'];
   const snd = (n: Sfx, o?: { step?: number; pan?: number; gain?: number }) => audio.sfx(n, o);
-  function explode(e: Entity, big = 1) { fx.impact(e.kind === 'shot' ? 'shot' : e.kind === 'beetle' || e.kind === 'spitter' || e.kind === 'maw' || (e.kind === 'pillar' && sim.level.closed.has(e.beat)) ? 'bug' : 'machine', at(e, 0.8), big); }
+  function explode(e: Entity, big = 1) { fx.impact(e.kind === 'shot' ? 'shot' : e.kind === 'beetle' || e.kind === 'spitter' || e.kind === 'maw' || e.kind === 'hopper' || (e.kind === 'pillar' && sim.level.closed.has(e.beat)) ? 'bug' : 'machine', at(e, 0.8), big); }
   function drain() {
     for (const ev of sim.events) switch (ev.type) {
       case 'orb': { const p = at(ev.e, 0); snd('orb', { step: Math.min(ev.streak, 14), pan: sim.lane * 0.25 }); fx.pickup(p); break; }
@@ -108,6 +108,9 @@ async function boot() {
       case 'shot': snd('shot', { pan: ev.e.lane * 0.4 }); fx.spark(at(ev.e, 0), CYAN, 10, 8); break;
       case 'parry': snd('parry'); hero.shieldHit(); if (ev.perfect) snd('perfect'); trauma = Math.max(trauma, 0.3); fx.ring(at(ev.e, 0), '#7df3ff', ev.perfect ? 3.4 : 2.6, 0.4); fx.spark(at(ev.e, 0), CYAN, ev.perfect ? 34 : 18, 18, 0.13, 2.6, 8); learned.shield = (learned.shield ?? 0) + 1; break;
       case 'deflect': snd('parry', { gain: 0.5 }); explode(ev.e); break;
+      case 'hop': snd('hop', { pan: ev.e.lane * 0.3 }); fx.puff(at(ev.e, 0.1), 5, 2); break;
+      case 'lunge': snd('lunge', { pan: ev.e.lane * 0.3 }); break;
+      case 'rescue': snd('rescue', { step: Math.min(ev.n, 12), pan: ev.e.lane * 0.3 }); fx.spark(at(ev.e, 0.4), ['#22e3dc', '#ffffff', '#efe6f4'], 30, 12, 0.16); fx.ring(at(ev.e, 0.2), '#22e3dc', 2.6, 0.45); kick += 0.25; popAt(ev.heal ? 'perfect' : 'good', ev.heal ? tr('pop.rescueHeal') : tr('pop.rescue', { n: ev.n, max: sim.rescuedTotal }), at(ev.e, 2)); learned.rescue = (learned.rescue ?? 0) + 1; break;
       case 'near': snd('nearmiss'); popAt('near', tr('pop.near'), V(sim.x, 2.4, -1)); break;
       case 'clear': if (ev.e.kind === 'acid') learned.jump = (learned.jump ?? 0) + 1; if (ev.e.kind === 'maw') learned.duck = (learned.duck ?? 0) + 1; break;
       case 'points': if (ev.pts >= 100 && ev.e && ev.e.deadBy !== 'chain' && ev.e.deadBy !== 'beam' && (ev.e.kind !== 'shot' || ev.e.state === 'reflect') && !['acid', 'maw', 'pillar'].includes(ev.e.kind)) popAt(ev.e.state === 'reflect' ? 'parry' : 'good', `+${ev.pts}`, at(ev.e, 1.6)); break;
@@ -123,22 +126,22 @@ async function boot() {
       case 'beam': explode(ev.e, 1.2); snd('smash', { pan: ev.e.lane * 0.3, gain: 0.5 }); trauma = Math.max(trauma, 0.4); break;
       case 'clang': snd('clang'); fx.spark(at(ev.e, 1.2), ['#ffd98a', '#ffffff'], 14, 14); trauma = Math.max(trauma, 0.3); popAt('info', tr(control === 'camera' ? 'pop.clangBody' : 'pop.clangKeys'), at(ev.e, 3)); break;
       case 'bruteDie': { snd('bruteDie'); const p = at(ev.e, 1.4); fx.impact('machine', p, 2); trauma = 0.8; popAt('ultra', tr('pop.brute'), at(ev.e, 3)); const t = world.revive(sim.dist); if (t) { snd('revive'); fx.ring(t, '#22e3dc', 9, 0.9); fx.spark(t, ['#22e3dc', '#ffffff', '#ffc52e'], 40, 16, 0.2); setTimeout(() => popAt('info', tr('pop.turbine'), t), 650); } break; }
-      case 'bossIn': snd('bossRoar'); ui.banner(tr('banner.queen'), 'boss'); trauma = 0.8; break;
-      case 'bossHit': { snd('bossHit'); const p = V(ev.x, 7, -(sim.boss?.rel ?? T.bossRel) + 1.5); fx.impact('boss', p); trauma = 0.75; break; }
-      case 'bossDie': { snd('bossDie'); const p = V(sim.boss?.x ?? 0, 7, -T.bossRel); for (let i = 0; i < 4; i++) setTimeout(() => { fx.burst(p, [...VIOLET, ...GOLD], 34, 17, 0.7); fx.ring(p, i % 2 ? '#ffd23f' : '#ff7ad0', 12 + i * 4, 0.8); fx.spark(p, GOLD, 40, 30, 0.22); }, i * 260); trauma = 1; showGate(); stage.setMood('victory'); ui.banner(tr('banner.beaten'), 'win'); break; }
+      case 'bossIn': snd('bossRoar'); ui.banner(tr(`banner.${sim.boss?.kind ?? 'queen'}`), 'boss'); trauma = 0.8; break;
+      case 'bossHit': { snd('bossHit'); const p = actors.bossAt.clone(); p.z += 1.5; fx.impact('boss', p); trauma = 0.75; break; }
+      case 'bossDie': { snd('bossDie'); const p = actors.bossAt.clone(); for (let i = 0; i < 4; i++) setTimeout(() => { fx.burst(p, [...VIOLET, ...GOLD], 34, 17, 0.7); fx.ring(p, i % 2 ? '#ffd23f' : '#ff7ad0', 12 + i * 4, 0.8); fx.spark(p, GOLD, 40, 30, 0.22); }, i * 260); trauma = 1; showGate(); stage.setMood('victory'); ui.banner(tr('banner.beaten'), 'win'); break; }
       case 'win': snd('win'); ui.banner(tr('banner.victory'), 'win'); for (let i = 0; i < 5; i++) setTimeout(() => fx.burst(V((i - 2) * 2, 3, -4), ['#ff4b3e', '#ffd23f', '#2fe6c8', '#fff3dc'], 26, 11, 0.24), i * 180); break;
     }
     sim.events.length = 0;
   }
   const HINTS: Record<string, [{ text: TextKey; key: string; icon: 'jump' | 'duck' | 'strike' | 'shield' }, string]> = {
-    acid: [{ text: 'hint.jump', key: '↑', icon: 'jump' }, 'jump'], maw: [{ text: 'hint.duck', key: '↓', icon: 'duck' }, 'duck'], beetle: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], spitter: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], shot: [{ text: 'hint.shield', key: 'D', icon: 'shield' }, 'shield'],
+    acid: [{ text: 'hint.jump', key: '↑', icon: 'jump' }, 'jump'], maw: [{ text: 'hint.duck', key: '↓', icon: 'duck' }, 'duck'], beetle: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], spitter: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], hopper: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], lunge: [{ text: 'hint.lunge', key: 'Space', icon: 'strike' }, 'lunge'], shot: [{ text: 'hint.shield', key: 'D', icon: 'shield' }, 'shield'],
   };
   let hintKey = '';
   function hints() {
     let k = ''; const t = sim.threat(sim.lane, 26);
-    if (sim.phase === 'run') { if (sim.ultraReady && sim.wallAhead()) k = 'wall'; else if (t?.e.kind === 'brute') k = sim.ultraReady ? 'ultra' : 'lanes'; else if (t && HINTS[t.e.kind] && (learned[HINTS[t.e.kind][1]] ?? 0) < 2) k = t.e.kind; else if (t?.e.kind === 'pillar' && sim.world < 34) k = 'lanes'; else if (!t && sim.ultraReady && !learned.ultra && (sim.world < 11 || sim.level.sections[sim.section]?.laser)) k = 'ultra'; }
+    if (sim.phase === 'run') { if (sim.ultraReady && sim.wallAhead()) k = 'wall'; else if (t?.e.kind === 'brute') k = sim.ultraReady ? 'ultra' : 'lanes'; else if (t && HINTS[t.e.kind] && (learned[HINTS[t.e.kind][1]] ?? 0) < 2) k = t.e.kind; else if (t?.e.kind === 'pillar' && sim.world < 34) k = 'lanes'; else if (!t && (learned.rescue ?? 0) < 2 && sim.entities.some(e => e.kind === 'cocoon' && e.state === 'idle' && e.d - sim.dist > 0 && e.d - sim.dist < 26)) k = 'cocoon'; else if (!t && sim.ultraReady && !learned.ultra && (sim.world < 11 || sim.level.sections[sim.section]?.laser)) k = 'ultra'; }
     if (k === hintKey) return; hintKey = k; const cam = control === 'camera';
-    const h = k === 'wall' ? { text: tr(cam ? 'hint.wallBody' : 'hint.wallKeys'), key: 'E', icon: 'ultra' as const } : k === 'ultra' ? { text: tr(cam ? 'hint.ultraBody' : 'hint.ultraKeys'), key: 'E', icon: 'ultra' as const } : k === 'lanes' ? { text: tr(cam ? 'hint.lanesBody' : 'hint.lanesKeys'), key: '← →', icon: 'lanes' as const } : k ? { ...HINTS[k][0], text: tr(HINTS[k][0].text) } : null;
+    const h = k === 'cocoon' ? { text: tr('hint.rescue'), key: 'Space', icon: 'strike' as const } : k === 'wall' ? { text: tr(cam ? 'hint.wallBody' : 'hint.wallKeys'), key: 'E', icon: 'ultra' as const } : k === 'ultra' ? { text: tr(cam ? 'hint.ultraBody' : 'hint.ultraKeys'), key: 'E', icon: 'ultra' as const } : k === 'lanes' ? { text: tr(cam ? 'hint.lanesBody' : 'hint.lanesKeys'), key: '← →', icon: 'lanes' as const } : k ? { ...HINTS[k][0], text: tr(HINTS[k][0].text) } : null;
     ui.hint(h ? { ...h, key: cam ? null : h.key } : null);
   }
 
@@ -148,7 +151,7 @@ async function boot() {
     const paused = mode === 'pause', vdt = paused ? 0 : dt; time += vdt; const inMenu = mode === 'menu' || mode === 'calib' || mode === 'loading'; const before = sim.dist;
     if (mode === 'play') {
       body?.setContext({ ultraReady: sim.ultraReady, shotIncoming: sim.shotIncoming }); bot?.update(dt); sim.update(dt); drain(); hints();
-      ui.hud({ score: sim.score, combo: sim.combo, mult: sim.mult, comboFrac: sim.comboFrac, hearts: Math.max(0, sim.hearts), maxHearts: T.hearts, ultra: { charge: sim.ultraOn ? 1 - sim.ultraT / (T.ultraCharge + T.ultraBeam) : 1 - sim.ultraCd / T.ultraCooldown, ready: sim.ultraReady, active: sim.ultraOn }, progress: sim.progress, checkpoints: cps, boss: sim.boss && sim.boss.state !== 'dying' ? { hp: Math.max(0, sim.boss.hp), max: sim.boss.max } : null });
+      ui.hud({ score: sim.score, combo: sim.combo, mult: sim.mult, comboFrac: sim.comboFrac, hearts: Math.max(0, sim.hearts), maxHearts: T.hearts, ultra: { charge: sim.ultraOn ? 1 - sim.ultraT / (T.ultraCharge + T.ultraBeam) : 1 - sim.ultraCd / T.ultraCooldown, ready: sim.ultraReady, active: sim.ultraOn }, progress: sim.progress, checkpoints: cps, boss: sim.boss && sim.boss.state !== 'dying' ? { kind: sim.boss.kind, hp: Math.max(0, sim.boss.hp), max: sim.boss.max } : null });
       if (sim.phase === 'won' && sim.phaseT > 2.4) results();
     } else if (inMenu) { menuDist += vdt * 11; menuT += vdt; sim.world = menuDist / 8 % 8; sim.beat += vdt * 112 / 60; }
     else if (mode === 'results') { sim.update(vdt); sim.events.length = 0; }

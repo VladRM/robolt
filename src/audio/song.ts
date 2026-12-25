@@ -1,4 +1,4 @@
-/** The score: chords, melodies and which layers each section plays. D major / B minor. */
+/** The city's score: chords, melodies and which layers each section plays. D major / B minor. */
 import type { MusicSection } from '../contracts.ts';
 
 export interface Chord { root: number; notes: readonly [number, number, number] }
@@ -17,7 +17,7 @@ export type Bar = ReadonlyMap<number, Note>;
 const PC: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
 /** "D5.2 F#5.2 -.4" : note.lengthInSixteenths, '-' is a rest. */
-function bar(src: string): Bar {
+export function bar(src: string): Bar {
   const out = new Map<number, Note>();
   let step = 0;
   for (const tok of src.split(' ')) {

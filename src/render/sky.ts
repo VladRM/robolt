@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { bend, BEND_PARS, BEND_APPLY } from './bend.ts';
 
 /**
- * Everything behind and below the road: painted sky, hive on the horizon, teal mist, embers, and the haze that ties
+ * Everything behind and below the road: painted sky (sunset with the hive, or night with the moon and the Weaver), teal mist, embers, and the haze that ties
  * the world to them. Must be imported before any material compiles (it extends three's fog shader).
  */
 export interface Mood {
@@ -17,27 +17,54 @@ export interface Mood {
   stars: number; /** Teal glow behind the boss. */ aura: number; embers: number;
   /** Grade: multipliers for the dark and the bright parts of the picture. */
   shadows: string; lights: string; contrast: number;
+  /** 0 = sunset family (sun, planets, hive), 1 = night family (big moon, broken skyline, Weaver). Everything below is for the night only. */ night: number;
+  /** Centre (sky plane one unit ahead), radius and brightness of the moon. */ moonX: number; moonY: number; moonR: number; moonI: number; /** Light around it. */ halo: string;
+  /** 1 = the Weaver sits in her web in front of the moon, 0 = she has climbed down behind the skyline. `threat` is her size. */ weaver: number;
 }
-export const MOODS: Record<'city' | 'siege' | 'hive' | 'victory', Mood> = {
+/** The sunset family keeps the opening night's moon, unseen, so a change of level only fades it in. */
+const DAY = { night: 0, moonX: 0.085, moonY: 0.165, moonR: 0.13, moonI: 1, halo: '#8fa3b8', weaver: 1 };
+const NIGHT = { ...DAY, night: 1, disc: 0, aura: 0, embers: 0 };
+export const MOODS: Record<'city' | 'siege' | 'hive' | 'victory' | 'moon' | 'silk' | 'lair' | 'dawn', Mood> = {
   city: {
-    zenith: '#1c4c62', mid: '#3a7686', low: '#c98a80', horizon: '#ffae5c', haze: '#a98489', fogNear: 34, fogFar: 235,
+    ...DAY, zenith: '#1c4c62', mid: '#3a7686', low: '#c98a80', horizon: '#ffae5c', haze: '#a98489', fogNear: 34, fogFar: 235,
     cloud: '#ffc096', mistLit: '#5a9496', mistDark: '#20505a', sun: '#ffcf9c', sunI: 2.8, disc: 1, fill: '#a9c6ea', fillI: 1.25, hemi: 0.95, env: 0.62,
     threat: 0.15, stars: 0.25, aura: 0, embers: 0, shadows: '#7a8494', lights: '#867f74', contrast: 0.2,
   },
   siege: {
-    zenith: '#1b3558', mid: '#375a7c', low: '#9a6684', horizon: '#ff9440', haze: '#7d5f86', fogNear: 30, fogFar: 215,
+    ...DAY, zenith: '#1b3558', mid: '#375a7c', low: '#9a6684', horizon: '#ff9440', haze: '#7d5f86', fogNear: 30, fogFar: 215,
     cloud: '#e08a86', mistLit: '#49828c', mistDark: '#1a4252', sun: '#ffbd88', sunI: 2.6, disc: 0, fill: '#8fb0ee', fillI: 1.3, hemi: 0.9, env: 0.6,
     threat: 0.55, stars: 0.7, aura: 0, embers: 0, shadows: '#787f98', lights: '#887e74', contrast: 0.22,
   },
   hive: {
-    zenith: '#0a1c38', mid: '#0f3a52', low: '#1d5a68', horizon: '#3f8f92', haze: '#3a4a72', fogNear: 26, fogFar: 190,
+    ...DAY, zenith: '#0a1c38', mid: '#0f3a52', low: '#1d5a68', horizon: '#3f8f92', haze: '#3a4a72', fogNear: 26, fogFar: 190,
     cloud: '#2f7280', mistLit: '#7a5490', mistDark: '#2a2450', sun: '#ffc09a', sunI: 2.0, disc: 0, fill: '#7fb4e6', fillI: 1.35, hemi: 0.9, env: 0.6,
     threat: 1, stars: 1, aura: 1, embers: 1, shadows: '#747e98', lights: '#857f78', contrast: 0.24,
   },
   victory: {
-    zenith: '#125a78', mid: '#3f8c9c', low: '#eda284', horizon: '#ffc468', haze: '#b9969a', fogNear: 38, fogFar: 245,
+    ...DAY, zenith: '#125a78', mid: '#3f8c9c', low: '#eda284', horizon: '#ffc468', haze: '#b9969a', fogNear: 38, fogFar: 245,
     cloud: '#ffd4ac', mistLit: '#62b2b2', mistDark: '#1a5f6c', sun: '#ffd8a8', sunI: 3.1, disc: 1, fill: '#b4cdea', fillI: 1.3, hemi: 1.0, env: 0.66,
     threat: 0, stars: 0.15, aura: 0, embers: 0, shadows: '#7c8492', lights: '#867f75', contrast: 0.2,
+  },
+  moon: {
+    ...NIGHT, zenith: '#0e2838', mid: '#1f4353', low: '#406473', horizon: '#8a9bb0', haze: '#5d6b88', fogNear: 34, fogFar: 235,
+    cloud: '#6b8a9a', mistLit: '#868eb0', mistDark: '#2c3a56', sun: '#f3e8d0', sunI: 2.3, fill: '#a9b6d8', fillI: 1.25, hemi: 0.95, env: 0.62,
+    threat: 0.25, stars: 0.8, shadows: '#7a8492', lights: '#847f77', contrast: 0.2,
+  },
+  silk: {
+    ...NIGHT, zenith: '#1c2b40', mid: '#414f68', low: '#696d87', horizon: '#a09eb4', haze: '#747991', fogNear: 26, fogFar: 195,
+    cloud: '#8f91a8', mistLit: '#9793ac', mistDark: '#424a62', sun: '#ece2d6', sunI: 2.1, fill: '#b0b2da', fillI: 1.3, hemi: 0.95, env: 0.62,
+    threat: 0.65, stars: 0.4, shadows: '#7c8094', lights: '#857f7a', contrast: 0.2, moonX: 0.06, moonY: 0.175, moonR: 0.15, moonI: 0.86, halo: '#a49fc0',
+  },
+  lair: {
+    ...NIGHT, zenith: '#0b1622', mid: '#232938', low: '#463e4e', horizon: '#7e6870', haze: '#4d4a59', fogNear: 28, fogFar: 200,
+    cloud: '#564c62', mistLit: '#6e6674', mistDark: '#292835', sun: '#f0dcc8', sunI: 2.1, fill: '#a4a8d6', fillI: 1.35, hemi: 0.95, env: 0.62,
+    threat: 1, stars: 0.6, shadows: '#7a7c92', lights: '#867e78', contrast: 0.22, moonX: 0, moonY: 0.165, moonR: 0.225, halo: '#987284', weaver: 0,
+  },
+  /** The night family's victory. */
+  dawn: {
+    ...NIGHT, zenith: '#3c6680', mid: '#7f9aab', low: '#cfa9a4', horizon: '#f4c598', haze: '#b0a0ac', fogNear: 38, fogFar: 245,
+    cloud: '#efc6b4', mistLit: '#aaa4bc', mistDark: '#50607a', sun: '#ffdcb4', sunI: 2.7, fill: '#b8c8e4', fillI: 1.3, hemi: 1.0, env: 0.66,
+    threat: 0.5, stars: 0.1, shadows: '#7c8492', lights: '#867f75', contrast: 0.2, moonX: 0.03, moonY: 0.15, moonR: 0.15, moonI: 0.5, halo: '#f0cdb0', weaver: 0,
   },
 };
 
@@ -95,52 +122,71 @@ export class Sky {
     mistLit: { value: new THREE.Color() }, mistDark: { value: new THREE.Color() }, sunC: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uGlow: { value: glowU },
     sunDir: { value: SUN_SKY }, time: { value: 0 }, scroll: { value: 0 }, uBend: bend, noise: { value: this.noise },
     /** disc, threat, stars, aura */ k: { value: new THREE.Vector4() }, embers: { value: 0 }, aspect: { value: 1 }, px: { value: 900 }, fogFar: { value: 200 },
-    planet: { value: blank() }, hive: { value: blank() }, clouds: { value: blank() },
+    /** x, y, radius, brightness */ moonP: { value: new THREE.Vector4() }, halo: { value: new THREE.Color() }, /** family 0..1, Weaver present 0..1 */ night: { value: new THREE.Vector2() },
+    planet: { value: blank() }, hive: { value: blank() }, clouds: { value: blank() }, ruins: { value: blank() },
   };
   private dome: THREE.Mesh; private veil: THREE.Mesh; private puffs: THREE.Mesh; private embers: THREE.Points;
 
   constructor(r: THREE.WebGLRenderer) {
-    const U = this.u, load = async (n: 'planet' | 'hive' | 'clouds') => {
-      try { const t = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/${n}.webp`); t.colorSpace = n === 'clouds' ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = 4; r.initTexture(t); U[n].value = t; }
+    const U = this.u, load = async (n: 'planet' | 'hive' | 'clouds' | 'ruins') => {
+      try { const t = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/${n}.webp`); t.colorSpace = n === 'clouds' || n === 'ruins' ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = 4; r.initTexture(t); U[n].value = t; }
       catch (e) { console.warn('sky texture', n, e); }
     };
-    this.ready = Promise.all([load('planet'), load('hive'), load('clouds')]).then(() => {});
+    this.ready = Promise.all([load('planet'), load('hive'), load('clouds'), load('ruins')]).then(() => {});
 
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false, uniforms: U,
       vertexShader: `varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=vec4(p.xy,p.w*.999999,p.w); }`,
-      fragmentShader: /* glsl */`varying vec3 vD; uniform vec3 zenith,mid,low,horizon,cloud,mistLit,mistDark,sunC,sunDir; uniform float time,aspect; uniform vec4 k; uniform sampler2D noise,planet,hive,clouds; ${HAZE}
+      fragmentShader: /* glsl */`varying vec3 vD; uniform vec3 zenith,mid,low,horizon,cloud,mistLit,mistDark,sunC,sunDir; uniform float time,aspect; uniform vec4 k,moonP; uniform vec3 halo; uniform vec2 night; uniform sampler2D noise,planet,hive,clouds,ruins; ${HAZE}
         float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
         float box(vec2 u){ vec2 a=step(vec2(0.),u)*step(u,vec2(1.)); return a.x*a.y; }
         float card(vec2 q, vec2 c, vec2 s, vec2 cell){ vec2 u=(q-c)/s+.5; return texture2D(clouds,(clamp(u,0.,1.)+cell)*.5).r*box(u); }
         vec3 moon(vec3 c, vec2 q, vec2 o, float r, float seed){ vec2 p=(q-o)/r; float d2=dot(p,p); if(d2>1.3) return c; vec3 n=vec3(p,sqrt(max(0.,1.-d2)));
           float cr=texture2D(noise,p*(.17-.05*n.z)+seed).g, l=smoothstep(-.45,.95,dot(n,normalize(vec3(.45,-.35,.75))));
           vec3 m=mix(mix(zenith,vec3(.16,.17,.30),.6),vec3(.56,.47,.50),l)*(.50+.62*smoothstep(.42,.86,cr)); return mix(c,m,(1.-smoothstep(.94,1.04,sqrt(d2)))*.94); }
+        // ruins.webp, grey: skyline over the top half (3:1), below it the Weaver, her web, the moon's face
+        float cell(vec2 u, vec2 o, vec2 s, vec2 gx, vec2 gy){ return box(u)*textureGrad(ruins,o+clamp(u,.004,.996)*s,gx*s,gy*s).r; }
         void main(){
+          float day=1.-smoothstep(0.,.5,night.x), nite=smoothstep(.5,1.,night.x); // one family leaves before the other enters
           vec3 d=normalize(vD); float e=d.y, ahead=step(d.z,0.);
           float az=pow(max(dot(normalize(d.xz),${SUN_H}),0.),2.5);
           vec3 hz=hazeAt(d.xz), c=mix(mix(low,horizon,.3),horizon,az);
           float wob=(texture2D(noise,vec2(abs(atan(d.x,-d.z))*.35,.3+e*.5)).r-.5)*.05; float h=e+wob*smoothstep(0.,.1,e);
           c=mix(c,low,smoothstep(-.01,.105,h)); c=mix(c,mid,smoothstep(.07,.20,h)); c=mix(c,zenith,smoothstep(.16,.38,h));
-          float s=max(dot(d,sunDir),0.); c+=sunC*(pow(s,26.)*.20+pow(s,220.)*.30)*(.35+.65*k.x)*(1.-k.w);
+          float s=max(dot(d,sunDir),0.); c+=sunC*(pow(s,26.)*.20+pow(s,220.)*.30)*(.35+.65*k.x)*(1.-k.w)*day;
           float disc=smoothstep(.99885,.99905,s); c=mix(c,vec3(1.25,1.02,.52),disc*k.x);
           // cards live on a plane one unit ahead; the half of the sky behind the camera repeats them, without sun and hive
           vec2 q=vec2(d.x,d.y*1.)/max(abs(d.z),.02); if(ahead<.5) q.x=-q.x; float sx=clamp(aspect/1.35,.42,1.), sz=mix(.45,1.,sx);
           vec2 g=q*46.; vec2 id=floor(g); float rs=hash(id); vec2 sp=(fract(g)-.5)-(vec2(hash(id+7.),hash(id+3.))-.5)*.7;
           c+=vec3(.75,.9,1.)*step(.86,rs)*smoothstep(.075,.0,length(sp))*(.55+.45*sin(time*1.7+rs*90.))*smoothstep(.12,.3,e)*k.z*1.1*(.4+rs);
           c+=vec3(.05,.62,.58)*k.w*ahead*(exp(-dot((q-vec2(0.,.17))*vec2(1.7,2.6),(q-vec2(0.,.17))*vec2(1.7,2.6))*3.2)*.95);
+          if(day>0.){ vec3 c0=c;
           c=moon(c,q,vec2(-.274*sx,.292),.037*sz,.1); c=moon(c,q,vec2(-.274*sx+.062*sz,.292-.012*sz),.0135*sz,.6);
           { vec2 u=(q-vec2(.475*sx,.250))/(vec2(.54,.31)*sz)+.5, ux=dFdx(u), uy=dFdy(u); if(box(u)>0.){ vec4 t=textureGrad(planet,u,ux,uy); float dark=smoothstep(.02,.26,dot(t.rgb,vec3(.4,.5,.1)));
               float lum=dot(t.rgb,vec3(.4,.5,.1)); vec3 pc=mix(t.rgb,vec3(lum)*vec3(1.35,.92,.80),.5); c=mix(c,pc*.86,t.a*mix(.16,.66,dark)); } }
+          if(day<1.) c=mix(c0,c,day); }
+          if(nite>0.){ float R=moonP.z*mix(.62,1.,sx); vec2 p=(q-vec2(moonP.x*sx,moonP.y))/R, px=dFdx(p), py=dFdy(p); float r=length(p), aa=length(px)+1e-4;
+            c+=halo*(exp(-max(r-1.,0.)*2.6)*.30+exp(-max(r-1.,0.)*.75)*.16)*moonP.w*nite*ahead;
+            float on=(1.-smoothstep(1.-aa,1.+aa,r))*nite*ahead;
+            if(on>0.){ float a=cell(p*.5+.5,vec2(2./3.,0.),vec2(1./3.,.5),px*.5,py*.5); vec3 m=mix(vec3(.56,.52,.47),vec3(.93,.86,.71),smoothstep(.66,.93,a)); c=mix(c,m,on*moonP.w); }
+            if(ahead>.5&&r<3.){ // the web: dark across the moon, pale silk against the sky
+              vec2 u=p/3.3+.5; float w=cell(u,vec2(1./3.,0.),vec2(1./3.,.5),px/3.3,py/3.3); c=mix(c,mix(mix(mid,vec3(.60,.55,.68),.42),vec3(.24,.19,.30),on),w*mix(.5,.62,on)*nite);
+              float S=.85+1.05*k.y; vec2 o=vec2(0.,(1.-night.y)*-2.6+.02*sin(time*.6)); u=(p-o)/S+.5; float b=cell(u,vec2(0.),vec2(1./3.,.5),px/S,py/S);
+              c=mix(c,mix(vec3(.050,.022,.075),hz,.16*(1.-k.y)),smoothstep(.05,.9,b)*nite*smoothstep(0.,.35,night.y));
+              vec2 ey=u-vec2(.5,.375); ey.x=abs(ey.x)-.036; c+=vec3(1.3,.10,.75)*exp(-dot(ey,ey)*9000.)*nite*smoothstep(.3,.8,night.y)*smoothstep(.2,.6,k.y)*(.8+.2*sin(time*1.9)); } }
           float dr=time*.0011; float cl=card(q,vec2(-.02+dr,.215),vec2(.42,.055),vec2(0.,0.))*.8+card(q,vec2(.20+dr*.7,.165),vec2(.36,.045),vec2(1.,0.))+card(q,vec2(-.52+dr*.8,.175),vec2(.55,.07),vec2(0.,1.))*.8
             +card(q,vec2(.70+dr*.5,.115),vec2(.5,.05),vec2(1.,1.))*.8+card(q,vec2(-.22+dr*.6,.118),vec2(.34,.035),vec2(1.,0.))*.7;
           c=mix(c,cloud+sunC*.12*az,min(.8,cl*.85));
           // hive: grows out of the haze with the threat
-          float th=k.y; { float W=.14+.92*th; vec2 u=(q-vec2(0.,-.055))/vec2(W,W*.4125)+vec2(.5,0.), ux=dFdx(u), uy=dFdy(u); if(th>.01&&ahead>.5&&box(u)>0.){ vec4 t=textureGrad(hive,u,ux,uy);
+          float th=k.y; if(day>0.){ float W=.14+.92*th; vec2 u=(q-vec2(0.,-.055))/vec2(W,W*.4125)+vec2(.5,0.), ux=dFdx(u), uy=dFdy(u); if(th>.01&&ahead>.5&&box(u)>0.){ vec4 t=textureGrad(hive,u,ux,uy);
               float hot=smoothstep(.10,.40,t.r-t.g*1.6)*smoothstep(.3,.6,t.b); vec3 body=mix(t.rgb*vec3(.62,.42,.95),hz,mix(.42,.22,th)); body=mix(body,hz,smoothstep(.42,.0,u.y)*.75);
-              body+=vec3(1.5,.10,.85)*hot*(.75+.25*sin(time*1.9))*(.6+.8*th); c=mix(c,body,t.a*smoothstep(0.,.14,th)*.94);
-              vec2 hp=(q-vec2(0.,-.055+W*.4125*.70))/W; c+=vec3(1.,.08,.45)*exp(-dot(hp,hp)*900.)*(.30+.10*sin(time*1.9))*th; // her eyes
+              body+=vec3(1.5,.10,.85)*hot*(.75+.25*sin(time*1.9))*(.6+.8*th); c=mix(c,body,t.a*smoothstep(0.,.14,th)*.94*day);
+              vec2 hp=(q-vec2(0.,-.055+W*.4125*.70))/W; c+=vec3(1.,.08,.45)*exp(-dot(hp,hp)*900.)*(.30+.10*sin(time*1.9))*th*day; // her eyes
                } }
+          // broken skyline: one card, repeated so it closes the whole horizon
+          if(nite>0.&&abs(q.x)<2.2){ vec2 s=vec2(1.08,.30)*mix(.7,1.,sx), u=(q-vec2(0.,-.045))/s+vec2(.5,0.), ux=dFdx(u)*vec2(1.,.5), uy=dFdy(u)*vec2(1.,.5);
+            if(u.y<1.){ float b=textureGrad(ruins,vec2(fract(u.x),.504+clamp(u.y,0.,.985)*.496),ux,uy).r*smoothstep(2.2,1.5,abs(q.x));
+              vec3 body=mix(zenith,hz,.26+.55*smoothstep(.55,.05,u.y)); c=mix(c,body,b*nite*.94); } }
           c=mix(c,hz,smoothstep(.035,-.045,e)*.92); c=mix(c,mix(mistDark,mistLit,.45),smoothstep(-.09,-.2,e));
           gl_FragColor=vec4(c,1.); }`,
     }));
@@ -172,8 +218,8 @@ export class Sky {
       vertexShader: /* glsl */`${BEND_PARS} attribute vec4 a; attribute vec2 b; uniform float time,scroll; varying vec2 vUv; varying vec4 vI; varying vec3 vW;
         void main(){ float z=mod(a.z+scroll,280.)-140.; vec3 w=vec3(a.x+sin(time*.11+b.x*40.)*2.5,a.y+sin(time*.23+b.x*20.)*.35,z); vec4 mvPosition=viewMatrix*vec4(w,1.); vW=w; ${BEND_APPLY}
           float d=-mvPosition.z; mvPosition.xy+=position.xy*a.w*vec2(1.,.46); vUv=uv; vI=vec4(b,smoothstep(7.,22.,d)*smoothstep(135.,95.,abs(z)),d); gl_Position=projectionMatrix*mvPosition; }`,
-      fragmentShader: /* glsl */`varying vec2 vUv; varying vec4 vI; varying vec3 vW; uniform sampler2D noise; uniform float time,fogFar; uniform vec3 mistLit,mistDark; ${HAZE}
-        void main(){ vec2 p=vUv*2.-1.; float n=texture2D(noise,vUv*vec2(.42,.22)+vI.x*7.+time*.004).g; float r=1.-smoothstep(.15,1.,length(p*vec2(1.,1.08))+(.62-n)*1.1); r*=smoothstep(1.,.62,length(p)); float al=r*vI.y*vI.z*1.35; if(al<.004) discard;
+      fragmentShader: /* glsl */`varying vec2 vUv; varying vec4 vI; varying vec3 vW; uniform sampler2D noise; uniform float time,fogFar; uniform vec3 mistLit,mistDark; uniform vec2 night; ${HAZE}
+        void main(){ vec2 p=vUv*2.-1.; float n=texture2D(noise,vUv*vec2(.42,.22)+vI.x*7.+time*.004).g; float r=1.-smoothstep(.15,1.,length(p*vec2(1.,1.08))+(.62-n)*1.1); r*=smoothstep(1.,.62,length(p)); float al=r*vI.y*vI.z*1.35*mix(1.,smoothstep(1.,.15,length(p)),night.x); if(al<.004) discard;
           vec3 c=mix(mistDark,mistLit,clamp(.05+vUv.y*1.25+(n-.62)*1.5,0.,1.45)); c=mix(c,hazeAt(vW.xz-cameraPosition.xz),smoothstep(25.,fogFar*.9,vI.w)*.85); gl_FragColor=vec4(c,al); }` }));
     this.puffs.renderOrder = -8;
 
@@ -190,6 +236,7 @@ export class Sky {
   apply(m: MoodState, threat: number) {
     const u = this.u, c = m.c, n = m.n;
     for (const i of ['zenith', 'mid', 'low', 'horizon', 'cloud', 'mistLit', 'mistDark'] as const) u[i].value.copy(c[i]);
+    u.moonP.value.set(n.moonX, n.moonY, n.moonR, n.moonI); u.halo.value.copy(c.halo); u.night.value.set(n.night, n.weaver);
     u.uHaze.value.copy(c.haze); u.sunC.value.copy(c.sun); u.k.value.set(n.disc, threat, n.stars, n.aura); u.embers.value = n.embers; this.embers.visible = n.embers > 0.01; u.fogFar.value = n.fogFar;
     const g = c.horizon.clone().lerp(c.haze, 0.25); glowU.x = g.r; glowU.y = g.g; glowU.z = g.b; glowU.w = 0.85;
     const f = c.mistDark.clone().lerp(c.mistLit, 0.42); mistU.x = f.r; mistU.y = f.g; mistU.z = f.b;

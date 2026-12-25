@@ -22,11 +22,11 @@ if (dev && part('death')) {
 }
 if (dev && part('finish')) {
   await g(() => { game.setBot(1); game.sim.startAt(240); }); await p.waitForFunction(() => game.mode === 'results', null, { timeout: 45000 }); await p.waitForTimeout(3300); await p.screenshot({ path: out + '/results.png' });
-  // winning the first level opens the second, and Enter goes there; it ends at its gate, without the queen
-  await p.keyboard.press('Enter'); await p.waitForTimeout(500); ok('Enter starts the next level', await g(() => game.mode === 'play' && game.sim.world < 2 && game.sim.level.bossBeat === Infinity)); await p.screenshot({ path: out + '/level2.png' });
-  await g(() => { game.setBot(1); game.sim.startAt(game.sim.level.sections.at(-1).beat); }); await p.waitForFunction(() => game.sim.world > game.sim.level.endBeat - 3, null, { timeout: 30000 }); await p.screenshot({ path: out + '/gate.png' });
-  await p.waitForFunction(() => game.mode === 'results', null, { timeout: 15000 }); await p.waitForTimeout(3300); await p.screenshot({ path: out + '/results2.png' }); ok('no queen', await g(() => game.sim.boss === null));
-  await p.keyboard.press('Enter'); await p.waitForTimeout(300); ok('Enter replays the last level', await g(() => game.mode === 'play' && game.sim.world < 2 && game.sim.level.bossBeat === Infinity));
-  await p.keyboard.press('Escape'); await p.waitForTimeout(100); await p.click('.pause .bMenu'); await p.reload(); await p.waitForFunction(() => window.game?.mode === 'menu', null, { timeout: 15000 }); ok('the chosen level is remembered', await g(() => game.sim.level.bossBeat === Infinity)); await p.screenshot({ path: out + '/menu2.png' });
+  // winning the first level opens the second, and Enter goes there; it ends with the Weaver
+  await p.keyboard.press('Enter'); await p.waitForTimeout(500); ok('Enter starts the next level', await g(() => game.mode === 'play' && game.sim.world < 2 && game.sim.level.sections[0].name === 'Luna')); await p.screenshot({ path: out + '/level2.png' });
+  await g(() => { game.setBot(1); game.sim.startAt(game.sim.level.sections.at(-1).beat); }); await p.waitForFunction(() => game.sim.boss?.lunge, null, { timeout: 30000 }); await p.screenshot({ path: out + '/weaver.png' });
+  await p.waitForFunction(() => game.mode === 'results', null, { timeout: 60000 }); await p.waitForTimeout(3300); await p.screenshot({ path: out + '/results2.png' }); ok('the Weaver was the boss', await g(() => game.sim.boss?.kind === 'weaver'));
+  await p.keyboard.press('Enter'); await p.waitForTimeout(300); ok('Enter replays the last level', await g(() => game.mode === 'play' && game.sim.world < 2 && game.sim.level.sections[0].name === 'Luna'));
+  await p.keyboard.press('Escape'); await p.waitForTimeout(100); await p.click('.pause .bMenu'); await p.reload(); await p.waitForFunction(() => window.game?.mode === 'menu', null, { timeout: 15000 }); ok('the chosen level is remembered', await g(() => game.sim.level.sections[0].name === 'Luna')); await p.screenshot({ path: out + '/menu2.png' });
 }
 ok('no errors', bad.length === 0, bad.join('\n')); await b.close();

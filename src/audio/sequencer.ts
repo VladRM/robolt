@@ -1,8 +1,15 @@
 /** 16th-note scheduler driven by the game's beat clock. */
-import { BEATS_PER_BAR, type MusicSection } from '../contracts.ts';
-import { playStep, SECTION_TRIM, type Lanes } from './arrange.ts';
+import { BEATS_PER_BAR, type MusicSection, type Song } from '../contracts.ts';
+import { playStep, SECTION_TRIM, type Lanes, type Step } from './arrange.ts';
 import type { Graph } from './graph.ts';
-import type { Out } from './synth.ts';
+import { playRuins, RUINS_TRIM } from './ruins.ts';
+import type { Out, Rig } from './synth.ts';
+
+interface Score { trim: Record<MusicSection, number>; play(rig: Rig, l: Lanes, st: Step): void }
+const SCORES: Record<Song, Score> = {
+  city: { trim: SECTION_TRIM, play: playStep },
+  ruins: { trim: RUINS_TRIM, play: playRuins },
+};
 
 const LOOKAHEAD = 0.12;
 const STEPS_PER_BEAT = 4;
@@ -22,10 +29,21 @@ export class Sequencer {
   private section: MusicSection = 'menu';
   private pending: MusicSection | null = null;
   private startBar = 0;
+  private score = SCORES.city;
+  /** The next start counts its bars from there: a new song begins at its beginning. */
+  private fresh = false;
   private g: Graph;
 
   constructor(g: Graph) {
     this.g = g;
+  }
+
+  /** Takes effect at once: what was playing fades out quickly. */
+  setSong(s: Song): void {
+    if (this.score === SCORES[s]) return;
+    this.score = SCORES[s];
+    this.fresh = true;
+    this.stop();
   }
 
   setSection(s: MusicSection): void {
@@ -66,9 +84,9 @@ export class Sequencer {
       this.startBar = barNo;
     }
     const bar = Math.max(0, barNo - this.startBar);
-    const trim = SECTION_TRIM[this.section];
+    const trim = this.score.trim[this.section];
     for (const n of epoch.nodes) n.gain.setValueAtTime(trim, t);
-    playStep(this.g, epoch.lanes, {
+    this.score.play(this.g, epoch.lanes, {
       section: this.section, bar, s, t, d,
       pumpKick: (at) => {
         epoch.pump.gain.setTargetAtTime(0.4, at, 0.005);
@@ -85,7 +103,8 @@ export class Sequencer {
       this.section = this.pending;
       this.pending = null;
       this.startBar = barNo;
-    } else if (barNo < this.startBar) this.startBar = barNo;
+    } else if (this.fresh || barNo < this.startBar) this.startBar = barNo;
+    this.fresh = false;
     this.epoch = this.makeEpoch();
   }
 

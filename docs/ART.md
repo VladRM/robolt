@@ -33,3 +33,27 @@ Flat Principled materials + COLOR_0 vertex colours carrying baked AO, edge wear 
 Each GLB scene child = one module, origin on the ground at its base centre. As few materials per module as possible (every material is a draw call).
 
 **Budget.** 60 fps; whole frame under ~450k triangles and ~350 draw calls; downloads: any one GLB under 1.5 MB, pictures under 250 KB each.
+
+# Level 2: The Ruins, the Weaver's nest
+
+Targets: `docs/concept/ruine-1.png`, `ruine-2.png` (mood, silk, scale, colour). Differences from them, on purpose: NO street lamps or lanterns
+anywhere, no moss or leaves (this planet has none), wind turbines are the game's own round turquoise ones, now stopped and broken.
+
+**Story.** An old quarter that fell long ago. No fire, no sunset: night, one huge pale moon, silence. The Weaver, a giant bug that spins silk, has wrapped
+the towers and hangs the robots she catches in cocoons. Bolt frees them on his way to her.
+
+**Look.** Same moulded toy style and the same hero, coins and obstacles as level 1, so nothing has to be learned again. What changes is the world: broken
+ivory stone-like shells, cracks, leaning towers, a fallen giant robot, an aqueduct, and silk everywhere. Muted and moody, never harsh; the road and what
+stands on it are always the clearest thing on the screen.
+
+| Role | Colour |
+|---|---|
+| Night sky, shade | deep blue-teal #0E2A3C to #2A4A5C |
+| Moon, moonlight on edges | pale ivory #F3EAD2, soft |
+| Mist | blue-lilac #7E86A8 |
+| Dead shells | ivory gone grey #B9B0A8, brass gone dull #8A6A3A |
+| Silk (material `silk`) | pale lilac-ivory #DAD0E6, shaded side #8E84B0; never glows, never pure white |
+| Trapped robots, living bits of the city | turquoise #22E3DC, faint |
+| The Weaver, hoppers | dark plum #3A2348 with ivory-lilac silk markings; eyes and danger magenta #FF3DC8 |
+
+Silk that is only scenery stays outside the lanes and above 4 m; silk in the lanes is always an obstacle or a cocoon.

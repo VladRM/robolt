@@ -38,8 +38,9 @@ class Field {
 interface Rotor { d: number; m: THREE.Matrix4; spin: number; speed: number }
 interface Citizen { d: number; m: THREE.Matrix4; ph: number }
 /** How each near-row building sits: distance from the road, height, turn. Eggs have no foundation, so they cling to the road edge. */
-const NEAR: Record<string, [number, number, number]> = { house: [11.4, 0, 0.62], house_x: [11.4, 0, 0.62], turbine_tower: [13.6, -3.5, 0.6], turbine_tower_x: [13.6, -3.5, 0.6], dome_lab: [12, -1.4, 0.6], dome_lab_x: [12, -1.4, 0.6], spire: [11.5, -4, 0.4], crane: [11.5, -1, 0], ruin: [11.5, -1.6, 0.5], eggs: [5.7, 0.1, 0.3], hive_spire: [13, -5, 0.4] };
-const BIG = new Set(['road_slab', 'road_slab_b', 'road_edge']), SHADOWED = new Set(['bollard', 'gearpost', 'beacon', 'arch']);
+const NEAR: Record<string, [number, number, number]> = { house: [11.4, 0, 0.62], house_x: [11.4, 0, 0.62], turbine_tower: [13.6, -3.5, 0.6], turbine_tower_x: [13.6, -3.5, 0.6], dome_lab: [12, -1.4, 0.6], dome_lab_x: [12, -1.4, 0.6], spire: [11.5, -4, 0.4], crane: [11.5, -1, 0], ruin: [11.5, -1.6, 0.5], eggs: [5.7, 0.1, 0.3], hive_spire: [13, -5, 0.4],
+  leaning_tower: [13.8, -1, 0.35], turbine_husk: [12.6, -1.6, 0.45], dome_husk: [13.4, -1.2, 0.4], silk_spire: [15, -1.5, 0.2], rubble_a: [9.4, -0.2, 0.3], rubble_b: [9.6, -0.2, 0.35] };
+const BIG = new Set(['road_slab', 'road_slab_b', 'road_edge', 'road_slab_r', 'road_slab_r2', 'road_edge_r']), SHADOWED = new Set(['bollard', 'gearpost', 'beacon', 'arch']);
 
 /** Pools of lamp light on the plates: cheap decals instead of real lights. */
 function decal(color: string, r: number, k: number) {
@@ -61,6 +62,8 @@ export class World {
       let arm: -1 | 0 | 1 = 0, p: THREE.Object3D | null = m; const pivot = new THREE.Vector3(); while (p) { if (/^arm[LR]/.test(p.name)) { arm = p.name[3] === 'L' ? 1 : -1; p.getWorldPosition(pivot); break; } p = p.parent; }
       return { i: this.inst(m, 60), arm, pivot, local: m.matrixWorld.clone() };
     });
+    // Materials only later levels use must sit in the scene from the start, instanced, or they would compile on the switch.
+    const silk = assets.props.get('silk_arch'); if (silk) for (const m of meshesOf(silk)) if ((m.material as THREE.Material).name === 'silk') this.inst(m, 1).count = 0;
     this.finish = assets.props.get('finish_gate') ?? new THREE.Group(); this.finish.visible = false; this.track.add(this.finish);
   }
   /** Lays out the scenery of a level in place of the previous one. The same level again only resets it. */
@@ -68,40 +71,49 @@ export class World {
     const key = [theme, endBeat, bossBeat, ...sections.map(s => s.beat)].join(); if (key === this.key) return this.reset(); this.key = key;
     for (const f of this.fields.values()) f.dispose();
     this.fields.clear(); this.rotors = []; this.citizens = []; this.revived = []; this.cheer = 0; this.last = NaN;
-    const { near, far, skyline, gate, lost: lostAt, creep } = THEMES[theme], { props } = this.assets;
+    const T = THEMES[theme], { props } = this.assets;
     let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
     const L: Record<string, Item[]> = {}, put = (n: string, p: Item) => { (L[n] ??= []).push(p); }, len = endBeat + 260;
-    const lost = (beat: number, side: number) => lostAt(beat / endBeat, side), deckAt = (beat: number, side: number) => beat > endBeat - 6 ? 'hive' : rnd() < lost(beat, side) ? 'lost' : 'alive';
+    const lost = (beat: number, side: number) => T.lost(beat / endBeat, side), deckAt = (beat: number, side: number) => beat > endBeat - 6 ? 'hive' : rnd() < lost(beat, side) ? 'lost' : 'alive';
     const face = (side: number, turn = 0.72) => -side * turn;
 
     for (let i = -24; i < len; i++) {
       const d = i * BEAT_LEN, k = ((i % 8) + 8) % 8;
-      put(k === 4 ? 'road_slab_b' : 'road_slab', item(d));
+      put(k === 4 ? T.road.other : T.road.slab, item(d));
       for (const side of [-1, 1]) {
-        put('road_edge', item(d, side * 4.15, 0, side > 0 ? 0 : Math.PI));
-        const l = lost(i, side);
-        if (k % 4 === 2 && (k === 2 ? l < 0.7 : true)) put(k === 2 ? 'gearpost' : 'bollard', item(d + 2, side * 4.15, 0.56, k === 2 ? side * -0.35 : 0)); if (k % 4 === 0) put('beacon', item(d + 2, side * 4.15, 0.56));
-        if (rnd() < l * creep && k % 2 === 1) put('creep', item(d + rnd() * 3, side * 4.15, 0, 0, 1, side < 0));
+        put(T.road.edge, item(d, side * 4.15, 0, side > 0 ? 0 : Math.PI));
+        const l = lost(i, side), { name, most, flip } = T.growth;
+        for (const n of T.marks(i, l)) put(n, item(d + 2, side * 4.15, 0.56, n === 'gearpost' ? side * -0.35 : 0));
+        if (rnd() < l * most && k % 2 === 1) put(name, item(d + rnd() * 3, side * 4.15, 0, flip && side < 0 ? Math.PI : 0, 1, !flip && side < 0));
       }
+    }
+    // Landmarks and long runs first: the near row makes room for them.
+    const taken: { side: number; a: number; b: number }[] = [], end = len * BEAT_LEN;
+    for (const { name, f, side, x, y, turn } of T.landmarks ?? []) { const d = f * endBeat * BEAT_LEN; if (d < end) { put(name, item(d, side * x, y, face(side, turn))); taken.push({ side, a: d - 17, b: d + 17 }); } }
+    for (const { deck, from, to, side, x, y, step } of T.runs ?? []) {
+      const a = from * endBeat * BEAT_LEN, b = Math.min(end, to * endBeat * BEAT_LEN); let n = 0; if (a >= b) continue;
+      for (let d = a; d < b; d += step) put(deck[n++ % deck.length], item(d, side * x, y, face(side, Math.PI / 2))); taken.push({ side, a: a - 16, b: b + 4 });
     }
     // Near row: the buildings you run past. A shuffled deck per bank, so neighbours never repeat.
     for (const side of [-1, 1]) {
       let n = side > 0 ? 3 : 0;
       for (let d = -20; d < len * BEAT_LEN; d += 19 + rnd() * 4) {
-        const beat = d / BEAT_LEN, deck = near[deckAt(beat, side)], name = deck[n++ % deck.length], [x, y, t] = NEAR[name];
+        const beat = d / BEAT_LEN, deck = T.near(beat / endBeat, side)[deckAt(beat, side)]; if (taken.some(t => t.side === side && d > t.a && d < t.b)) continue; const name = deck[n++ % deck.length], [x, y, t] = NEAR[name];
         put(name, item(d, side * (x + rnd() * 1.2), y - rnd() * 0.5, face(side, t + rnd() * 0.15), name === 'hive_spire' ? 0.8 + rnd() * 0.4 : 1));
       }
       // Second row, lower and hazier.
       for (let d = 0; d < len * BEAT_LEN; d += 25 + rnd() * 9) {
-        const beat = d / BEAT_LEN, pick = far[deckAt(beat, side)];
+        const beat = d / BEAT_LEN, pick = T.far(beat / endBeat)[deckAt(beat, side)];
         put(pick[Math.floor(rnd() * pick.length)], item(d, side * (25 + rnd() * 12), -5 + rnd() * 2.5, face(side, 0.5 + rnd() * 0.3), 1 + rnd() * 0.35));
       }
-      for (let d = 40, k = side > 0 ? 1 : 0; d < len * BEAT_LEN; d += 62, k++) { const beat = d / BEAT_LEN; if (beat < endBeat - 4 && lost(beat, side) < 0.7) put(skyline[k % 2], item(d, side * (68 + rnd() * 18), -9, face(side, 0.5), 1.1)); else put('hive_spire', item(d, side * (52 + rnd() * 26), -9, rnd() * 6, 2 + rnd())); }
+      for (let d = 40, k = side > 0 ? 1 : 0; d < len * BEAT_LEN; d += 62, k++) { const beat = d / BEAT_LEN; if (!T.spire || beat < endBeat - 4 && lost(beat, side) < 0.7) put(T.skyline[k % 2], item(d, side * (68 + rnd() * 18), -9, face(side, 0.5), 1.1)); else put(T.spire, item(d, side * (52 + rnd() * 26), -9, rnd() * 6, 2 + rnd())); }
     }
-    sections.map(s => s.beat).filter(b => b > 0 && b < endBeat).forEach((b, i) => { const n = gate(i, b / endBeat); put(props.has(n) ? n : 'arch', item(b * BEAT_LEN + 4)); });
-    if (bossBeat < Infinity) for (let b = endBeat + 2; b < len; b += 9) put('hive_arch', item(b * BEAT_LEN));
+    if (T.drapes) for (const side of [-1, 1]) for (let d = side > 0 ? 34 : 22; d < end; d += 24) if (rnd() < T.drapes.chance(d / BEAT_LEN / endBeat)) put(T.drapes.name, item(d + rnd() * 6, side * (16.4 + rnd() * 1.4), rnd() * 2.5, face(side, Math.PI / 2 + rnd() * 0.3 - 0.15)));
+    if (T.roof) for (let i = 0; i < len; i++) if (T.roof.at(i / endBeat)) put(T.roof.name, item(i * BEAT_LEN, 0, 0, i % 2 ? Math.PI : 0));
+    sections.map(s => s.beat).filter(b => b > 0 && b < endBeat).forEach((b, i) => { const n = T.gate(i, b / endBeat); put(props.has(n) ? n : 'arch', item(b * BEAT_LEN + 4)); });
+    if (bossBeat < Infinity) for (let b = endBeat + 2, n = 0; b < len; b += T.bossGate.every) { const g = T.bossGate.name(n++); if (g) put(g, item(b * BEAT_LEN)); }
 
-    for (const [n, list] of Object.entries(L)) { const src = props.get(n); if (src) this.fields.set(n, new Field(this.track, src, list, BIG.has(n) ? 80 : 44, SHADOWED.has(n), props.get(n + '_lo'), n.startsWith('skyline') ? 420 : n === 'creep' ? 110 : AHEAD)); }
+    for (const [n, list] of Object.entries(L)) { const src = props.get(n); if (src) this.fields.set(n, new Field(this.track, src, list, BIG.has(n) ? 80 : 44, SHADOWED.has(n), props.get(n + '_lo'), T.skyline.includes(n) ? 420 : n === T.growth.name ? 110 : AHEAD)); }
     for (const [n, f] of this.fields) for (const it of f.items) { this.addRotors(n, it, 1); this.addCitizens(n, it, rnd); }
 
     this.pools('amber', L.bollard); this.pools('teal', L.beacon);

@@ -46,9 +46,15 @@ export const SFX: Record<Sfx, Spec> = {
   bossDie: spec(2.9, 1, 1, 0.3, 0.3),
   win: spec(2.2, 1, 1, 0.35, 0.3),
   ui: spec(0.1, 0.65),
+  hop: spec(0.2, 1.3),
+  rescue: spec(0.8, 0.64, 2, 0.75, 0.3),
+  lunge: spec(1.45, 1, 1, 0.75, 0.2),
   count: spec(0.22, 0.76, 2, 0.8),
   checkpoint: spec(0.85, 1.2, 1, 0.75, 0.35),
 };
+
+/** The Weaver arrives 2.4 beats after `lunge` starts; a punch reaches her from half a beat before that. */
+const LUNGE_PEAK = 1.85;
 
 const PENTA = [0, 2, 4, 7, 9];
 /** D5 E5 F#5 A5 B5: the orb never goes higher. */
@@ -59,8 +65,8 @@ const penta = (base: number, i: number): number => base + PENTA[i % 5] + 12 * Ma
 /** Long streaks keep shimmering at the top instead of climbing out of hearing. */
 const capStep = (step: number, top: number): number => (step <= top ? step : top - 2 + ((step - top) % 3));
 
-/** Builds effect `name` into `out`, starting at t. */
-export function playSfx(g: Graph, out: Out, name: Sfx, t: number, step: number): void {
+/** Builds effect `name` into `out`, starting at t. `spb` = seconds per beat of the music. */
+export function playSfx(g: Graph, out: Out, name: Sfx, t: number, step: number, spb: number): void {
   // ±3% on pitch/filter for the unpitched layers
   const v = 0.97 + Math.random() * 0.06;
   const T = (o: Omit<ToneOpts, 't'>, at = 0): void => tone(g, out, { ...o, t: t + at });
@@ -270,6 +276,48 @@ export function playSfx(g: Graph, out: Out, name: Sfx, t: number, step: number):
       bell(98, 1.2, 0.2, 0.42);
       thump(150, 45, 0.4, 0.6, 0.4);
       break;
+    case 'hop':
+      // a leg clicks on the stone, the body springs, another leg follows
+      N({ dur: 0.02, gain: 0.5, attack: 0.001, filter: { type: 'bandpass', freq: 2300 * v, q: 3 } });
+      T({ type: 'triangle', freq: 330 * v, to: 740 * v, glide: 0.09, dur: 0.16, gain: 0.3, attack: 0.008, vib: { rate: 26, depth: 90, delay: 0.04 } }, 0.012);
+      N({ dur: 0.018, gain: 0.3, attack: 0.001, filter: { type: 'bandpass', freq: 3000 * v, q: 3 } }, 0.055);
+      break;
+    case 'rescue': {
+      // silk tears in quick little snaps
+      sweep(900, 3200, 0.17, 1.2, 1.2, 0.05);
+      for (let i = 0; i < 5; i++) {
+        N({ dur: 0.03, gain: 0.9 + i * 0.12, attack: 0.001, filter: { type: 'bandpass', freq: (1500 + i * 350) * v, q: 2.5 } }, 0.01 + i * 0.03);
+      }
+      // then the robot says thanks, one degree higher each time
+      const rise = capStep(step, 7);
+      const k = 1 + rise;
+      const ease = Math.pow(10, (-3 * rise) / 7 / 20);
+      for (const [i, up] of [0, 1, 3].entries()) {
+        const m = penta(62, k + up);
+        const last = i === 2;
+        const at = 0.15 + i * 0.095;
+        const dur = last ? 0.5 : 0.13;
+        T({ type: 'triangle', freq: hz(m - 3), to: hz(m), glide: 0.035, dur, gain: 0.34 * ease, attack: 0.012, hold: dur * 0.25, vib: last ? { rate: 9, depth: 22, delay: 0.1 } : undefined }, at);
+        T({ type: 'square', freq: hz(m - 12), dur: dur * 0.7, gain: 0.07, attack: 0.012, filter: { type: 'lowpass', freq: 1800 } }, at);
+      }
+      break;
+    }
+    case 'lunge': {
+      // swells until the moment to punch, then falls away at once
+      const top = Math.min(1.2, LUNGE_PEAK * spb);
+      const dur = top + 0.2;
+      N({ dur, gain: 0.6, attack: top, filter: { type: 'bandpass', freq: 260 * v, to: 2600 * v, time: top, q: 1.6 } });
+      T({ freq: hz(40), to: hz(59), glide: top, dur, gain: 0.16, attack: top });
+      // a bow dragged up a string, rougher and rougher
+      for (const detune of [-14, 14]) {
+        T({ type: 'sawtooth', freq: hz(52), to: hz(71), glide: top, detune, dur, gain: 0.12, attack: top, vib: { rate: 23, depth: 60 }, filter: { type: 'lowpass', freq: 700, to: 2600, time: top, q: 3 } });
+      }
+      // legs, faster and faster, the last one on the beat to hit
+      for (let i = 0; i < 6; i++) {
+        N({ dur: 0.03, gain: 0.25 + i * 0.07, attack: 0.001, filter: { type: 'bandpass', freq: 1900 * v, q: 4 } }, top * (1 - ((5 - i) / 6) ** 1.5));
+      }
+      break;
+    }
     case 'ui':
       T({ type: 'triangle', freq: hz(86), dur: 0.08, gain: 0.45 });
       break;

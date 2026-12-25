@@ -93,3 +93,90 @@ export function stab(r: Rig, o: Out, t: number, notes: readonly number[], dur: n
     });
   }
 }
+
+// ───────────── The Ruins
+
+/** One spider leg on stone. */
+export function tick(r: Rig, o: Out, t: number, gain = 1): void {
+  noise(r, o, { t, dur: 0.028, gain: 0.5 * gain, attack: 0.001, filter: { type: 'bandpass', freq: 5200, q: 2.2 } });
+}
+
+export function wood(r: Rig, o: Out, t: number, midi: number, gain = 1): void {
+  tone(r, o, { t, freq: hz(midi) * 1.15, to: hz(midi), glide: 0.012, dur: 0.075, gain: 0.3 * gain, attack: 0.001 });
+}
+
+/** A loose drum skin: the snare, without the wires. */
+export function skin(r: Rig, o: Out, t: number, gain = 1): void {
+  tone(r, o, { t, type: 'triangle', freq: 290, to: 175, glide: 0.05, dur: 0.15, gain: 0.4 * gain, attack: 0.002 });
+  noise(r, o, { t, dur: 0.13, gain: 0.36 * gain, attack: 0.001, filter: { type: 'bandpass', freq: 1700, q: 0.7 } });
+}
+
+/** Odd harmonics only: a bass blown through a pipe. */
+export function hollow(r: Rig, o: Out, t: number, midi: number, dur: number, gain = 1): void {
+  tone(r, o, { t, freq: hz(midi), dur, gain: 0.34 * gain, attack: 0.006, hold: dur * 0.55 });
+  tone(r, o, {
+    t, type: 'square', freq: hz(midi + 12), dur, gain: 0.12 * gain, attack: 0.006, hold: dur * 0.35,
+    filter: { type: 'lowpass', freq: 900, to: 240, q: 1.5 },
+  });
+}
+
+export function mist(r: Rig, o: Out, t: number, notes: readonly number[], dur: number, gain = 1): void {
+  for (const n of notes) {
+    for (const detune of [-7, 7]) {
+      tone(r, o, {
+        t, type: 'square', freq: hz(n), detune, dur: dur + 0.25, gain: 0.024 * gain,
+        attack: Math.min(0.4, dur * 0.35), hold: dur * 0.6,
+        filter: { type: 'lowpass', freq: 700, to: 1100, time: dur * 0.5, q: 0.4 },
+      });
+    }
+  }
+}
+
+/** A plucked thread. */
+export function silk(r: Rig, o: Out, t: number, midi: number, dur: number, gain = 1): void {
+  const f = hz(midi);
+  tone(r, o, {
+    t, type: 'sawtooth', freq: f * 1.012, to: f, glide: 0.03, dur, gain: 0.1 * gain, attack: 0.002,
+    filter: { type: 'lowpass', freq: 3600, to: 500, time: 0.14, q: 1 },
+  });
+  tone(r, o, { t, type: 'triangle', freq: f, dur, gain: 0.09 * gain, attack: 0.003 });
+}
+
+export function box(r: Rig, o: Out, t: number, midi: number, gain = 1): void {
+  tone(r, o, { t, freq: hz(midi), dur: 0.45, gain: 0.1 * gain, attack: 0.003 });
+  tone(r, o, { t, freq: hz(midi + 24), dur: 0.09, gain: 0.018 * gain, attack: 0.002 });
+}
+
+/** The melody of The Ruins: two struck strings that keep ringing, and a music box on top. */
+export function dulcimer(r: Rig, o: Out, t: number, midi: number, dur: number, gain = 1): void {
+  const f = hz(midi);
+  const ring = Math.max(0.3, dur * 1.25);
+  for (const detune of [-6, 6]) {
+    tone(r, o, {
+      t, type: 'sawtooth', freq: f, detune, dur: ring, gain: 0.1 * gain, attack: 0.004, hold: dur * 0.3,
+      filter: { type: 'lowpass', freq: 4200, to: 1100, time: 0.2, q: 1 },
+    });
+  }
+  tone(r, o, { t, freq: f, dur: ring, gain: 0.07 * gain, attack: 0.004, hold: dur * 0.4 });
+}
+
+/** The Weaver's riff: a low string snapped hard, doubled an octave down. */
+export function creep(r: Rig, o: Out, t: number, midi: number, dur: number, gain = 1): void {
+  const f = hz(midi);
+  tone(r, o, {
+    t, type: 'sawtooth', freq: f * 1.015, to: f, glide: 0.03, dur: dur + 0.08, gain: 0.17 * gain, attack: 0.003, hold: dur * 0.4,
+    filter: { type: 'lowpass', freq: 4200, to: 900, time: 0.12, q: 2.5 },
+  });
+  tone(r, o, {
+    t, type: 'square', freq: f / 2, dur: dur + 0.04, gain: 0.09 * gain, attack: 0.003, hold: dur * 0.4,
+    filter: { type: 'lowpass', freq: 1500, to: 500, q: 1 },
+  });
+}
+
+/** A wet finger on glass. */
+export function glass(r: Rig, o: Out, t: number, midi: number, dur: number, gain = 1): void {
+  tone(r, o, {
+    t, type: 'triangle', freq: hz(midi - 1), to: hz(midi), glide: 0.12, dur: dur + 0.1, gain: 0.09 * gain,
+    attack: 0.12, hold: dur * 0.6, vib: { rate: 5, depth: 18, delay: 0.25 },
+  });
+}

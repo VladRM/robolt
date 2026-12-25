@@ -1,4 +1,4 @@
-/** Turns (section, bar, 16th) into instrument calls. */
+/** The city's arrangement: turns (section, bar, 16th) into instrument calls. */
 import type { MusicSection } from '../contracts.ts';
 import * as I from './instruments.ts';
 import { chordAt, melodyAt, WIN_CADENCE_BARS } from './song.ts';

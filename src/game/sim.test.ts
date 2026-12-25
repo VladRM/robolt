@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Sim, type SimEvent } from './sim.ts';
 import { DIFFICULTIES, POINTS, TEMPO } from './difficulty.ts';
 import { Bot } from './bot.ts';
-import { build, LEVELS, nextLevel, parseRows, type Level } from './level.ts';
+import { build, expand, LEVELS, nextLevel, parseRows, type Level, type Spawn } from './level.ts';
 
 const CITY = LEVELS[0], LOOP = CITY.finale.loop;
 
@@ -31,11 +31,19 @@ describe('levels', () => {
     for (const level of LEVELS) for (const d of DIFFICULTIES) for (const assist of [0, 0.16]) {
       const r = play(1, 1, { level, tempo: TEMPO[d], assist });
       expect(r.ev.filter(e => e.type === 'hurt').map(e => [(e as any).e.kind, e.at.toFixed(1)]), `${level.id} ${d} ${assist}`).toEqual([]); expect(r.sim.phase).toBe('won');
-      expect(r.ev.some(e => e.type === 'bossIn')).toBe(level.finale.kind === 'queen');
+      expect(r.ev.some(e => e.type === 'bossIn')).toBe(true);
     }
   });
-  it('a gate level ends at its gate, also after a respawn', () => {
-    const s = new Sim(LEVELS[1]); expect(s.boss).toBeNull(); expect(s.finishBeat).toBe(s.level.endBeat); s.startAt(s.level.sections[1].beat); expect(s.finishBeat).toBe(s.level.endBeat); expect(s.level.closed.size).toBe(1);
+  it('a level can end at a plain gate, also after a respawn', () => {
+    const s = new Sim({ ...LEVELS[1], finale: { kind: 'gate' } }); expect(s.boss).toBeNull(); expect(s.finishBeat).toBe(s.level.endBeat); s.startAt(s.level.sections[1].beat); expect(s.finishBeat).toBe(s.level.endBeat);
+  });
+  it('a hopper never waits inside something else', () => {
+    for (const l of LEVELS) for (const rows of [...l.sections.map(x => x.rows), ...l.finale.loop]) { const out: Spawn[] = []; expand(parseRows(rows), 0, out); for (const h of out.filter(o => o.kind === 'hopper')) expect(out.filter(o => o.beat === h.beat && o.lane === h.from), rows).toEqual([]); }
+  });
+  it('level 2 always leaves time to answer', () => {
+    const all: number[] = [];
+    for (const s of [...LEVELS[1].sections, ...LEVELS[1].finale.loop.map(rows => ({ name: 'loop', rows, bpm: 128 }))]) { const at = parseRows(s.rows).map((r, n, q) => ((/[hgsjwbBHG]/.test(r) && r !== q[n - 1]) || r === 'PPP' ? n : -1)).filter(n => n >= 0), g = at.slice(1).map((n, k) => (n - at[k]) * 60 / s.bpm); if (g.length) expect(Math.min(...g), `${s.name} ${at}`).toBeGreaterThan(s.name === 'loop' ? 1.3 : 0.9); all.push(...g); }
+    expect(all.reduce((a, b) => a + b) / all.length).toBeGreaterThan(1.7);
   });
   it('switching levels leaves nothing behind', () => {
     const s = new Sim(LEVELS[1]), n = s.orbsTotal; s.load(CITY); expect(s.level.bossBeat).toBe(new Sim().level.bossBeat); expect(s.finishBeat).toBe(Infinity); s.load(LEVELS[1]); expect(s.orbsTotal).toBe(n); expect(s.world).toBe(0);
@@ -83,6 +91,23 @@ describe('pacing', () => {
     for (const s of CITY.sections) { const q = gaps(parseRows(s.rows), s.bpm); if (q.length) console.log(s.name, 'avg gap', (q.reduce((a, b) => a + b) / q.length).toFixed(2), 'min', Math.min(...q).toFixed(2)); }
   });
 });
+describe('level 2 mechanics', () => {
+  it('a hopper waits aside, leaps into its lane, and is punched there', () => {
+    const s = only('... ... ... ... j.. ... ... ...'); s.action('left'); until(s, () => s.world > 1.5); const h = s.entities.find(e => e.kind === 'hopper')!; expect(h.x).toBe(0); until(s, () => h.hop > 0.4); expect(h.y).toBeGreaterThan(1);
+    until(s, () => s.world > 3.65); expect(h.x).toBeCloseTo(-2.4); expect(h.y).toBe(0); s.action('strike'); until(s, () => s.world > 6); expect(s.smashed).toBe(1); expect(s.hits).toBe(0);
+    const q = only('... ... ... ... .j. ... ... ...'); until(q, () => q.world > 6); expect(q.hits).toBe(1);
+  });
+  it('a punch frees a robot, missing it is harmless, and every third gives a heart back', () => {
+    const s = only('... ... .c. ... .c. ... .c. ... .c. ... ... ...'); s.hearts = 1; for (const b of [2, 4, 6]) { until(s, () => s.world > b - 0.35); s.action('strike'); until(s, () => s.world > b + 0.3); } until(s, () => s.world > 10);
+    expect(s.rescued).toBe(3); expect(s.hearts).toBe(2); expect(s.hits).toBe(0); expect(s.smashed).toBe(0);
+  });
+  it('punching the Weaver as she swoops hurts her, standing still hurts you, stepping aside is safe', () => {
+    for (const [act, hp, hits] of [['strike', 8, 0], ['', 10, 1], ['left', 10, 0]] as const) {
+      const s = new Sim({ ...LEVELS[1], sections: [{ name: 'b', music: 'boss', mood: 'lair', bpm: 120, rows: '... ... ... ... ... ... ... ...' }], finale: { kind: 'weaver', hp: 10, loop: ['... ... ... ... .w. ... ... ... ... ... ... ... ... ... ... ...'] } });
+      s.invulnT = 0; until(s, () => s.world > (act === 'left' ? 11 : 11.65)); expect(s.boss!.lunge).not.toBeNull(); if (act) s.action(act); until(s, () => s.world > 13); expect([act, s.boss!.hp, s.hits]).toEqual([act, hp, hits]); expect(s.boss!.lunge).toBeNull();
+    }
+  });
+});
 describe('mechanics', () => {
   it('hurts when you do nothing and dies after three', () => {
     const s = only('... ... .h. ... ... ... .P. ... ... ... .P. ...'); until(s, () => s.phase === 'dead'); expect(s.hits).toBe(3);
@@ -110,6 +135,12 @@ describe('mechanics', () => {
     const s = only('... ... ... ... .s. ... ... ...'); until(s, () => s.world > 3.85); s.action('shield'); until(s, () => s.world > 5.6);
     expect(s.hits).toBe(0); expect(s.smashed).toBe(1);
     const q = only('... ... ... ... .s. ... ... ...'); until(q, () => q.world > 4.5); expect(q.hits).toBe(1);
+  });
+  it('the shield holds for a second, but only a late one is perfect', () => {
+    for (const [early, hits, perfect] of [[0.1, 0, true], [0.85, 0, false], [1.25, 1, false]] as const) {
+      const s = only('... ... ... ... .s. ... ... ...'); until(s, () => s.world > 4 - early * 2); s.action('shield'); until(s, () => s.world > 5.6);
+      expect(s.hits, String(early)).toBe(hits); expect(s.events.some(e => e.type === 'parry' && e.perfect), String(early)).toBe(perfect);
+    }
   });
   it('stomping bounces', () => {
     const s = only('... ... .b. ... ... ... ... ...'); until(s, () => s.world > 1.0); s.action('jump'); until(s, () => s.world > 2.6);

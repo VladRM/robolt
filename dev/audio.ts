@@ -3,10 +3,11 @@ import { createAudio, createAudioOn } from '../src/audio/engine.ts';
 import { createGraph } from '../src/audio/graph.ts';
 import { Sequencer } from '../src/audio/sequencer.ts';
 import { SFX } from '../src/audio/sfx.ts';
-import type { MusicSection, Sfx } from '../src/contracts.ts';
+import type { MusicSection, Sfx, Song } from '../src/contracts.ts';
 
 const audio = createAudio();
 const SECTIONS: MusicSection[] = ['menu', 'intro', 'run', 'fight', 'mix', 'boss', 'win'];
+const SONGS: Song[] = ['city', 'ruins'];
 const NAMES = Object.keys(SFX) as Sfx[];
 
 let running = false;
@@ -38,6 +39,11 @@ const toggle = (label: string, fn: (on: boolean) => void): void => {
 
 button('transport', 'Play / pause', (b) => { running = !running; b.classList.toggle('on', running); });
 button('transport', 'Restart (beat 0)', () => { beat = 0; });
+const songButtons = SONGS.map((s, i) => {
+  const b = button('sections', `♪ ${s}`, (x) => { audio.setSong(s); songButtons.forEach((y) => y.classList.toggle('on', y === x)); });
+  b.classList.toggle('on', i === 0);
+  return b;
+});
 const sectionButtons = SECTIONS.map((s) => button('sections', s, (b) => {
   audio.setSection(s);
   sectionButtons.forEach((x) => x.classList.toggle('on', x === b));
@@ -62,6 +68,7 @@ requestAnimationFrame(frame);
 export interface Stats { peak: number; rms: number; nan: number; end: number }
 
 interface RenderOpts {
+  song?: Song;
   section?: MusicSection;
   sfx?: Sfx;
   step?: number;
@@ -79,6 +86,7 @@ async function render(o: RenderOpts): Promise<Stats> {
   const secs = o.sfx ? SFX[o.sfx].len + 2.2 : ((o.beats ?? 16) * 60) / tempo;
   const ctx = new OfflineAudioContext(2, Math.ceil(secs * rate), rate);
   const a = createAudioOn(ctx);
+  if (o.song) a.setSong(o.song);
   if (o.muffle) a.setMuffle(o.muffle);
   if (o.sfx) {
     // not at t=0: the compressor has not settled there and short effects read far too quiet
@@ -154,14 +162,15 @@ async function stack(names: Sfx[], gap = 0): Promise<{ peak: number; rms: number
 }
 
 /** Music alone or ambience alone, through the real mix graph. Skips the first 4 s (fade-in). */
-async function layer(section: MusicSection, what: 'music' | 'ambience'): Promise<{ peak: number; rms: number; loud: number }> {
-  const secs = 34, tempo = 128;
+async function layer(section: MusicSection, what: 'music' | 'ambience', song: Song = 'city', secs = 34): Promise<{ peak: number; rms: number; loud: number }> {
+  const tempo = 128;
   const ctx = new OfflineAudioContext(2, 44100 * secs, 44100);
   const g = createGraph(ctx);
   const part = what === 'music' ? new Sequencer(g) : null;
   const amb = what === 'ambience' ? createAmbience(g) : null;
+  part?.setSong(song);
   part?.setSection(section);
-  amb?.setSection(section);
+  amb?.set(song, section);
   const tick = (t: number): void => { part?.sync((t * tempo) / 60, tempo, true); amb?.sync(true); };
   tick(0);
   every(ctx, secs, 0.02, tick);
@@ -169,7 +178,7 @@ async function layer(section: MusicSection, what: 'music' | 'ambience'): Promise
 }
 
 /** 60 s of the whole engine; counts nodes created and not yet disconnected, sampled every 6 s. */
-async function nodes(): Promise<number[][]> {
+async function nodes(song: Song = 'city'): Promise<number[][]> {
   const secs = 60, rate = 22050, tempo = 128;
   const ctx = new OfflineAudioContext(2, rate * secs + 128, rate);
   const alive = new Set<AudioNode>();
@@ -187,6 +196,7 @@ async function nodes(): Promise<number[][]> {
     };
   }
   const a = createAudioOn(ctx);
+  a.setSong(song);
   const samples: number[][] = [];
   let k = 0;
   const run: MusicSection[] = ['run', 'boss'];

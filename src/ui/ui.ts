@@ -115,7 +115,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
         <div class="goal">${icons.flag}</div>
       </div>
       <div class="boss" hidden>
-        <div class="bossName">${icons.crown}<span data-td="hud.boss"></span></div>
+        <div class="bossName">${icons.crown}<span></span></div>
         <div class="bossBar"><div class="ghost"></div><div class="hp"></div></div>
       </div>
     </div>
@@ -635,6 +635,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
         boss.hidden = !hasBoss;
         road.hidden = hasBoss;
         sBoss = -1;
+        if (s.boss) { const n = q(boss, '.bossName span'), k = s.boss.kind === 'weaver' ? 'hud.weaver' : 'hud.boss'; n.setAttribute('data-td', k); n.innerHTML = disp(t(k)); }
         if (hasBoss) restartAnim(boss, [{ transform: 'translateY(-140%)' }, { transform: 'translateY(0)' }], 600);
       }
       if (s.boss) {
@@ -779,7 +780,8 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
         stat(t('results.coins'), `${r.orbs}<small>/${r.orbsTotal}</small>`) +
         stat(t('results.bugs'), `${r.smashed}<small>/${r.enemiesTotal}</small>`) +
         stat(t('results.combo'), num(r.maxCombo)) +
-        stat(t('results.perfects'), num(r.perfects)) +
+        // the freed robots take the place of the perfects, so the card keeps its size
+        (r.rescuedTotal ? stat(t('results.rescued'), `${r.rescued}<small>/${r.rescuedTotal}</small>`) : stat(t('results.perfects'), num(r.perfects))) +
         stat(t('results.hits'), num(r.hits)) +
         stat(t('results.deaths'), num(r.deaths));
       const out = q(results, '.totalNum');

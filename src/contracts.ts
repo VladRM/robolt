@@ -16,11 +16,13 @@ export interface InputSink {
 
 // ───────────────────────── audio
 export type MusicSection = 'menu' | 'intro' | 'run' | 'fight' | 'mix' | 'boss' | 'win';
+/** One score per level, named by the level's `song`. */
+export type Song = 'city' | 'ruins';
 export type Sfx =
   | 'orb' | 'jump' | 'land' | 'lane' | 'slide' | 'slam'
   | 'strike' | 'smash' | 'chain' | 'stomp'
   | 'shield' | 'parry' | 'perfect' | 'shot'
-  | 'nearmiss' | 'hurt' | 'die' | 'multUp'
+  | 'hop' | 'rescue' | 'lunge' | 'nearmiss' | 'hurt' | 'die' | 'multUp'
   | 'ultraReady' | 'ultra' | 'clang' | 'bruteDie' | 'revive'
   | 'bossRoar' | 'bossHit' | 'bossDie' | 'win' | 'ui' | 'count' | 'checkpoint';
 export interface AudioEngine {
@@ -35,6 +37,8 @@ export interface AudioEngine {
   sync(beat: number, bpm: number, running: boolean): void;
   /** Takes effect at the next bar line. */
   setSection(s: MusicSection): void;
+  /** Which level's score to play; the menu and win music follow it too. Takes effect at once, only called while nothing plays or in the menu. */
+  setSong(s: Song): void;
   /** 0 = clear, 1 = heavily low-passed ("underwater", after a hit / in pause). Smoothed inside. */
   setMuffle(v: number): void;
   /** `step` raises the pitch along the scale (orb streaks, chains). pan -1..1. */
@@ -55,11 +59,12 @@ export interface HudState {
   ultra: { charge: number; ready: boolean; active: boolean } | null;
   progress: number;       // 0..1 through the level
   checkpoints: number[];  // positions 0..1 on the progress bar
-  boss: { hp: number; max: number } | null;
+  boss: { kind: 'queen' | 'weaver'; hp: number; max: number } | null;
 }
 export interface RunResult {
   won: boolean; score: number; best: number; newBest: boolean;
   orbs: number; orbsTotal: number; smashed: number; enemiesTotal: number;
+  /** Robots freed from cocoons; total 0 in levels without any. */ rescued: number; rescuedTotal: number;
   maxCombo: number; perfects: number; hits: number; deaths: number;
   stars: 0 | 1 | 2 | 3;
   /** This win opened the next level for the player. */

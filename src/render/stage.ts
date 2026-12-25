@@ -20,13 +20,13 @@ export class Stage {
   hemi = new THREE.HemisphereLight('#bcd8ff', '#f0b890', 1);
   sky: Sky; /** Resolves when the painted sky textures are on the GPU. */ ready: Promise<void>;
   private post: Post; private fin: THREE.ShaderMaterial; private envs: EnvBlend;
-  private from = moodState(MOODS.city); private to: keyof typeof MOODS = 'city'; private now = moodState(MOODS.city); private k = 1;
+  private from = moodState(MOODS.city); private to: keyof typeof MOODS = 'city'; private now = moodState(MOODS.city); private k = 1; /** Seconds: slow inside a level, quick when the level itself changes. */ private fade = 4;
   private avg = 1 / 60; private cool = 3; private top = 0; private step = 0; private raisedAt = -99; private raises = 0; private clock = 0; private tier: Quality = 'high';
   private maxDpr = Math.min(devicePixelRatio, 2);
   dpr = this.maxDpr;
   /** 0..1 rush look, 0..1 hurt look */
   rush = 0; hurt = 0; autoQuality = true;
-  /** Overrides the mood's threat (hive and queen on the horizon) when set, 0..1. */
+  /** Overrides the mood's threat (size of the queen or the Weaver on the horizon) when set, 0..1. */
   threat: number | null = null; private shownThreat = -1;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -82,8 +82,9 @@ export class Stage {
 
   // ---- mood
   setMood(name: string, instant = false) {
-    const n = (name in MOODS ? name : ALIAS[name] ?? 'city') as keyof typeof MOODS; if (n === this.to && (!instant || this.k >= 1)) return;
-    mixMood(this.from, this.now, this.now, 0); this.to = n; this.k = instant ? 1 : 0; this.envs.start(Object.keys(MOODS).indexOf(n)); this.applyMood();
+    let n = (name in MOODS ? name : ALIAS[name] ?? 'city') as keyof typeof MOODS; if (n === 'victory' && MOODS[this.to].night) n = 'dawn'; // the night is won when day breaks
+    if (n === this.to && (!instant || this.k >= 1)) return;
+    mixMood(this.from, this.now, this.now, 0); this.fade = MOODS[n].night === MOODS[this.to].night ? 4 : 1.2; this.to = n; this.k = instant ? 1 : 0; this.envs.start(Object.keys(MOODS).indexOf(n)); this.applyMood();
   }
   private applyMood() {
     const e = this.k * this.k * (3 - 2 * this.k), m = this.now; mixMood(m, this.from, STATES[this.to], e); this.envs.blend(e);
@@ -117,7 +118,7 @@ export class Stage {
   }
 
   render(dt: number, time: number, scroll: number) {
-    if (this.k < 1) { this.k = Math.min(1, this.k + dt / 4); this.applyMood(); } else if ((this.threat ?? this.now.n.threat) !== this.shownThreat) this.applyMood();
+    if (this.k < 1) { this.k = Math.min(1, this.k + dt / this.fade); this.applyMood(); } else if ((this.threat ?? this.now.n.threat) !== this.shownThreat) this.applyMood();
     this.envs.update(this.renderer);
     this.sky.update(time, scroll); const u = this.fin.uniforms; u.rush.value = this.rush; u.hurt.value = this.hurt; u.time.value = time;
     if (this.autoQuality) this.judge(dt);

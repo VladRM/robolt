@@ -20,7 +20,7 @@ const base: HudState = {
 let state: HudState | null = null;
 const result: RunResult = {
   won: true, score: 48250, best: 48250, newBest: true, orbs: 112, orbsTotal: 130, smashed: 34,
-  enemiesTotal: 40, maxCombo: 57, perfects: 12, hits: 1, deaths: 0, stars: 3, unlockedNext: true,
+  enemiesTotal: 40, rescued: 9, rescuedTotal: 14, maxCombo: 57, perfects: 12, hits: 1, deaths: 0, stars: 3, unlockedNext: true,
 };
 
 function play(patch: Partial<HudState> = {}) {
@@ -46,7 +46,7 @@ const states: Record<string, () => void> = {
   charging: () => { play(); ui.hint({ text: 'Sari peste stâncă!', key: '↑', icon: 'jump' }); },
   ready: () => { play(); state = { ...base, mult: 5, ultra: { charge: 1, ready: true, active: false } }; ui.hud(state); ui.hint({ text: 'Trage cu Raza!', key: 'E', icon: 'ultra' }); },
   active: () => { play({ ultra: { charge: 0.7, ready: false, active: true } }); ui.hint(null); },
-  'hud-boss': () => { play({ boss: { hp: 7, max: 12 } }); ui.hint({ text: 'Trimite-i focul înapoi cu scutul', key: 'D', icon: 'shield' }); },
+  'hud-boss': () => { play({ boss: { kind: 'weaver', hp: 7, max: 12 } }); ui.hint({ text: 'Trimite-i focul înapoi cu scutul', key: 'D', icon: 'shield' }); },
   popups: () => { play(); ui.hint(null); sampleFx(); },
   hurt: () => { play(); ui.hurt(); ui.popup('hurt', 'Au!', 0.5, 0.5); state = { ...base, hearts: 1 }; ui.hud(state); },
   'banner-normal': () => { play(); ui.banner('3'); },

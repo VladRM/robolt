@@ -1,5 +1,5 @@
 /** WebAudio implementation of AudioEngine. Everything is synthesised; no samples. */
-import type { AudioEngine, MusicSection, Sfx } from '../contracts.ts';
+import type { AudioEngine, MusicSection, Sfx, Song } from '../contracts.ts';
 import { createAmbience, type Ambience } from './ambience.ts';
 import { createGraph, type Graph } from './graph.ts';
 import { Sequencer } from './sequencer.ts';
@@ -24,6 +24,9 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
 function engine(make: () => BaseAudioContext, eager: boolean): AudioEngine {
   let core: Core | null = null;
   let section: MusicSection = 'menu';
+  let song: Song = 'city';
+  /** Seconds per beat, for effects that must land on one. */
+  let spb = 0.5;
   let muffle = 0;
   let volume = 1;
 
@@ -38,8 +41,9 @@ function engine(make: () => BaseAudioContext, eager: boolean): AudioEngine {
   const build = (): Core => {
     const g = createGraph(make());
     const c: Core = { g, seq: new Sequencer(g), amb: createAmbience(g), voices: new Map() };
+    c.seq.setSong(song);
     c.seq.setSection(section);
-    c.amb.setSection(section);
+    c.amb.set(song, section);
     applyMuffle(c);
     applyVolume(c);
     return c;
@@ -65,6 +69,7 @@ function engine(make: () => BaseAudioContext, eager: boolean): AudioEngine {
       }
     },
     sync(beat, bpm, running) {
+      if (bpm > 0) spb = 60 / bpm;
       const c = ready();
       c?.seq.sync(beat, bpm, running);
       c?.amb.sync(running);
@@ -72,7 +77,12 @@ function engine(make: () => BaseAudioContext, eager: boolean): AudioEngine {
     setSection(s) {
       section = s;
       core?.seq.setSection(s);
-      core?.amb.setSection(s);
+      core?.amb.set(song, s);
+    },
+    setSong(s) {
+      song = s;
+      core?.seq.setSong(s);
+      core?.amb.set(s, section);
     },
     setMuffle(v) {
       const n = clamp(v, 0, 1);
@@ -126,7 +136,7 @@ function engine(make: () => BaseAudioContext, eager: boolean): AudioEngine {
         if (i >= 0) mine.splice(i, 1);
       };
       mine.push(voice);
-      playSfx(c.g, out, name, now, Math.max(0, Math.floor(opts.step ?? 0)));
+      playSfx(c.g, out, name, now, Math.max(0, Math.floor(opts.step ?? 0)), spb);
 
       if (sp.duck < 1) {
         duck.gain.cancelScheduledValues(now);

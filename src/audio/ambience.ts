@@ -1,20 +1,24 @@
 /**
  * Quiet beds under the music: a turbine hum with stray robot chirps in the city, a hive drone for
- * the boss. The beds are built once and only crossfaded, so the node count does not grow.
+ * the boss; night wind, far creaks and a plucked thread in the ruins, with a restless low string for
+ * the Weaver. The beds are built once and only crossfaded, so the node count does not grow, and the
+ * ones of the song that is not playing are unplugged, so they cost nothing.
  */
-import type { MusicSection } from '../contracts.ts';
+import type { MusicSection, Song } from '../contracts.ts';
 import type { Graph } from './graph.ts';
 import { hz, tone, type Out } from './synth.ts';
 
 /** Bed levels, set from offline measurements (about 18 dB under the music). */
 const CITY = 0.29;
 const HIVE = 0.245;
+const NIGHT = 0.34;
+const LAIR = 0.245;
 /** Seconds-ish time constant of the city ↔ hive crossfade. */
 const FADE = 0.6;
 
 export interface Ambience {
-  setSection(s: MusicSection): void;
-  /** Called every frame: only the chirps need scheduling. */
+  set(song: Song, s: MusicSection): void;
+  /** Called every frame: only the stray sounds need scheduling. */
   sync(running: boolean): void;
 }
 
@@ -90,7 +94,6 @@ export function createAmbience(g: Graph): Ambience {
     return p;
   };
   const sides = [side(-0.6), side(0.6)];
-  let nextChirp = -1;
   const chirp = (t: number): void => {
     const out: Out = { dest: sides[Math.random() < 0.5 ? 0 : 1], live: new Set() };
     const notes = [86, 88, 90, 93];
@@ -101,26 +104,107 @@ export function createAmbience(g: Graph): Ambience {
     }
   };
 
-  let kind: 'city' | 'hive' | null = null;
+  /** Built the first time the ruins are played. */
+  const buildRuins = (): { night: GainNode; lair: GainNode; stray(t: number): void } => {
+    const night = gain(0, g.muffle);
+    const lair = gain(0, g.muffle);
+
+    // ── wind that comes and goes, with a thin whistle through the broken shells
+    const wind = gain(0.09, night);
+    const gust = filter('bandpass', 330, 0.8, wind);
+    noiseLoop(gust);
+    osc('sine', 0.09, gain(130, gust.frequency));
+    osc('sine', 0.13, gain(0.04, wind.gain));
+    const whistle = gain(0.03, night);
+    const reed = filter('bandpass', 740, 14, whistle);
+    noiseLoop(reed);
+    osc('sine', 0.07, gain(120, reed.frequency));
+    osc('sine', 0.11, gain(0.025, whistle.gain));
+    const deep = gain(0.02, night);
+    osc('sine', hz(40), deep);
+    osc('sine', hz(47) * 1.003, deep);
+
+    // ── the lair: a low string bowed nervously, breathing, over the same kind of wind
+    const bow = gain(0.045, lair);
+    const body = filter('lowpass', 240, 4, bow);
+    for (const f of [hz(40), hz(40) * 1.014, hz(47) * 0.996]) osc('sawtooth', f, body);
+    osc('sine', 0.17, gain(90, body.frequency));
+    osc('sine', 7.3, gain(0.016, bow.gain));
+    const draught = gain(0.06, lair);
+    const cold = filter('bandpass', 520, 2, draught);
+    noiseLoop(cold);
+    osc('sine', 0.21, gain(200, cold.frequency));
+
+    // ── strays, far away: mostly reverb
+    const far = [-0.7, 0.7].map((pan) => {
+      const p = ctx.createStereoPanner();
+      p.pan.value = pan;
+      p.connect(night);
+      p.connect(gain(0.12, g.verbSend));
+      return p;
+    });
+    const stray = (t: number): void => {
+      const out: Out = { dest: far[Math.random() < 0.5 ? 0 : 1], live: new Set() };
+      if (Math.random() < 0.45) {
+        // a hollow creak: something heavy leans a little further
+        const f = 82 + Math.random() * 30;
+        tone(g, out, {
+          t, type: 'sawtooth', freq: f, to: f * 1.3, dur: 0.9, gain: 0.3, attack: 0.3, hold: 0.2,
+          vib: { rate: 13 + Math.random() * 6, depth: 130 }, filter: { type: 'bandpass', freq: 420, to: 640, q: 5 },
+        });
+        return;
+      }
+      const threads = [64, 66, 71, 74, 76];
+      const from = Math.floor(Math.random() * 3);
+      for (let i = 0; i < 1 + Math.floor(Math.random() * 3); i++) {
+        const f = hz(threads[from + i]);
+        tone(g, out, { t: t + i * 0.16, type: 'triangle', freq: f * 1.012, to: f, glide: 0.03, dur: 0.7, gain: 0.13, attack: 0.004 });
+      }
+    };
+    return { night, lair, stray };
+  };
+
+  type Kind = 'city' | 'hive' | 'night' | 'lair';
+  const LEVEL: Record<Kind, number> = { city: CITY, hive: HIVE, night: NIGHT, lair: LAIR };
+  let ruins: ReturnType<typeof buildRuins> | null = null;
+  let kind: Kind | null = null;
+  let playing: Song = 'city';
+  let nextStray = -1;
+  /** When the other song's beds have faded out and can be unplugged. */
+  let unplugAt = Infinity;
+  const beds = (s: Song): [Kind, GainNode][] => (s === 'city' ? [['city', city], ['hive', hive]] : ruins ? [['night', ruins.night], ['lair', ruins.lair]] : []);
+
   return {
-    setSection(s) {
-      const next = s === 'boss' ? 'hive' : 'city';
+    set(song, s) {
+      const boss = s === 'boss';
+      const next: Kind = song === 'city' ? (boss ? 'hive' : 'city') : boss ? 'lair' : 'night';
       if (next === kind) return;
       kind = next;
       const now = ctx.currentTime;
-      city.gain.setTargetAtTime(next === 'city' ? CITY : 0, now, FADE);
-      hive.gain.setTargetAtTime(next === 'hive' ? HIVE : 0, now, FADE);
+      if (song !== playing) {
+        if (song === 'ruins') ruins ??= buildRuins();
+        for (const [, bed] of beds(song)) bed.connect(g.muffle);
+        playing = song;
+        nextStray = -1;
+        unplugAt = now + FADE * 6;
+      }
+      for (const [k, bed] of [...beds('city'), ...beds('ruins')]) bed.gain.setTargetAtTime(k === next ? LEVEL[k] : 0, now, FADE);
     },
     sync(running) {
       const now = ctx.currentTime;
-      if (!running || kind !== 'city') {
-        nextChirp = -1;
+      if (now > unplugAt) {
+        unplugAt = Infinity;
+        for (const [, bed] of beds(playing === 'city' ? 'ruins' : 'city')) bed.disconnect();
+      }
+      if (!running || (kind !== 'city' && kind !== 'night')) {
+        nextStray = -1;
         return;
       }
-      if (nextChirp < 0) nextChirp = now + 2 + Math.random() * 4;
-      if (now < nextChirp) return;
-      chirp(now + 0.05);
-      nextChirp = now + 6 + Math.random() * 7;
+      if (nextStray < 0) nextStray = now + 2 + Math.random() * 4;
+      if (now < nextStray) return;
+      if (kind === 'city') chirp(now + 0.05);
+      else ruins!.stray(now + 0.05);
+      nextStray = now + 6 + Math.random() * 7;
     },
   };
 }

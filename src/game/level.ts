@@ -1,10 +1,10 @@
-import { BEAT_LEN, type Lane, type MusicSection } from '../contracts.ts';
+import { BEAT_LEN, type Lane, type MusicSection, type Song } from '../contracts.ts';
 import { T } from './tuning.ts';
 
-export type Kind = 'orb' | 'battery' | 'acid' | 'maw' | 'pillar' | 'beetle' | 'spitter' | 'shot' | 'brute';
-export interface Spawn { kind: Kind; lane: Lane; beat: number; y?: number }
+export type Kind = 'orb' | 'battery' | 'acid' | 'maw' | 'pillar' | 'beetle' | 'spitter' | 'shot' | 'brute' | 'hopper' | 'cocoon' | 'lunge';
+export interface Spawn { kind: Kind; lane: Lane; beat: number; y?: number; /** Hopper: the lane it waits in. */ from?: Lane }
 /** Light, sky and particles of a stretch. */
-export type Mood = 'city' | 'siege' | 'hive';
+export type Mood = 'city' | 'siege' | 'hive' | 'moon' | 'silk' | 'lair';
 export interface Section { name: string; music: MusicSection; mood: Mood; bpm: number; checkpoint?: boolean; rows: string }
 
 /**
@@ -12,6 +12,9 @@ export interface Section { name: string; music: MusicSection; mood: Mood; bpm: n
  *  .  nothing        o  two orbs            P  pillar (go around)
  *  h  acid pool (jump)  H  the same + orb arc   g  maw (slide under)  G  the same + low orbs
  *  b  beetle (punch) s  spitter whose shot ARRIVES on this beat   T  energy cell: Raza ready at once
+ *  j  hopper: waits in the next lane and leaps into this one about 2 beats before it arrives (then punch or stomp)
+ *  c  cocoon with a robot inside: punch to free it; harmless if you miss it
+ *  w  only in the Weaver's loop: she swoops down this lane herself. Punch her, or get out of the way
  *  B  Colossus: only the Raza breaks it. A row with no other way out needs a TTT at most 7 beats before.
  */
 const CITY: Section[] = [
@@ -51,27 +54,46 @@ const QUEEN_LOOP: string[] = [
   `... .s. ... ... | TTT ... ... ... | ... PBP ... .o. | .o. ... .b. ...`,
 ];
 
-/** The second level is short on purpose: a trial that proves levels can differ in scenery, light, length and ending. */
+/** The Weaver's nest. New here: hoppers that change lanes, robots to free from cocoons, and a boss who comes down to fight. */
 const RUINS: Section[] = [
-  { name: 'Ruinele', music: 'run', mood: 'siege', bpm: 124, rows: `
-    ... ... .o. .o. | .o. .P. o.o ... | hHh ... .o. .o. | gGg ... o.. o.. | PoP ... .b. ... | .o. hHh ... .o.` },
-  { name: 'Cuiburi', music: 'fight', mood: 'siege', bpm: 126, checkpoint: true, rows: `
-    ... ... .o. .o. | PbP ... .o. ... | .o. PsP ... .o. | .o. gGg ... .b. | ..o PPs ... .o. | .o. hHh ... ...` },
-  { name: 'Poarta', music: 'mix', mood: 'hive', bpm: 128, checkpoint: true, rows: `
-    ... ... .o. .o. | TTT ... ... ... | PBP ... .o. .o. | hHh ... .o. ... | PsP ... .o. .o. | gGg ... TTT ...
-    ... ... PPP ... | .o. .o. ooo ooo | ooo ... ... ...` },
+  { name: 'Luna', music: 'intro', mood: 'moon', bpm: 120, rows: `
+    ... ... .o. .o. | .o. .o. ..o ..o | .oP .o. Po. .o. | hHh ... .o. .o. | gGg ... o.. o.. | oP. ... .Po ..o` },
+  { name: 'Sărituri', music: 'run', mood: 'moon', bpm: 122, checkpoint: true, rows: `
+    ... ... .o. .o. | .j. ... .o. .o. | .j. ... o.. o.. | j.. ... .o. .o. | hHh ... ... .o. | .jP ... ..o ... | gGg ... ..o ...
+    Pj. ... .o. ... ` },
+  { name: 'Coconi', music: 'fight', mood: 'silk', bpm: 124, checkpoint: true, rows: `
+    ... ... .o. .o. | .c. ... .o. .o. | c.P ... ... .o. | .o. .c. ... hHh | ... .o. .bc ... | .o. .o. cPP ...
+    o.. .j. ... .o. | PcP ... .o. ... | gGg ... ..c ... ` },
+  { name: 'Apeductul', music: 'fight', mood: 'silk', bpm: 126, checkpoint: true, rows: `
+    ... ... .o. .o. | PsP ... ... .o. | .o. .jP ... ... | cPs ... ... .o. | .o. hHh ... .b. | .b. .b. ... ...
+    .c. ... PPs ... | ... ..o Pj. ... | .o. .o. gGg ... | c.. ... .o. ... ` },
+  { name: 'Mătasea', music: 'mix', mood: 'silk', bpm: 128, checkpoint: true, rows: `
+    ... ... .o. .o. | TTT ... ... ... | PPP ... ccc ... | .o. .j. ... .o. | .o. hHh ... ... | .c. ... .o. TTT
+    ... ... PBP ... | .o. .o. PsP ... | ... c.. ... ... ` },
+  { name: 'Cuibul', music: 'mix', mood: 'silk', bpm: 128, checkpoint: true, rows: `
+    ... ... .o. .o. | .jP ... ... .o. | .o. PcP ... ... | gGg ... ... .o. | .s. ... ... .j. | ... ... hHh ...
+    ..c ... .o. .bP | ... ... PsP ... | .o. .c. ... ... | .o. .o. ... ... ` },
+  { name: 'Țesătoarea', music: 'boss', mood: 'lair', bpm: 128, checkpoint: true, rows: `
+    ... ... ... ... | ... ... ... ... ` },
+];
+/** The Weaver mostly fights in person: every round has a swoop, which a punch turns against her. */
+const WEAVER_LOOP: string[] = [
+  `... .s. ... ... | .o. ... .w. ... | ... ... .o. hHh | ... ... .c. ...`,
+  `... .jP ... ... | .o. ... PsP ... | ... .o. w.. ... | ... ... gGg ...`,
+  `... ..w ... ... | TTT ... ... ... | PPP ... ... .o. | .j. ... ... ...`,
 ];
 
-/** How a level ends: a fight with the queen, or simply reaching the gate at the end of the road. */
-export type Finale = { kind: 'queen'; hp: number; /** Repeated until she falls. */ loop: string[] } | { kind: 'gate' };
+export type BossKind = 'queen' | 'weaver';
+/** How a level ends: a fight with a boss, or simply reaching the gate at the end of the road. */
+export type Finale = { kind: BossKind; hp: number; /** Repeated until she falls. */ loop: string[] } | { kind: 'gate' };
 export type ThemeId = 'city' | 'ruins';
 /** Everything that makes one level. Its name is the text `level.<id>` in i18n.ts. */
-export interface Level { id: string; /** Scenery, see render/themes.ts. */ theme: ThemeId; sections: Section[]; finale: Finale }
+export interface Level { id: string; /** Scenery, see render/themes.ts. */ theme: ThemeId; song: Song; sections: Section[]; finale: Finale }
 
 /** In playing order: finishing one, at any difficulty, opens the next. Ids are used in saved records, so never rename one. */
 export const LEVELS = [
-  { id: 'city', theme: 'city', sections: CITY, finale: { kind: 'queen', hp: 7, loop: QUEEN_LOOP } },
-  { id: 'ruins', theme: 'ruins', sections: RUINS, finale: { kind: 'gate' } },
+  { id: 'city', theme: 'city', song: 'city', sections: CITY, finale: { kind: 'queen', hp: 7, loop: QUEEN_LOOP } },
+  { id: 'ruins', theme: 'ruins', song: 'ruins', sections: RUINS, finale: { kind: 'weaver', hp: 10, loop: WEAVER_LOOP } },
 ] as const satisfies readonly Level[];
 export type LevelId = (typeof LEVELS)[number]['id'];
 export const LEVEL_IDS: readonly LevelId[] = LEVELS.map(l => l.id);
@@ -85,7 +107,7 @@ export function parseRows(rows: string): string[] {
 }
 export function expand(rows: string[], startBeat: number, out: Spawn[]): void {
   rows.forEach((row, i) => {
-    if (!/^[.oPhHgGbBsT]{3}$/.test(row)) throw new Error(`Bad level row "${row}" at ${i}`);
+    if (!/^[.oPhHgGbBsTjcw]{3}$/.test(row)) throw new Error(`Bad level row "${row}" at ${i}`);
     const beat = startBeat + i;
     LANES.forEach((lane, k) => {
       const c = row[k];
@@ -101,6 +123,12 @@ export function expand(rows: string[], startBeat: number, out: Spawn[]): void {
       } else if (c === 'b') add('beetle');
       else if (c === 'B') add('brute');
       else if (c === 's') add('spitter');
+      else if (c === 'j') { // waits in an empty lane next to its target; bound for the middle, it changes sides from beat to beat
+        const sides = ([0, 2] as const).filter(q => row[q] === '.'), side = sides[beat % sides.length] ?? 0;
+        out.push({ kind: 'hopper', lane, beat, from: lane ? 0 : LANES[side] });
+      }
+      else if (c === 'c') add('cocoon', beat, 1.2);
+      else if (c === 'w') add('lunge');
       else if (c === 'T') add('battery', beat, 1.1);
     });
   });
@@ -123,7 +151,7 @@ export function build({ sections, finale }: Pick<Level, 'sections' | 'finale'>):
   }
   spawns.sort((a, b) => a.beat - b.beat);
   const walls = spawns.filter(s => s.kind === 'pillar'), closed = new Set(walls.filter(s => walls.filter(o => o.beat === s.beat).length === 3).map(s => s.beat));
-  const queen = finale.kind === 'queen', endBeat = queen ? meta.at(-1)!.beat : beat - 2; // the queen arrives with the last section
-  return { spawns, closed, endBeat, bossBeat: queen ? endBeat : Infinity, finishBeat: queen ? Infinity : endBeat, sections: meta };
+  const boss = finale.kind !== 'gate', endBeat = boss ? meta.at(-1)!.beat : beat - 2; // a boss arrives with the last section
+  return { spawns, closed, endBeat, bossBeat: boss ? endBeat : Infinity, finishBeat: boss ? Infinity : endBeat, sections: meta };
 }
 export const beatToDist = (b: number) => b * BEAT_LEN;
