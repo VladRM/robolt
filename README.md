@@ -30,7 +30,7 @@ PORT=5201 VITE_CACHE=/tmp/turbodor-vite npm run dev
 | Slide (duck) | `↓` or `S` |
 | Strike | `Space`, `F` or `J` |
 | Shield | `D`, `K` or `Shift` |
-| Raza, the special laser (14 s cooldown, unlocked mid-level) | `E` or `L` |
+| Raza, the special laser (14 s cooldown, ready from the start) | `E` or `L` |
 | Pause / resume | `Esc` or `P` |
 
 The game also pauses when the tab is hidden or the window loses focus. Body control (webcam) is an optional input, chosen from the menu.

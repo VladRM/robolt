@@ -19,7 +19,7 @@ export type SimEvent =
   | { type: 'parry'; e: Entity; perfect: boolean }
   | { type: 'deflect'; e: Entity }
   | { type: 'hurt'; hearts: number; e: Entity }
-  | { type: 'jump' | 'land' | 'slam' | 'slide' | 'strike' | 'shield' | 'ultraReady' | 'ultra' | 'ultraEnd' | 'die' | 'respawn' | 'bossIn' | 'bossDie' | 'win' }
+  | { type: 'jump' | 'land' | 'slam' | 'slide' | 'strike' | 'shield' | 'ultraReady' | 'ultraEmpty' | 'ultra' | 'ultraEnd' | 'die' | 'respawn' | 'bossIn' | 'bossDie' | 'win' }
   | { type: 'lane'; dir: number }
   | { type: 'bossHit'; hp: number; x: number }
   | { type: 'section'; index: number; checkpoint: boolean }
@@ -69,8 +69,7 @@ export class Sim {
   get beaming() { return this.ultraOn && this.ultraT >= T.ultraCharge; }
   /** How far the beam currently reaches ahead of the hero. */
   get beamReach() { return this.beaming ? Math.min(T.ultraRange, (this.ultraT - T.ultraCharge) * T.ultraSpeed) : 0; }
-  get ultraUnlocked() { return this.world >= this.level.ultraBeat; }
-  get ultraReady() { return this.ultraUnlocked && this.ultraCd <= 0 && !this.ultraOn; }
+  get ultraReady() { return this.ultraCd <= 0 && !this.ultraOn; }
   get shotIncoming() { return this.entities.some(e => e.kind === 'shot' && e.state === 'idle' && e.fired && !e.judged && e.lane === this.lane && e.beat - this.world < 1.8); }
   get height() { return this.sliding ? T.slideHeight : T.heroHeight; }
   get mult() { let m = 1; T.multAt.forEach((a, i) => { if (this.combo >= a) m = i + 1; }); return m; }
@@ -118,6 +117,7 @@ export class Sim {
     if (a === 'duckEnd') { this.duckHeld = false; return; }
     if (a === 'duck') this.duckHeld = true;
     this.buf[a] = this.time;
+    if (a === 'ultra' && this.phase === 'run' && !this.ultraReady && !this.ultraOn) this.events.push({ type: 'ultraEmpty' });
     if (this.phase === 'run') this.consume();
   }
   lane_(l: Lane) {

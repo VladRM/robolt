@@ -12,7 +12,7 @@ if (dev && part('controls')) {
   await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(300); ok('left', await g(() => game.sim.lane === -1 && game.sim.x < -2)); await p.keyboard.press('ArrowRight');
   await p.keyboard.press('ArrowUp'); await p.waitForTimeout(120); ok('jump', await g(() => game.sim.y > 0.5)); await p.keyboard.down('ArrowDown'); await p.waitForTimeout(200); ok('slam into slide', await g(() => game.sim.sliding && game.sim.y === 0)); await p.keyboard.up('ArrowDown');
   await p.keyboard.press('Space'); await p.waitForTimeout(40); ok('strike', await g(() => game.sim.strikeT < 0.3)); await p.keyboard.press('KeyD'); await p.waitForTimeout(40); ok('shield', await g(() => game.sim.shielding));
-  await p.keyboard.press('KeyE'); await p.waitForTimeout(80); ok('raza locked at first', !(await g(() => game.sim.ultraOn))); await g(() => { game.sim.level.ultraBeat = 0; }); await p.keyboard.press('KeyE'); await p.waitForTimeout(80); ok('raza', await g(() => game.sim.ultraOn && game.sim.ultraCd > 10));
+  await p.keyboard.press('KeyE'); await p.waitForTimeout(80); ok('raza', await g(() => game.sim.ultraOn && game.sim.ultraCd > 10));
   await p.keyboard.press('Escape'); await p.waitForTimeout(80); const w = await g(() => game.sim.world); await p.waitForTimeout(400); ok('pause freezes', await g(() => game.sim.world) === w && await g(() => game.mode === 'pause')); await p.screenshot({ path: out + '/pause.png' });
   await p.keyboard.press('Escape'); await p.waitForTimeout(200); ok('resume', await g(() => game.sim.world) > w);
 }

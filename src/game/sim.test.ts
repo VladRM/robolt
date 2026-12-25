@@ -30,7 +30,7 @@ describe('body control', () => {
   it('assist never makes a clean run worse', () => { const r = play(1, 1, { assist: 0.16 }); expect(r.sim.hits).toBe(0); expect(r.sim.phase).toBe('won'); });
 });
 describe('raza', () => {
-  const armed = (rows: string) => { const s = only(rows); s.level.ultraBeat = 0; return s; };
+  const armed = (rows: string) => only(rows);
   it('breaks a Colossus that fists and stomps cannot, and clears the lane', () => {
     const s = armed('... ... PBP ... .P. .b. .h. ...'); until(s, () => s.world > 0.3); s.action('ultra'); until(s, () => s.world > 7);
     expect(s.hits).toBe(0); expect(s.events.filter(e => e.type === 'bruteDie').length).toBe(1); expect(s.events.filter(e => e.type === 'beam').length).toBe(3);
@@ -40,7 +40,10 @@ describe('raza', () => {
     const s = armed('... ... ... ... ... ... TTT ... ... ... ... ...'); s.action('ultra'); until(s, () => s.world > 3); expect(s.ultraReady).toBe(false);
     s.action('ultra'); until(s, () => s.world > 5.5); expect(s.ultraOn).toBe(false); until(s, () => s.world > 6.5); expect(s.ultraReady).toBe(true);
   });
-  it('is locked until the first energy cell', () => { const s = new Sim(); s.action('ultra'); s.update(0.05); expect(s.ultraOn).toBe(false); });
+  it('works from the first beat, and says so when it is still charging', () => {
+    const s = new Sim(); s.action('ultra'); s.update(0.05); expect(s.ultraOn).toBe(true); expect(s.events.some(e => e.type === 'ultraEmpty')).toBe(false);
+    until(s, () => !s.ultraOn); s.action('ultra'); s.update(0.05); expect(s.ultraOn).toBe(false); expect(s.events.filter(e => e.type === 'ultraEmpty').length).toBe(1);
+  });
 });
 describe('pacing', () => {
   const gaps = (rows: string[], bpm: number) => { const at = rows.map((r, i) => (/[hHgGbBsP]/.test(r) ? i : -1)).filter(i => i >= 0); return at.slice(1).map((v, i) => (v - at[i]) * 60 / bpm); };

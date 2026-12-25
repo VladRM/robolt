@@ -36,7 +36,7 @@ export const TUNE = {
   duckIn: 0.86, duckMin: 0.33, duckHard: 0.66, duckLanding: 0.78, duckOut: 0.40, duckLook: 0.08,
   strikeV: 5.0, strikeZone: -0.95, zWeight: 0.6,
   shieldLook: 0.05, bent: -0.5, chestWait: 120,
-  reachIn: 1.2, reachZ: 0.42, reachLow: -1.05, reachHigh: 0.35, reachHold: 70, reachSpeed: 4, oneMove: 300, strikeWait: 65,
+  reachIn: 0.8, reachGap: 1.6, reachLevel: 0.3, reachZ: 0.42, reachLow: -1.4, reachHigh: 0.5, reachHold: 45, reachSpeed: 5, oneMove: 300, strikeWait: 65,
   /** true = no wait while the laser is empty and no shot is coming: punches ~65 ms faster, but two-handed moves may add a strike. */
   fastStrikeWhenIdle: false,
   lostMs: 300,
@@ -156,7 +156,7 @@ export class GestureEngine {
   private restX = 0;
   private duckT = 0; private duckArmed = true; private duckEndT = -1e9;
   private shieldArmed = true; private shieldFrames = 0;
-  private ultraArmed = true; private ultraSince = NaN; private ultraT = -1e9;
+  private ultraArmed = true; private emptyArmed = true; private ultraSince = NaN; private ultraT = -1e9;
   private shieldT = -1e9; private strikeT = -1e9; private chestSince = NaN;
   private moveT = 0; private calmT = 0;
   /** Set by the game every frame. */
@@ -307,7 +307,7 @@ export class GestureEngine {
         return Math.abs(x) < 0.85 && y > -0.95 && y < 0.6 && a.y.at(0.1) < 0.9 && a.elbowBelow;
       };
       const straight = Math.min(L.reach.x, R.reach.x), bent = (L.reach.at(k) + R.reach.at(k)) / 2 < T.bent;
-      reaching = straight > T.reachIn && gap > -0.35 && gap < 0.8 && low > T.reachLow && top < T.reachHigh
+      reaching = straight > T.reachIn && gap > -0.35 && gap < T.reachGap && low > T.reachLow && top < T.reachHigh && top - low < T.reachLevel
         && Math.min(L.z.x, R.z.x) > T.reachZ;
       const held = reaching && Math.max(L.speed, R.speed) < T.reachSpeed;
       if (!held) this.ultraSince = NaN; else if (Number.isNaN(this.ultraSince)) this.ultraSince = t;
@@ -328,10 +328,15 @@ export class GestureEngine {
         this.shieldArmed = false; this.shieldT = t;
         if (!bent) this.ultraArmed = false; // this very push has been spent as a shield
         out.push({ kind: 'action', action: 'shield', onsetMs: Math.max(L.y.onset(t), R.y.onset(t)) });
-      } else if (gap > 1.05 || low < -1.1 || top > 0.9 || (shotIncoming && t - this.ultraT > 500 && t - this.shieldT > 500 && this.ultraT > this.shieldT)) {
+      } else if ((gap > 1.05 && !reaching) || low < -1.2 || top > 0.9 || (shotIncoming && t - this.ultraT > 500 && t - this.shieldT > 500 && this.ultraT > this.shieldT)) {
         this.shieldArmed = true;
       }
 
+      if (ultra && !ultraReady && !shotIncoming && this.emptyArmed) {
+        // Blocked as a shield, but the player asked for the laser: the game answers that it is still charging.
+        this.emptyArmed = this.ultraArmed = false;
+        out.push({ kind: 'action', action: 'ultra', onsetMs: age() });
+      } else if (!reaching && (straight < 0 || low < -1.2)) this.emptyArmed = true;
       if (ultra && laser && this.ultraArmed && !this.airborne && t - this.shieldT > T.oneMove - 50) {
         this.ultraArmed = false; this.ultraT = t;
         this.shieldArmed = false; // pulling the hands back is not a shield
@@ -344,7 +349,7 @@ export class GestureEngine {
     /** Fire arm `a`. */
     const strike = (a: Arm, onset = -1) => {
       a.armed = false; a.firedAt = t; a.peakExt = a.ext.x; a.pendingT = -1e9; a.candT = NaN;
-      this.strikeT = t; this.ultraArmed = false;
+      this.strikeT = t; // a push that began with one hand may still become the laser
       const fastest = [a.x, a.y, a.z].reduce((p, q) => (Math.abs(q.v) > Math.abs(p.v) ? q : p));
       out.push({ kind: 'action', action: 'strike', onsetMs: onset < 0 ? fastest.onset(t) : onset });
     };

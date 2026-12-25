@@ -76,7 +76,7 @@ export function expand(rows: string[], startBeat: number, out: Spawn[]): void {
 }
 
 export interface Built {
-  spawns: Spawn[]; bossBeat: number; /** beat of the first energy cell: the Raza is unlocked from here */ ultraBeat: number;
+  spawns: Spawn[]; bossBeat: number;
   sections: { name: string; music: MusicSection; bpm: number; beat: number; checkpoint: boolean }[];
 }
 export function build(sections = DEMO): Built {
@@ -91,6 +91,6 @@ export function build(sections = DEMO): Built {
     beat += rows.length;
   }
   spawns.sort((a, b) => a.beat - b.beat);
-  return { spawns, ultraBeat: spawns.find(s => s.kind === 'battery')?.beat ?? 0, bossBeat: bossBeat === Infinity ? beat : beat - parseRows(sections.at(-1)!.rows).length, sections: meta };
+  return { spawns, bossBeat: bossBeat === Infinity ? beat : beat - parseRows(sections.at(-1)!.rows).length, sections: meta };
 }
 export const beatToDist = (b: number) => b * BEAT_LEN;

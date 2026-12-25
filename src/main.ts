@@ -104,6 +104,7 @@ async function boot() {
       case 'section': { fx.ambient((['city', 'city', 'city', 'siege', 'siege', 'siege', 'hive'] as const)[ev.index]); stage.setMood(['city', 'city', 'city', 'siege', 'siege', 'siege', 'hive'][ev.index]); if (ev.index > 0 && ev.checkpoint && sim.phaseT > 0.5) { snd('checkpoint'); popAt('info', 'Punct de control', V(0, 5.2, -6)); } break; }
       case 'ultraReady': snd('ultraReady'); break;
       case 'ultra': snd('ultra'); if (!learned.ultra) ui.banner('RAZA!', 'ultra'); trauma = 0.45; kick -= 0.8; learned.ultra = (learned.ultra ?? 0) + 1; break;
+      case 'ultraEmpty': popAt('info', `Raza se încarcă: ${Math.ceil(sim.ultraCd)} s`, V(sim.x, 2.9, -1)); break;
       case 'ultraEnd': break;
       case 'beam': explode(ev.e, 1.2); snd('smash', { pan: ev.e.lane * 0.3, gain: 0.5 }); trauma = Math.max(trauma, 0.4); break;
       case 'clang': snd('clang'); fx.spark(at(ev.e, 1.2), ['#ffd98a', '#ffffff'], 14, 14); trauma = Math.max(trauma, 0.3); popAt('info', control === 'camera' ? 'Raza! Ambele mâini înainte' : 'Prea tare! Folosește raza', at(ev.e, 3)); break;
@@ -121,7 +122,7 @@ async function boot() {
   let hintKey = '';
   function hints() {
     let k = ''; const t = sim.threat(sim.lane, 26);
-    if (sim.phase === 'run') { if (sim.ultraReady && !learned.ultra) k = 'ultra'; else if (t?.e.kind === 'brute') k = sim.ultraReady ? 'ultra' : 'lanes'; else if (t && HINTS[t.e.kind] && (learned[HINTS[t.e.kind][1]] ?? 0) < 2) k = t.e.kind; else if (t?.e.kind === 'pillar' && sim.world < 34) k = 'lanes'; }
+    if (sim.phase === 'run') { if (t?.e.kind === 'brute') k = sim.ultraReady ? 'ultra' : 'lanes'; else if (t && HINTS[t.e.kind] && (learned[HINTS[t.e.kind][1]] ?? 0) < 2) k = t.e.kind; else if (t?.e.kind === 'pillar' && sim.world < 34) k = 'lanes'; else if (!t && sim.ultraReady && !learned.ultra && (sim.world < 11 || sim.section >= 4)) k = 'ultra'; }
     if (k === hintKey) return; hintKey = k; const cam = control === 'camera';
     const h = k === 'ultra' ? { text: cam ? 'Împinge ambele mâini înainte!' : 'Trage cu raza!', key: 'E', icon: 'ultra' as const } : k === 'lanes' ? { text: cam ? 'Pas lateral!' : 'Schimbă banda!', key: '← →', icon: 'lanes' as const } : k ? HINTS[k][0] : null;
     ui.hint(h ? { ...h, key: cam ? null : h.key } : null);
@@ -133,7 +134,7 @@ async function boot() {
     const paused = mode === 'pause', vdt = paused ? 0 : dt; time += vdt; const inMenu = mode === 'menu' || mode === 'calib' || mode === 'loading'; const before = sim.dist;
     if (mode === 'play') {
       body?.setContext({ ultraReady: sim.ultraReady, shotIncoming: sim.shotIncoming }); bot?.update(dt); sim.update(dt); drain(); hints();
-      ui.hud({ score: sim.score, combo: sim.combo, mult: sim.mult, comboFrac: sim.comboFrac, hearts: Math.max(0, sim.hearts), maxHearts: T.hearts, ultra: sim.ultraUnlocked ? { charge: sim.ultraOn ? 1 - sim.ultraT / (T.ultraCharge + T.ultraBeam) : 1 - sim.ultraCd / T.ultraCooldown, ready: sim.ultraReady, active: sim.ultraOn } : null, progress: sim.progress, checkpoints: cps, boss: sim.boss && sim.boss.state !== 'dying' ? { hp: Math.max(0, sim.boss.hp), max: sim.boss.max } : null });
+      ui.hud({ score: sim.score, combo: sim.combo, mult: sim.mult, comboFrac: sim.comboFrac, hearts: Math.max(0, sim.hearts), maxHearts: T.hearts, ultra: { charge: sim.ultraOn ? 1 - sim.ultraT / (T.ultraCharge + T.ultraBeam) : 1 - sim.ultraCd / T.ultraCooldown, ready: sim.ultraReady, active: sim.ultraOn }, progress: sim.progress, checkpoints: cps, boss: sim.boss && sim.boss.state !== 'dying' ? { hp: Math.max(0, sim.boss.hp), max: sim.boss.max } : null });
       if (sim.phase === 'won' && sim.phaseT > 2.4) results();
     } else if (inMenu) { menuDist += vdt * 11; sim.world = menuDist / 8 % 8; sim.beat += vdt * 112 / 60; }
     else if (mode === 'results') { sim.update(vdt); sim.events.length = 0; }

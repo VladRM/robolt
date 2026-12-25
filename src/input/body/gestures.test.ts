@@ -199,7 +199,7 @@ describe('punch / shield / ultra on real model output (6 sizes, positions and mi
     const got: string[] = [], delays: number[] = [];
     for (let i = 0; i < 6; i++) for (const fps of [60, 30]) for (const dur of [0.18, 0.3, 0.45]) {
       const r = run(n, i, ctx, fps, dur);
-      got.push(r.names.join('+') || '-');
+      got.push([...r.names].sort().join('+') || '-');
       if (r.out[0]) delays.push((r.out[0].t - 2) * 1000);
     }
     const count: Record<string, number> = {};
@@ -212,7 +212,7 @@ describe('punch / shield / ultra on real model output (6 sizes, positions and mi
     // pose, laser ready, shot incoming, laser empty
     ['person', '-', '-', '-'], ['clasp', '-', '-', '-'], ['punch', 'strike', 'strike', 'strike'], ['shield', 'shield', 'shield', 'shield'],
     ['guard', 'shield', 'shield', 'shield'], ['chest', 'shield', 'shield', 'shield'],
-    ['ultra1', 'ultra', 'shield', 'shield'], ['ultra2', 'ultra', 'shield', 'shield'],
+    ['ultra1', 'ultra', 'shield', 'shield+ultra'], ['ultra2', 'ultra', 'shield', 'shield+ultra'],
   ];
   for (const [n, ready, shot, empty] of cases) it(n, () => {
     for (const [ctx, want] of [[READY, ready], [SHOT, shot], [EMPTY, empty]] as const) {
@@ -227,14 +227,36 @@ describe('punch / shield / ultra on real model output (6 sizes, positions and mi
       expect.soft(r.names.filter((n) => n !== 'shield'), `${u} ${i} ${wait}`).toEqual(['ultra']);
     }
   });
+  it('natural pushes: hands at shoulder width, elbows a little bent, aimed low, quick in and out', () => {
+    const mix = (a: P, b: P, k: number): P => ({ lm: a.lm.map((v, i) => v + (b.lm[i] - v) * k), world: a.world.map((v, i) => v + (b.world[i] - v) * k) });
+    /** Moves both forearms: `out` and `down` in shoulder widths. */
+    const shift = (p: P, out: number, down: number): P => {
+      const o: P = { lm: [...p.lm], world: [...p.world] }, u = Math.hypot((p.lm[44] - p.lm[48]) * ASPECT, p.lm[45] - p.lm[49]);
+      for (const [idx, s] of [[ARMS.L, 1], [ARMS.R, -1]] as const) for (const i of idx) { const w = i < 15 ? 0.5 : 1; o.lm[i * 4] += s * out * w * u / ASPECT; o.lm[i * 4 + 1] += down * w * u; o.world[i * 3] += s * out * w * 0.36; o.world[i * 3 + 1] += down * w * 0.36; }
+      return o;
+    };
+    const kinds: Record<string, (i: number, u: 'ultra1' | 'ultra2') => [P, number]> = {
+      plain: (i, u) => [V[u][i], 0.6], wide: (i, u) => [shift(V[u][i], 0.3, 0), 0.6], bent: (i, u) => [mix(V.chest[i], V[u][i], 0.85), 0.6],
+      low: (i, u) => [shift(V[u][i], 0, 0.3), 0.6], quick: (i, u) => [V[u][i], 0.28], wideQuick: (i, u) => [shift(V[u][i], 0.25, 0), 0.3],
+    };
+    const tally: Record<string, string> = {};
+    for (const k in kinds) { let ok = 0, n = 0; const bad: string[] = [];
+      for (let i = 0; i < 6; i++) for (const u of ['ultra1', 'ultra2'] as const) for (const fps of [30, 60]) {
+        const [pose, hold] = kinds[k](i, u), r = play([{ at: 2, pose, dur: 0.22 }, { at: 2 + hold, pose: V.person[i], dur: 0.3 }], 3.6, { base: V.person[i], fps, noise: 0.003 });
+        n++; if (r.names.filter(q => q === 'ultra').length === 1) ok++; else bad.push(r.names.join('+') || '-');
+      }
+      tally[k] = `${ok}/${n} ${bad.join(' ')}`; }
+    console.log(tally);
+    for (const k in tally) expect.soft(tally[k], k).toMatch(/^24\/24/);
+  });
   it('one arm lagging behind the other, with noisy landmarks, still gives a single action', () => {
     const tally: Record<string, number> = {};
     for (const ctx of [READY, SHOT, EMPTY]) for (const n of ['ultra1', 'ultra2', 'shield', 'guard'] as const) {
-      const want = ctx === READY && n.startsWith('ultra') ? 'ultra' : 'shield';
+      const want = !n.startsWith('ultra') || ctx === SHOT ? 'shield' : ctx === READY ? 'ultra' : 'shield,ultra';
       for (let i = 0; i < 6; i++) for (const lag of [0.05, 0.1]) for (const left of [true, false]) {
         const a = V.person[i], b = V[n][i];
         const r = play([{ at: 2, pose: left ? compose(a, b, a) : compose(a, a, b), dur: 0.25 }, { at: 2 + lag, pose: b, dur: 0.25 }, { at: 3, pose: a, dur: 0.35 }], 4, { base: a, noise: 0.003, ctx });
-        const k = `${n} lag ${lag}: ${r.names.join('+') || '-'}${r.names.join() === want ? '' : ' WRONG'}`;
+        const k = `${n} lag ${lag}: ${r.names.join('+') || '-'}${[...r.names].sort().join() === want ? '' : ' WRONG'}`;
         tally[k] = (tally[k] ?? 0) + 1;
       }
     }
