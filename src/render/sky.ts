@@ -1,0 +1,205 @@
+import * as THREE from 'three';
+import { bend, BEND_PARS, BEND_APPLY } from './bend.ts';
+
+/**
+ * Everything behind and below the road: painted sky, hive on the horizon, teal mist, embers, and the haze that ties
+ * the world to them. Must be imported before any material compiles (it extends three's fog shader).
+ */
+export interface Mood {
+  /** Sky, from the top down to the horizon. */
+  zenith: string; mid: string; low: string; horizon: string;
+  /** Distance haze away from the sun; toward the sun it turns into `horizon`. */
+  haze: string; fogNear: number; fogFar: number;
+  cloud: string; mistLit: string; mistDark: string;
+  sun: string; sunI: number; /** Visible sun: 1 = full disc, 0 = already set. */ disc: number;
+  fill: string; fillI: number; hemi: number; env: number;
+  /** 0..1 size and strength of the hive and the queen on the horizon. */ threat: number;
+  stars: number; /** Teal glow behind the boss. */ aura: number; embers: number;
+  /** Grade: multipliers for the dark and the bright parts of the picture. */
+  shadows: string; lights: string; contrast: number;
+}
+export const MOODS: Record<'city' | 'siege' | 'hive' | 'victory', Mood> = {
+  city: {
+    zenith: '#1c4c62', mid: '#3a7686', low: '#c98a80', horizon: '#ffae5c', haze: '#a98489', fogNear: 34, fogFar: 235,
+    cloud: '#ffc096', mistLit: '#5a9496', mistDark: '#20505a', sun: '#ffcf9c', sunI: 2.8, disc: 1, fill: '#a9c6ea', fillI: 1.25, hemi: 0.95, env: 0.62,
+    threat: 0.15, stars: 0.25, aura: 0, embers: 0, shadows: '#7a8494', lights: '#867f74', contrast: 0.3,
+  },
+  siege: {
+    zenith: '#1b3558', mid: '#375a7c', low: '#9a6684', horizon: '#ff9440', haze: '#7d5f86', fogNear: 30, fogFar: 215,
+    cloud: '#e08a86', mistLit: '#49828c', mistDark: '#1a4252', sun: '#ffbd88', sunI: 2.6, disc: 0, fill: '#8fb0ee', fillI: 1.3, hemi: 0.9, env: 0.6,
+    threat: 0.55, stars: 0.7, aura: 0, embers: 0, shadows: '#787f98', lights: '#887e74', contrast: 0.34,
+  },
+  hive: {
+    zenith: '#0a1c38', mid: '#0f3a52', low: '#1d5a68', horizon: '#3f8f92', haze: '#3a4a72', fogNear: 26, fogFar: 190,
+    cloud: '#2f7280', mistLit: '#7a5490', mistDark: '#2a2450', sun: '#ffc09a', sunI: 2.0, disc: 0, fill: '#7fb4e6', fillI: 1.35, hemi: 0.9, env: 0.6,
+    threat: 1, stars: 1, aura: 1, embers: 1, shadows: '#747e98', lights: '#857f78', contrast: 0.36,
+  },
+  victory: {
+    zenith: '#125a78', mid: '#3f8c9c', low: '#eda284', horizon: '#ffc468', haze: '#b9969a', fogNear: 38, fogFar: 245,
+    cloud: '#ffd4ac', mistLit: '#62b2b2', mistDark: '#1a5f6c', sun: '#ffd8a8', sunI: 3.1, disc: 1, fill: '#b4cdea', fillI: 1.3, hemi: 1.0, env: 0.66,
+    threat: 0, stars: 0.15, aura: 0, embers: 0, shadows: '#7c8492', lights: '#867f75', contrast: 0.28,
+  },
+};
+
+/** Horizontal direction of the sun, shared by sky, fog, mist and (in stage.ts) the light. */
+export const SUN_SKY = new THREE.Vector3(0.17, 0.082, -1).normalize();
+const SUN_H = 'vec2(.1676,-.9859)';
+
+// ---- haze: three's fog, plus warm light toward the sun, extra haze on the scenery beside the road, and mist below it.
+// Plain objects on purpose: three clones colours and vectors per material, but shares anything it does not recognise.
+const mistU = { x: 0, y: 0, z: 0, w: 1 }, glowU = { x: 0, y: 0, z: 0, w: 1 };
+for (const s of Object.values(THREE.ShaderLib) as { uniforms: Record<string, unknown> }[]) if (s.uniforms?.fogColor) { s.uniforms.uMist = { value: mistU }; s.uniforms.uGlow = { value: glowU }; }
+const C = THREE.ShaderChunk as Record<string, string>;
+C.fog_pars_vertex = `#ifdef USE_FOG
+  varying float vFogDepth; varying vec3 vFogW;
+#endif`;
+C.fog_vertex = `#ifdef USE_FOG
+  vFogDepth = -mvPosition.z; { vec3 fr = mvPosition.xyz * mat3(viewMatrix); float fz = min(0., mvPosition.z + 6.); vFogW = vec3(fr.x, fr.y + cameraPosition.y + uBend.y * fz * fz, fr.z); }
+#endif`;
+C.fog_pars_fragment = `#ifdef USE_FOG
+  uniform vec3 fogColor; uniform float fogNear, fogFar; uniform vec4 uMist, uGlow; varying float vFogDepth; varying vec3 vFogW;
+#endif`;
+C.fog_fragment = `#ifdef USE_FOG
+  { float mf = smoothstep(-2.6, -8.4, vFogW.y); gl_FragColor.rgb = mix(gl_FragColor.rgb, uMist.rgb, mf);
+    float az = pow(max(dot(normalize(vFogW.xz + vec2(0., 1e-4)), ${SUN_H}), 0.), 9.);
+    float ff = smoothstep(fogNear, fogFar, vFogDepth); ff = max(ff, 1. - (1. - ff) * (1. - .34 * smoothstep(7., 40., abs(vFogW.x)) * smoothstep(12., 60., vFogDepth)));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(fogColor, uGlow.rgb, az * uGlow.w), ff); }
+#endif`;
+
+// ---- shared shader bits
+const HAZE = /* glsl */`uniform vec3 uHaze; uniform vec4 uGlow;
+  vec3 hazeAt(vec2 h){ return mix(uHaze, uGlow.rgb, pow(max(dot(normalize(h + vec2(0., 1e-4)), ${SUN_H}), 0.), 9.) * uGlow.w); }`;
+/** Tileable noise: r = soft fbm, g = billows (round tops, creased valleys). */
+function noiseTexture() {
+  const N = 256, d = new Uint8Array(N * N * 4); let s = 1234567; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const octave = (n: number) => { const g = Float32Array.from({ length: n * n }, rnd), f = (t: number) => t * t * t * (t * (t * 6 - 15) + 10); return (x: number, y: number) => {
+    const X = x * n / N, Y = y * n / N, i = Math.floor(X), j = Math.floor(Y), u = f(X - i), v = f(Y - j), a = (p: number, q: number) => g[(p % n) + (q % n) * n];
+    return (a(i, j) * (1 - u) + a(i + 1, j) * u) * (1 - v) + (a(i, j + 1) * (1 - u) + a(i + 1, j + 1) * u) * v; }; };
+  const o = [4, 8, 16, 32, 64].map(octave), b = [5, 10, 20, 40].map(octave);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let f = 0, g = 0, a = 0.5; for (const k of o) { f += a * k(x, y); a *= 0.5; } a = 0.55; for (const k of b) { g += a * (1 - Math.abs(k(x, y) * 2 - 1) ** 1.3); a *= 0.45; }
+    const i = (x + y * N) * 4; d[i] = Math.min(255, f / 0.97 * 255); d[i + 1] = Math.min(255, g * 255); d[i + 3] = 255;
+  }
+  const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+}
+
+export type MoodState = { c: Record<string, THREE.Color>; n: Record<string, number> };
+export function moodState(m: Mood): MoodState { const s: MoodState = { c: {}, n: {} }; for (const [k, v] of Object.entries(m)) if (typeof v === 'number') s.n[k] = v; else s.c[k] = new THREE.Color(v); return s; }
+export function mixMood(out: MoodState, a: MoodState, b: MoodState, k: number) { for (const i in a.c) out.c[i].copy(a.c[i]).lerp(b.c[i], k); for (const i in a.n) out.n[i] = a.n[i] + (b.n[i] - a.n[i]) * k; }
+
+export class Sky {
+  group = new THREE.Group(); ready: Promise<void>;
+  private noise = noiseTexture();
+  private u = {
+    zenith: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, low: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, cloud: { value: new THREE.Color() },
+    mistLit: { value: new THREE.Color() }, mistDark: { value: new THREE.Color() }, sunC: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uGlow: { value: glowU },
+    sunDir: { value: SUN_SKY }, time: { value: 0 }, scroll: { value: 0 }, uBend: bend, noise: { value: this.noise },
+    /** disc, threat, stars, aura */ k: { value: new THREE.Vector4() }, embers: { value: 0 }, aspect: { value: 1 }, px: { value: 900 }, fogFar: { value: 200 },
+    planet: { value: blank() }, hive: { value: blank() }, clouds: { value: blank() },
+  };
+  private dome: THREE.Mesh; private veil: THREE.Mesh; private puffs: THREE.Mesh; private embers: THREE.Points;
+
+  constructor(r: THREE.WebGLRenderer) {
+    const U = this.u, load = async (n: 'planet' | 'hive' | 'clouds') => {
+      try { const t = await new THREE.TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/${n}.webp`); t.colorSpace = n === 'clouds' ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = 4; r.initTexture(t); U[n].value = t; }
+      catch (e) { console.warn('sky texture', n, e); }
+    };
+    this.ready = Promise.all([load('planet'), load('hive'), load('clouds')]).then(() => {});
+
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false, uniforms: U,
+      vertexShader: `varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=vec4(p.xy,p.w*.999999,p.w); }`,
+      fragmentShader: /* glsl */`varying vec3 vD; uniform vec3 zenith,mid,low,horizon,cloud,mistLit,mistDark,sunC,sunDir; uniform float time,aspect; uniform vec4 k; uniform sampler2D noise,planet,hive,clouds; ${HAZE}
+        float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+        float box(vec2 u){ vec2 a=step(vec2(0.),u)*step(u,vec2(1.)); return a.x*a.y; }
+        float card(vec2 q, vec2 c, vec2 s, vec2 cell){ vec2 u=(q-c)/s+.5; return texture2D(clouds,(clamp(u,0.,1.)+cell)*.5).r*box(u); }
+        vec3 moon(vec3 c, vec2 q, vec2 o, float r, float seed){ vec2 p=(q-o)/r; float d2=dot(p,p); if(d2>1.3) return c; vec3 n=vec3(p,sqrt(max(0.,1.-d2)));
+          float cr=texture2D(noise,p*(.17-.05*n.z)+seed).g, l=smoothstep(-.45,.95,dot(n,normalize(vec3(.45,-.35,.75))));
+          vec3 m=mix(mix(zenith,vec3(.16,.17,.30),.6),vec3(.56,.47,.50),l)*(.50+.62*smoothstep(.42,.86,cr)); return mix(c,m,(1.-smoothstep(.94,1.04,sqrt(d2)))*.94); }
+        void main(){
+          vec3 d=normalize(vD); float e=d.y, ahead=step(d.z,0.);
+          float az=pow(max(dot(normalize(d.xz),${SUN_H}),0.),2.5);
+          vec3 hz=hazeAt(d.xz), c=mix(mix(low,horizon,.3),horizon,az);
+          float wob=(texture2D(noise,vec2(abs(atan(d.x,-d.z))*.35,.3+e*.5)).r-.5)*.05; float h=e+wob*smoothstep(0.,.1,e);
+          c=mix(c,low,smoothstep(-.01,.105,h)); c=mix(c,mid,smoothstep(.07,.20,h)); c=mix(c,zenith,smoothstep(.16,.38,h));
+          float s=max(dot(d,sunDir),0.); c+=sunC*(pow(s,26.)*.20+pow(s,220.)*.30)*(.35+.65*k.x)*(1.-k.w);
+          float disc=smoothstep(.99885,.99905,s); c=mix(c,vec3(1.25,1.02,.52),disc*k.x);
+          // cards live on a plane one unit ahead; the half of the sky behind the camera repeats them, without sun and hive
+          vec2 q=vec2(d.x,d.y*1.)/max(abs(d.z),.02); if(ahead<.5) q.x=-q.x; float sx=clamp(aspect/1.35,.42,1.), sz=mix(.45,1.,sx);
+          vec2 g=q*46.; vec2 id=floor(g); float rs=hash(id); vec2 sp=(fract(g)-.5)-(vec2(hash(id+7.),hash(id+3.))-.5)*.7;
+          c+=vec3(.75,.9,1.)*step(.86,rs)*smoothstep(.075,.0,length(sp))*(.55+.45*sin(time*1.7+rs*90.))*smoothstep(.12,.3,e)*k.z*1.1*(.4+rs);
+          c+=vec3(.05,.62,.58)*k.w*ahead*(exp(-dot((q-vec2(0.,.17))*vec2(1.7,2.6),(q-vec2(0.,.17))*vec2(1.7,2.6))*3.2)*.95);
+          c=moon(c,q,vec2(-.274*sx,.292),.037*sz,.1); c=moon(c,q,vec2(-.274*sx+.062*sz,.292-.012*sz),.0135*sz,.6);
+          { vec2 u=(q-vec2(.475*sx,.250))/(vec2(.54,.31)*sz)+.5, ux=dFdx(u), uy=dFdy(u); if(box(u)>0.){ vec4 t=textureGrad(planet,u,ux,uy); float dark=smoothstep(.02,.26,dot(t.rgb,vec3(.4,.5,.1)));
+              float lum=dot(t.rgb,vec3(.4,.5,.1)); vec3 pc=mix(t.rgb,vec3(lum)*vec3(1.35,.92,.80),.5); c=mix(c,pc*.86,t.a*mix(.16,.66,dark)); } }
+          float dr=time*.0011; float cl=card(q,vec2(-.02+dr,.215),vec2(.42,.055),vec2(0.,0.))*.8+card(q,vec2(.20+dr*.7,.165),vec2(.36,.045),vec2(1.,0.))+card(q,vec2(-.52+dr*.8,.175),vec2(.55,.07),vec2(0.,1.))*.8
+            +card(q,vec2(.70+dr*.5,.115),vec2(.5,.05),vec2(1.,1.))*.8+card(q,vec2(-.22+dr*.6,.118),vec2(.34,.035),vec2(1.,0.))*.7;
+          c=mix(c,cloud+sunC*.12*az,min(.8,cl*.85));
+          // hive: grows out of the haze with the threat
+          float th=k.y; { float W=.14+.92*th; vec2 u=(q-vec2(0.,-.055))/vec2(W,W*.4125)+vec2(.5,0.), ux=dFdx(u), uy=dFdy(u); if(th>.01&&ahead>.5&&box(u)>0.){ vec4 t=textureGrad(hive,u,ux,uy);
+              float hot=smoothstep(.10,.40,t.r-t.g*1.6)*smoothstep(.3,.6,t.b); vec3 body=mix(t.rgb*vec3(.62,.42,.95),hz,mix(.42,.22,th)); body=mix(body,hz,smoothstep(.42,.0,u.y)*.75);
+              body+=vec3(1.5,.10,.85)*hot*(.75+.25*sin(time*1.9))*(.6+.8*th); c=mix(c,body,t.a*smoothstep(0.,.14,th)*.94);
+              vec2 hp=(q-vec2(0.,-.055+W*.4125*.555))/W; c+=vec3(1.,.08,.6)*exp(-dot(hp,hp)*260.)*(.35+.12*sin(time*1.9))*th; } }
+          c=mix(c,hz,smoothstep(.035,-.045,e)*.92); c=mix(c,mix(mistDark,mistLit,.45),smoothstep(-.09,-.2,e));
+          gl_FragColor=vec4(c,1.); }`,
+    }));
+    this.dome.renderOrder = 50; this.dome.frustumCulled = false; // last of the opaque objects, so hidden sky costs nothing
+
+    // mist: a rolling opaque sheet, a torn veil above it, and soft puffs drifting past the pedestals
+    const disc = polar(4, 330, 46, 96);
+    const MIST = /* glsl */`uniform sampler2D noise; uniform float time,scroll;
+      float roll(vec2 p){ return texture2D(noise,p*.0115+time*.0012).g*.62+texture2D(noise,p.yx*.031-time*.002).g*.28+texture2D(noise,p*.0047).r*.25; }`;
+    const sheetV = (y: number, amp: number) => `${BEND_PARS} ${MIST} varying vec3 vW; void main(){ vec3 w=position+vec3(cameraPosition.x,0.,cameraPosition.z); w.y=${y.toFixed(2)}+(roll(vec2(w.x,w.z-scroll))-.6)*${amp.toFixed(2)}; vW=w; vec4 mvPosition=viewMatrix*vec4(w,1.); ${BEND_APPLY} gl_Position=projectionMatrix*mvPosition; }`;
+    const sheet = new THREE.Mesh(disc, new THREE.ShaderMaterial({ uniforms: U, fog: false, vertexShader: sheetV(-9.2, 5.5), fragmentShader: /* glsl */`varying vec3 vW; uniform vec3 mistLit,mistDark,sunC; uniform float fogFar; ${MIST} ${HAZE}
+      void main(){ vec2 p=vec2(vW.x,vW.z-scroll), v=vW.xz-cameraPosition.xz; float d=length(v);
+        float n=roll(p), g=n-roll(p+vec2(.75,-2.2)), f=texture2D(noise,p*.085+time*.004).g-.6;
+        float lit=clamp((n-.62)*1.3+.40+g*1.7*smoothstep(70.,12.,d)+f*.42*smoothstep(120.,20.,d),0.,1.); vec3 c=mix(mistDark,mistLit,smoothstep(.05,.95,lit));
+        float az=pow(max(dot(v/d,${SUN_H}),0.),6.); c+=sunC*pow(lit,3.)*az*.12;
+        c=mix(c,hazeAt(v),smoothstep(35.,fogFar*.95,d)*.93); gl_FragColor=vec4(c,1.); }` }));
+    sheet.renderOrder = 49;
+    this.veil = new THREE.Mesh(disc, new THREE.ShaderMaterial({ uniforms: U, fog: false, transparent: true, depthWrite: false, vertexShader: sheetV(-5.6, 2.2), fragmentShader: /* glsl */`varying vec3 vW; uniform vec3 mistLit,mistDark,sunC; uniform float fogFar; ${MIST} ${HAZE}
+      void main(){ vec2 p=vec2(vW.x+time*.7,vW.z-scroll+time*.35), v=vW.xz-cameraPosition.xz; float d=length(v);
+        float n=texture2D(noise,p*.0165).r*.62+texture2D(noise,p.yx*.043+time*.003).g*.38; float a=smoothstep(.47,.74,n)*.62*smoothstep(9.,24.,d)*smoothstep(230.,120.,d);
+        vec3 c=mix(mix(mistDark,mistLit,.55+n*.5),hazeAt(v),smoothstep(30.,fogFar*.9,d)*.85); gl_FragColor=vec4(c,a); }` }));
+    this.veil.renderOrder = -9;
+
+    const M = 88, ig = new THREE.InstancedBufferGeometry(); const base = new THREE.PlaneGeometry(1, 1); ig.index = base.index; ig.attributes.position = base.attributes.position; ig.attributes.uv = base.attributes.uv; ig.instanceCount = M;
+    let sd = 77; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647; const a = new Float32Array(M * 4), b = new Float32Array(M * 2);
+    for (let i = 0; i < M; i++) { const far = rnd(); a.set([(i % 2 ? 1 : -1) * (11 + far * 40), -7.0 + rnd() * 2.4 + far * 0.8, i / M * 280, 11 + far * 14 + rnd() * 5], i * 4); b.set([rnd(), 0.5 + rnd() * 0.35], i * 2); }
+    ig.setAttribute('a', new THREE.InstancedBufferAttribute(a, 4)); ig.setAttribute('b', new THREE.InstancedBufferAttribute(b, 2));
+    this.puffs = new THREE.Mesh(ig, new THREE.ShaderMaterial({ uniforms: U, fog: false, transparent: true, depthWrite: false,
+      vertexShader: /* glsl */`${BEND_PARS} attribute vec4 a; attribute vec2 b; uniform float time,scroll; varying vec2 vUv; varying vec4 vI; varying vec3 vW;
+        void main(){ float z=mod(a.z+scroll,280.)-140.; vec3 w=vec3(a.x+sin(time*.11+b.x*40.)*2.5,a.y+sin(time*.23+b.x*20.)*.35,z); vec4 mvPosition=viewMatrix*vec4(w,1.); vW=w; ${BEND_APPLY}
+          float d=-mvPosition.z; mvPosition.xy+=position.xy*a.w*vec2(1.,.46); vUv=uv; vI=vec4(b,smoothstep(7.,22.,d)*smoothstep(135.,95.,abs(z)),d); gl_Position=projectionMatrix*mvPosition; }`,
+      fragmentShader: /* glsl */`varying vec2 vUv; varying vec4 vI; varying vec3 vW; uniform sampler2D noise; uniform float time,fogFar; uniform vec3 mistLit,mistDark; ${HAZE}
+        void main(){ vec2 p=vUv*2.-1.; float n=texture2D(noise,vUv*vec2(.42,.22)+vI.x*7.+time*.004).g; float r=1.-smoothstep(.15,1.,length(p*vec2(1.,1.08))+(.62-n)*1.1); r*=smoothstep(1.,.62,length(p)); float al=r*vI.y*vI.z*1.35; if(al<.004) discard;
+          vec3 c=mix(mistDark,mistLit,clamp(.05+vUv.y*1.25+(n-.62)*1.5,0.,1.45)); c=mix(c,hazeAt(vW.xz-cameraPosition.xz),smoothstep(25.,fogFar*.9,vI.w)*.85); gl_FragColor=vec4(c,al); }` }));
+    this.puffs.renderOrder = -8;
+
+    const E = 110, eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.BufferAttribute(Float32Array.from({ length: E * 3 }, rnd), 3));
+    this.embers = new THREE.Points(eg, new THREE.ShaderMaterial({ uniforms: U, fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: /* glsl */`uniform float time,scroll,px,embers; varying float vA; void main(){ vec3 r=position; float t=time*(.35+r.x*.4)+r.y*30.; vec3 w=vec3((r.x-.5)*46.+sin(t*.9+r.z*30.)*1.6,mod(r.y*15.+time*(.5+r.z*.9),15.)-2.,mod(r.z*70.+scroll*.6,70.)-62.);
+          vec4 m=viewMatrix*vec4(w,1.); gl_Position=projectionMatrix*m; gl_PointSize=clamp(px*(.05+.07*r.y)/max(1.,-m.z),1.5,px*.012); vA=embers*(.45+.55*sin(t*5.+r.x*40.))*smoothstep(-2.,1.,w.y)*smoothstep(13.,9.,w.y)*smoothstep(3.,9.,-m.z); }`,
+      fragmentShader: `varying float vA; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(vec3(2.1,.85,.22)*smoothstep(.5,.1,d)*max(0.,vA),1.); }` }));
+    for (const m of [this.dome, sheet, this.veil, this.puffs, this.embers]) { m.frustumCulled = false; this.group.add(m); }
+  }
+  /** `simple` drops the veil and the puffs (low quality). */
+  setSimple(simple: boolean) { this.veil.visible = this.puffs.visible = !simple; }
+  resize(aspect: number, pixels: number) { this.u.aspect.value = aspect; this.u.px.value = pixels; }
+  apply(m: MoodState, threat: number) {
+    const u = this.u, c = m.c, n = m.n;
+    for (const i of ['zenith', 'mid', 'low', 'horizon', 'cloud', 'mistLit', 'mistDark'] as const) u[i].value.copy(c[i]);
+    u.uHaze.value.copy(c.haze); u.sunC.value.copy(c.sun); u.k.value.set(n.disc, threat, n.stars, n.aura); u.embers.value = n.embers; this.embers.visible = n.embers > 0.01; u.fogFar.value = n.fogFar;
+    const g = c.horizon.clone().lerp(c.haze, 0.25); glowU.x = g.r; glowU.y = g.g; glowU.z = g.b; glowU.w = 0.85;
+    const f = c.mistDark.clone().lerp(c.mistLit, 0.42); mistU.x = f.r; mistU.y = f.g; mistU.z = f.b;
+  }
+  update(time: number, scroll: number) { this.u.time.value = time; this.u.scroll.value = scroll; }
+}
+function blank() { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t as THREE.Texture; }
+/** Flat ring grid, dense near the middle, facing up. */
+function polar(r0: number, r1: number, rings: number, segs: number) {
+  const p: number[] = [], ix: number[] = [];
+  for (let i = 0; i <= rings; i++) { const r = r0 * (r1 / r0) ** (i / rings); for (let j = 0; j < segs; j++) { const a = (j + (i % 2) * 0.5) / segs * Math.PI * 2; p.push(Math.sin(a) * r, 0, Math.cos(a) * r); } }
+  for (let i = 0; i < rings; i++) for (let j = 0; j < segs; j++) { const k = (j + 1) % segs, o = i * segs, q = o + segs; if (i % 2) ix.push(o + j, q + j, q + k, o + j, q + k, o + k); else ix.push(o + j, q + j, o + k, o + k, q + j, q + k); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); return g;
+}
