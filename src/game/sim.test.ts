@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { Sim, type SimEvent } from './sim.ts';
+import { DIFFICULTIES, TEMPO } from './difficulty.ts';
 import { Bot } from './bot.ts';
 import { BOSS_LOOP, build, DEMO, parseRows } from './level.ts';
 
 const rng = (s: number) => () => (s = (s * 16807) % 2147483647) / 2147483647;
-export function play(skill: number, seed = 1, opts: { greedy?: boolean; assist?: number; fps?: number } = {}) {
-  const sim = new Sim(); sim.assist = opts.assist ?? 0; const bot = new Bot(sim, skill, opts.greedy ?? false, rng(seed));
+export function play(skill: number, seed = 1, opts: { greedy?: boolean; assist?: number; fps?: number; tempo?: number } = {}) {
+  const sim = new Sim(); if (opts.tempo) { sim.tempo = opts.tempo; sim.reset(); } sim.assist = opts.assist ?? 0; const bot = new Bot(sim, skill, opts.greedy ?? false, rng(seed));
   const ev: (SimEvent & { at: number })[] = []; const dt = 1 / (opts.fps ?? 60); let t = 0;
   while (sim.phase !== 'won' && t < 400) { bot.update(dt); sim.update(dt); t += dt; ev.push(...sim.events.map(e => ({ ...e, at: sim.world }))); sim.events.length = 0; }
   return { sim, ev, t };
@@ -47,6 +48,14 @@ describe('raza', () => {
 });
 describe('pacing', () => {
   const gaps = (rows: string[], bpm: number) => { const at = rows.map((r, i) => (/[hHgGbBsP]/.test(r) ? i : -1)).filter(i => i >= 0); return at.slice(1).map((v, i) => (v - at[i]) * 60 / bpm); };
+  it('every difficulty can be won cleanly, and only the speed differs', () => {
+    const time: number[] = [];
+    for (const d of DIFFICULTIES) for (const assist of [0, 0.16]) { const r = play(1, 1, { tempo: TEMPO[d], assist }); expect(r.sim.hits, d).toBe(0); expect(r.sim.phase).toBe('won'); if (!assist) time.push(r.t); }
+    console.log('level seconds', time.map(x => x.toFixed(0)).join(' ')); expect(time[0]).toBeGreaterThan(time[1] * 1.08); expect(time[1]).toBeGreaterThan(time[2] * 1.08);
+  });
+  it('the last stretch before the queen is no denser than her own fight', () => {
+    const s = DEMO.find(x => x.name === 'Furtuna')!, g = gaps(parseRows(s.rows), s.bpm); expect(Math.min(...g)).toBeGreaterThan(1.3); expect(g.reduce((a, b) => a + b) / g.length).toBeGreaterThan(1.7);
+  });
   it('the finale leaves room to breathe', () => {
     const g = gaps(BOSS_LOOP.flatMap(parseRows), 132); console.log('boss gaps s', g.map(x => x.toFixed(2)).join(' ')); expect(Math.min(...g)).toBeGreaterThan(1.3); expect(g.reduce((a, b) => a + b) / g.length).toBeGreaterThan(1.7);
     for (const s of DEMO) { const q = gaps(parseRows(s.rows), s.bpm); if (q.length) console.log(s.name, 'avg gap', (q.reduce((a, b) => a + b) / q.length).toFixed(2), 'min', Math.min(...q).toFixed(2)); }
@@ -57,7 +66,7 @@ describe('mechanics', () => {
     const s = only('... ... .h. ... ... ... .P. ... ... ... .P. ...'); until(s, () => s.phase === 'dead'); expect(s.hits).toBe(3);
     until(s, () => s.phase === 'run'); expect(s.hearts).toBe(3); expect(s.world).toBeLessThan(0.2);
   });
-  it('jump clears a hurdle, slide clears a gate, wrong verb hurts', () => {
+  it('jump clears acid, slide clears a maw, wrong verb hurts', () => {
     for (const [c, a, hits] of [['h', 'jump', 0], ['g', 'duck', 0], ['h', 'duck', 1], ['g', 'jump', 1]] as const) {
       const s = only(`... ... .${c}. ... ... ... ... ...`); until(s, () => s.world > 1.6); s.action(a); until(s, () => s.world > 3); expect(s.hits, c + a).toBe(hits);
     }

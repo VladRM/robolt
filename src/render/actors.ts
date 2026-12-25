@@ -4,6 +4,7 @@ import type { Entity, Sim } from '../game/sim.ts';
 import { T } from '../game/tuning.ts';
 import { meshesOf, type Assets } from './assets.ts';
 import { build } from '../game/level.ts';
+import { acidTime, boil, BUBBLES, makeAcid } from './acid.ts';
 import { contactShadow, patch, rim, softBlob } from './materials.ts';
 
 type Parts = Record<string, THREE.Object3D | undefined>;
@@ -11,12 +12,12 @@ interface View { o: THREE.Object3D; key: string; parts: Parts; base: Record<stri
 /** Something that has left the simulation but still has a last act to play. */
 interface Ghost { v: View; kind: string; by: string; t: number; len: number; x: number; y: number; z: number; side: number; sx: number }
 const add = (c: string, k = 1) => new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-const PARTS = ['body', 'head', 'snout', 'wingL', 'wingR', 'ring', 'tail', 'legL1', 'legL2', 'legL3', 'legR1', 'legR2', 'legR3', 'legL', 'legR', 'armL', 'armR'];
+const PARTS = ['body', 'head', 'snout', 'wingL', 'wingR', 'ring', 'tail', 'legL1', 'legL2', 'legL3', 'legR1', 'legR2', 'legR3', 'legL', 'legR', 'armL', 'armR', 'jaw', 'tendL', 'tendR', ...BUBBLES];
 const QUEEN = ['body', 'head', 'jaw', 'wingL', 'wingR', 'clawL', 'clawR', 'abdomen', 'muzzle', 'hornL', 'hornR', 'fingL', 'fingR', 'thumbL', 'thumbR'];
 const WHITE = new THREE.Color('#ffffff'), PINK_RIM = '#FF5FC0', TEAL_RIM = '#35E6E0', QUEEN_Y = 7, QUEEN_S = 1.3;
 /** contact patch [width, depth, opacity] */
 const CLOSED = build().closed;
-const CONTACT: Record<string, [number, number, number]> = { hurdle: [2.7, 1.3, 0.6], gate: [2.8, 1.2, 0.5], pillar: [3.0, 2.6, 0.72], hive_wall: [3.2, 2.2, 0.72], beetle: [2.5, 2.0, 0.7], spitter: [1.5, 1.3, 0.42], brute: [2.9, 2.2, 0.75], shot: [1.3, 1.3, 0.4] };
+const CONTACT: Record<string, [number, number, number]> = { maw: [2.8, 1.2, 0.5], pillar: [3.0, 2.6, 0.72], hive_wall: [3.2, 2.2, 0.72], beetle: [2.5, 2.0, 0.7], spitter: [1.5, 1.3, 0.42], brute: [2.9, 2.2, 0.75], shot: [1.3, 1.3, 0.4] };
 const DEATH: Record<string, number> = { beetle: 0.6, spitter: 0.65, brute: 0.85 };
 const rot = (o: THREE.Object3D | undefined, x: number, y: number, z: number) => { if (o) o.rotation.set(x, y, z); };
 const materialsOf = (o: THREE.Object3D) => { const r = new Set<THREE.Material>(); o.traverse((m: any) => { if (m.isMesh) for (const x of [m.material].flat()) r.add(x); }); return r; };
@@ -29,7 +30,8 @@ export class Actors {
   queen: THREE.Object3D; private qp: Record<string, THREE.Object3D | undefined> = {}; private qMats: { m: THREE.MeshStandardMaterial; c: THREE.Color; e: number; horn: boolean; base: THREE.Color }[] = []; private heat = { value: 0.3 }; private fire = 0; private wound = 0; muzzle = new THREE.Vector3();
   constructor(private scene: THREE.Scene, private track: THREE.Object3D, a: Assets) {
     const barrier = a.props.get('hive_wall'); if (barrier) this.src.hive_wall = barrier;
-    for (const k of ['hurdle', 'gate', 'pillar']) this.src[k] = a.props.get(k) ?? this.standIn(k);
+    for (let i = 0; i < 4; i++) this.src['acid' + i] = makeAcid(i);
+    for (const k of ['maw', 'pillar']) this.src[k] = a.props.get(k) ?? this.standIn(k);
     this.src.beetle = a.beetle; this.src.spitter = a.spitter; this.src.brute = a.brute; this.src.shot = this.makeShot(); this.src.battery = this.makeBattery();
     // each creature's GLB owns its materials, so the edge light is set once here and shared by every copy
     for (const k of ['beetle', 'spitter', 'brute']) for (const m of materialsOf(this.src[k])) if (!/eye|core|shot|bioGlow|wing|ink/.test(m.name)) rim(m, PINK_RIM, k === 'brute' ? 0.9 : 0.75, 2.5);
@@ -52,7 +54,7 @@ export class Actors {
   }
   /** Rough shape with the right footprint, only seen if a model file lacks this obstacle. */
   private standIn(k: string) {
-    const [h, y] = k === 'hurdle' ? [0.7, 0.35] : k === 'gate' ? [0.8, 1.6] : [2.4, 1.2]; const g = new THREE.Group();
+    const [h, y] = k === 'maw' ? [0.8, 1.6] : [2.4, 1.2]; const g = new THREE.Group();
     const m = new THREE.Mesh(new THREE.BoxGeometry(2, h, k === 'pillar' ? 1.2 : 0.5).translate(0, y, 0), new THREE.MeshStandardMaterial({ color: '#6B1FA8', emissive: '#FF3DC8', emissiveIntensity: 0.25, roughness: 0.4 })); m.castShadow = true; g.add(m); return g;
   }
   private makeShot() {
@@ -71,15 +73,16 @@ export class Actors {
     for (const n of PARTS) { const c = o.getObjectByName(n); if (c) { v.parts[n] = c; v.base[n] = c.position.clone(); } }
     this.track.add(o); const p = this.patches[key]; if (p) { v.shadow = p.clone(); this.track.add(v.shadow); } return v;
   }
-  private get(e: Entity): View {
+  private get(e: Entity, sim: Sim): View {
     let v = this.live.get(e.id); if (v) return v;
-    const key = e.kind === 'pillar' && this.src.hive_wall && CLOSED.has(e.beat) ? 'hive_wall' : e.kind;
+    const key = e.kind === 'pillar' && this.src.hive_wall && CLOSED.has(e.beat) ? 'hive_wall' : e.kind === 'acid' ? 'acid' + (this.wet(sim, e, -1) + this.wet(sim, e, 1) * 2) : e.kind;
     v = this.pool[key]?.pop() ?? this.make(key);
     v.o.visible = true; v.o.rotation.set(0, 0, 0); v.o.scale.setScalar(1);
     for (const n in v.parts) { const p = v.parts[n]!; p.position.copy(v.base[n]); p.rotation.set(0, 0, 0); p.scale.setScalar(1); }
     if (v.shadow) { v.shadow.visible = true; v.shadow.scale.setScalar(1); }
     this.live.set(e.id, v); return v;
   }
+  private wet(sim: Sim, e: Entity, side: number) { return sim.entities.some(o => o.kind === 'acid' && o.beat === e.beat && o.lane === e.lane + side) ? 1 : 0; }
   private retire(v: View) { v.o.visible = false; if (v.shadow) v.shadow.visible = false; (this.pool[v.key] ??= []).push(v); }
   /** Keeps the shadow on the road below a view; it tightens with height. */
   private ground(v: View, x: number, z: number, h: number) { if (!v.shadow) return; v.shadow.position.set(x, 0.02, z); v.shadow.scale.setScalar(Math.max(0.01, 1 - Math.max(0, h) * 0.22)); }
@@ -112,7 +115,7 @@ export class Actors {
     }
   }
   update(sim: Sim, dt: number, time: number) {
-    const stamp = ++this.frame; let n = 0, bi = 0, bossShot = 9; const boss = sim.boss, fight = boss?.state === 'fight'; const beatPulse = Math.pow(1 - (sim.world % 1), 3);
+    acidTime(time); const stamp = ++this.frame; let n = 0, bi = 0, bossShot = 9; const boss = sim.boss, fight = boss?.state === 'fight'; const beatPulse = Math.pow(1 - (sim.world % 1), 3);
     for (const e of sim.entities) {
       if (e.state === 'dead') { const v = this.live.get(e.id); if (v && DEATH[e.kind] && e.deadBy !== 'got') this.die(e, v); continue; } const rel = e.d - sim.dist; if (rel > 118) continue;
       if (e.kind === 'orb') {
@@ -122,7 +125,13 @@ export class Actors {
       }
       if (e.kind === 'shot' && !e.fired) { if (e.src === 'boss') bossShot = Math.min(bossShot, e.beat - 2.6 - sim.world); continue; }
       if (e.kind === 'shot' && e.src === 'boss' && !this.live.has(e.id)) this.fire = 1;
-      const v = this.get(e); v.stamp = stamp; const o = v.o, P = v.parts; o.position.set(e.x, e.y, -e.d);
+      const v = this.get(e, sim); v.stamp = stamp; const o = v.o, P = v.parts; o.position.set(e.x, e.y, -e.d);
+      if (e.kind === 'acid') boil(P, time, e.beat + e.lane);
+      else if (e.kind === 'maw') { // breathes from afar, then gapes and snaps as he comes under
+        const ph = time * 2.6 + e.beat + e.lane * 1.7, near = THREE.MathUtils.clamp(1 - (rel - 3) / 16, 0, 1), snap = Math.max(0, Math.sin(time * 13 + e.lane * 2)) ** 3 * near;
+        if (P.jaw) { P.jaw.position.y = v.base.jaw.y + 0.06 + near * 0.08 - snap * 0.06; P.jaw.rotation.x = Math.sin(ph) * 0.05 - 0.04 - near * 0.14 + snap * 0.16; }
+        rot(P.tendL, Math.sin(ph * 1.7) * 0.2, 0, Math.sin(ph * 1.3) * 0.22); rot(P.tendR, Math.sin(ph * 1.5 + 2) * 0.2, 0, Math.sin(ph * 1.2 + 1) * 0.22);
+      }
       if (e.kind === 'beetle' || e.kind === 'spitter') {
         const ph = time * 11 + e.beat * 2, hop = Math.abs(Math.sin(sim.world * Math.PI + (e.kind === 'spitter' ? 1 : 0)));
         if (e.state === 'fly') { o.rotation.set(-e.t * 19, Math.sin(e.id) * e.t * 6, e.t * 5); o.scale.setScalar(Math.max(0.9, 1.35 - e.t * 2)); if (P.wingL) P.wingL.rotation.y = -0.9; if (P.wingR) P.wingR.rotation.y = 0.9; o.position.y += 0.4; }

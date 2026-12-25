@@ -1,11 +1,12 @@
 /**
  * Who is playing. Each player keeps their own body calibration, their own way of doing the two-handed moves and their
- * own best score. Everything lives in this browser's localStorage: a few numbers per player, never a picture.
+ * own difficulty, with a best score for each. Everything lives in this browser's localStorage: a few numbers per player, never a picture.
  */
+import { DIFFICULTIES, type Difficulty } from './game/difficulty.ts';
 import type { Calibration, Moves } from './input/body/gestures.ts';
 
 export interface Player {
-  id: string; name: string; /** Index into COLORS. */ color: number; best: number;
+  id: string; name: string; /** Index into COLORS. */ color: number; difficulty: Difficulty; /** One record per difficulty: they are not comparable. */ best: Record<Difficulty, number>;
   /** Standing position and size from the last calibration. */ body: Calibration | null;
   /** How this player pushes and crosses their arms; null until they have shown it. */ moves: Moves | null;
 }
@@ -18,6 +19,8 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 const all = (o: unknown, keys: string[]): boolean => !!o && typeof o === 'object' && keys.every(k => num((o as Record<string, unknown>)[k]));
 const okBody = (c: unknown): Calibration | null => all(c, ['cx', 'ys', 'yh', 'u']) && (c as Calibration).u > 0.05 ? c as Calibration : null;
 const okMoves = (m: unknown): Moves | null => { const q = m as Moves | null, k = ['rise', 'gap', 'level', 'y']; return q && all(q.ultra, k) && all(q.shield, k) ? q : null; };
+/** Before difficulties existed the game ran at today's hard speed, so a single number is a hard record. */
+const okBest = (b: unknown): Record<Difficulty, number> => { const o = (num(b) ? { hard: b } : b ?? {}) as Record<string, unknown>, g = (k: Difficulty) => num(o[k]) ? o[k] : 0; return { easy: g('easy'), normal: g('normal'), hard: g('hard') }; };
 const cleanName = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
 const id = () => Math.random().toString(36).slice(2, 10);
 
@@ -25,7 +28,7 @@ function parse(raw: string | null): Data | null {
   try {
     const d = JSON.parse(raw ?? 'null') as Data | null; if (!d || !Array.isArray(d.list)) return null;
     const list = d.list.filter(p => p && typeof p.id === 'string' && typeof p.name === 'string').slice(0, MAX_PLAYERS)
-      .map(p => ({ id: p.id, name: cleanName(p.name) || 'Player', color: num(p.color) ? Math.abs(Math.floor(p.color)) % COLORS.length : 0, best: num(p.best) ? p.best : 0, body: okBody(p.body), moves: okMoves(p.moves) }));
+      .map(p => ({ id: p.id, name: cleanName(p.name) || 'Player', color: num(p.color) ? Math.abs(Math.floor(p.color)) % COLORS.length : 0, difficulty: DIFFICULTIES.includes(p.difficulty) ? p.difficulty : 'normal', best: okBest(p.best), body: okBody(p.body), moves: okMoves(p.moves) }));
     return list.length ? { list, active: list.some(p => p.id === d.active) ? d.active : list[0].id } : null;
   } catch { return null; }
 }
@@ -37,7 +40,7 @@ export class Players {
     if (known) { this.d = known; return; }
     // Scores and calibration from before there were players go to the first one.
     let body: Calibration | null = null; try { body = okBody(JSON.parse(get(OLD_BODY) ?? 'null')); } catch { /* damaged: start fresh */ }
-    const p: Player = { id: id(), name: firstName, color: 0, best: Number(get(OLD_BEST)) || 0, body, moves: null };
+    const p: Player = { id: id(), name: firstName, color: 0, difficulty: 'normal', best: okBest(Number(get(OLD_BEST)) || 0), body, moves: null };
     this.d = { active: p.id, list: [p] };
   }
   get list(): readonly Player[] { return this.d.list; }
@@ -49,7 +52,7 @@ export class Players {
   add(name: string): Player | null {
     const n = cleanName(name); if (!n || this.full) return null;
     const used = this.d.list.map(p => p.color), color = COLORS.findIndex((_, i) => !used.includes(i));
-    const p: Player = { id: id(), name: n, color: Math.max(0, color), best: 0, body: null, moves: null };
+    const p: Player = { id: id(), name: n, color: Math.max(0, color), difficulty: this.active.difficulty, best: okBest(0), body: null, moves: null };
     this.d.list.push(p); this.d.active = p.id; this.commit(); return p;
   }
   rename(pid: string, name: string) { const n = cleanName(name), p = this.d.list.find(q => q.id === pid); if (n && p && p.name !== n) { p.name = n; this.commit(); } }
@@ -57,7 +60,7 @@ export class Players {
   remove(pid: string) { if (this.d.list.length < 2 || !this.d.list.some(p => p.id === pid)) return; this.d.list = this.d.list.filter(p => p.id !== pid); if (this.d.active === pid) this.d.active = this.d.list[0].id; this.commit(); }
   /** Forget how this player stands and moves, so the camera learns it again. */
   forgetBody(pid: string) { this.update(pid, { body: null, moves: null }); }
-  update(pid: string, patch: Partial<Pick<Player, 'best' | 'body' | 'moves'>>) { const p = this.d.list.find(q => q.id === pid); if (p) { Object.assign(p, patch); this.commit(); } }
+  update(pid: string, patch: Partial<Pick<Player, 'best' | 'difficulty' | 'body' | 'moves'>>) { const p = this.d.list.find(q => q.id === pid); if (p) { Object.assign(p, patch); this.commit(); } }
   private commit() { try { this.store?.setItem(STORE, JSON.stringify(this.d)); } catch { /* private mode: kept until the page closes */ } for (const f of this.subs) f(); }
 }
 const local = () => { try { return globalThis.localStorage ?? null; } catch { return null; } };

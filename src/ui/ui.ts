@@ -5,6 +5,7 @@ import { icons } from './icons.ts';
 import { guideCards } from './howto.ts';
 import { avatar, chipHtml, createPlayersDialog } from './players.ts';
 import { players } from '../players.ts';
+import { DIFFICULTIES, type Difficulty } from '../game/difficulty.ts';
 import { formatNumber as num, GAME_NAME, getLang, HERO_NAME, onLangChange, setLang, t, upper, type Lang, type TextKey } from '../i18n.ts';
 import type { ControlMode, HudState, Popup, RunResult, Ui, UiCallbacks } from '../contracts.ts';
 
@@ -161,7 +162,12 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     <div class="col">
       ${logo()}
       <p class="tag" data-t="menu.tag"></p>
-      <button type="button" class="who" aria-haspopup="dialog"></button>
+      <div class="whoRow">
+        <button type="button" class="who" aria-haspopup="dialog"></button>
+        <div class="diff" role="radiogroup" data-aria="difficulty.label">
+          ${DIFFICULTIES.map((d) => `<button type="button" role="radio" class="bDiff" data-diff="${d}" data-t="difficulty.${d}"></button>`).join('')}
+        </div>
+      </div>
       <div class="actions">
         <button class="btn primary bPlay">${icons.keys}<span class="lbl"><span class="dw" data-td="menu.play"></span><small data-t="menu.playSub"></small></span>${kc('Enter', true)}</button>
         <button class="btn secondary bBody">${icons.camera}<span class="lbl"><span class="dw" data-td="menu.body"></span><small data-t="menu.bodySub"></small></span></button>
@@ -263,10 +269,16 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     const p = players.active, chip = q(menu, '.who');
     chip.innerHTML = chipHtml(p, esc);
     chip.setAttribute('aria-label', t('players.chip', { name: p.name }));
-    q(menu, '.best b').textContent = num(p.best);
-    q(menu, '.best').hidden = p.best <= 0;
+    for (const b of menu.querySelectorAll<HTMLElement>('.bDiff')) {
+      const on = b.dataset.diff === p.difficulty;
+      b.setAttribute('aria-checked', String(on));
+      b.tabIndex = on ? 0 : -1; // one tab stop for the group; the arrows move inside it
+    }
+    const best = p.best[p.difficulty];
+    q(menu, '.best b').textContent = num(best);
+    q(menu, '.best').hidden = best <= 0;
     const name = results.querySelector('.recWho');
-    if (name) name.innerHTML = `${avatar(p, esc)}<span>${esc(p.name)}</span>`;
+    if (name) name.innerHTML = `${avatar(p, esc)}<span>${esc(p.name)}</span><span class="recDiff">${t(`difficulty.${p.difficulty}`)}</span>`;
   }
 
   // ───────────── modal overlays ("Cum te miști", "Who's playing?"), on top of the menu or the pause screen
@@ -360,6 +372,21 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     then?.();
   });
   for (const l of ['en', 'ro'] satisfies Lang[]) click(`.bLang[data-lang="${l}"]`, () => setLang(l));
+  const setDifficulty = (d: Difficulty) => players.update(players.active.id, { difficulty: d });
+  for (const d of DIFFICULTIES) click(`.bDiff[data-diff="${d}"]`, () => setDifficulty(d));
+  // the keys a radio group owns stay in it: they must not reach the menu shortcuts or the game
+  const diff = q(menu, '.diff');
+  const STEP: Record<string, number> = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
+  diff.addEventListener('keydown', (e) => {
+    const step = STEP[e.key];
+    if (!step && e.key !== 'Enter' && e.key !== ' ') return;
+    e.stopPropagation(); // Enter and Space still click the focused radio
+    if (!step || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    const n = DIFFICULTIES.length, d = DIFFICULTIES[(DIFFICULTIES.indexOf(players.active.difficulty) + step + n) % n];
+    setDifficulty(d);
+    q<HTMLButtonElement>(diff, `[data-diff="${d}"]`).focus();
+  });
   click('.bPause', () => cb.onPause());
   click('.bResume', () => cb.onResume());
   click('.bRestart', () => cb.onRestart());

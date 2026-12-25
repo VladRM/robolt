@@ -297,6 +297,15 @@
 .td .langs button[aria-pressed="true"] { color: var(--ink); background: linear-gradient(#FFE89A, var(--gold)); }
 .td .langs button:focus-visible { outline-offset: 2px; box-shadow: none; }
 
+/* ───────── difficulty: the language switch, but larger */
+.td .whoRow { display: flex; align-items: center; flex-wrap: wrap; gap: .7em .6em; }
+.td .diff { display: flex; flex: none; gap: .2em; padding: .2em; background: var(--glass); border: .14em solid var(--brass); border-radius: 2em; box-shadow: var(--inset), 0 0 0 .1em var(--ink), 0 .22em 0 .1em var(--ink); }
+.td .diff button { min-width: 4.2em; min-height: max(2.5em, 44px); padding: 0 .7em; color: var(--ivory); background: transparent; border: 0; border-radius: 2em; }
+.td .diff button[aria-checked="true"] { color: var(--ink); background: linear-gradient(#FFE89A, var(--gold)); }
+.td .diff button:focus-visible { outline-offset: 1px; box-shadow: none; }
+.td .recDiff, .td .plDiff { font-size: .85em; opacity: .7; }
+.td .recDiff::before { content: '· '; }
+
 /* ───────── players: menu chip, results name, "Who's playing?" */
 .td .av { display: grid; place-items: center; flex: none; width: 2em; height: 2em; border-radius: 50%; background: var(--c, var(--ivory)); color: var(--ink); font: 900 1em/1 var(--text); box-shadow: 0 0 0 .13em var(--ink), inset 0 -.2em 0 rgba(35,38,58,.2); }
 .td .who { display: flex; align-items: center; gap: .55em; align-self: flex-start; flex: none; max-width: 100%; min-height: max(2.7em, 44px); padding: .25em .9em .25em .35em; color: var(--ivory); background: var(--glass); border: .14em solid var(--brass); border-radius: 2em; box-shadow: var(--inset), 0 0 0 .1em var(--ink), 0 .22em 0 .1em var(--ink); }
@@ -433,7 +442,7 @@
   .td .tag { text-align: center; }
   .td .menu .actions { margin-top: auto; }
   .td .best { align-self: center; }
-  .td .who { align-self: center; }
+  .td .whoRow { justify-content: center; }
   .td .legend { font-size: .9em; }
 
   .td .score { font-size: 2.4em; }

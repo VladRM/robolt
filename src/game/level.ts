@@ -1,14 +1,14 @@
 import { BEAT_LEN, type Lane, type MusicSection } from '../contracts.ts';
 import { T } from './tuning.ts';
 
-export type Kind = 'orb' | 'battery' | 'hurdle' | 'gate' | 'pillar' | 'beetle' | 'spitter' | 'shot' | 'brute';
+export type Kind = 'orb' | 'battery' | 'acid' | 'maw' | 'pillar' | 'beetle' | 'spitter' | 'shot' | 'brute';
 export interface Spawn { kind: Kind; lane: Lane; beat: number; y?: number }
 export interface Section { name: string; music: MusicSection; bpm: number; checkpoint?: boolean; rows: string }
 
 /**
  * One row = one beat, three characters = left / middle / right lane.
  *  .  nothing        o  two orbs            P  pillar (go around)
- *  h  hurdle (jump)  H  hurdle + orb arc    g  gate (slide)   G  gate + low orbs
+ *  h  acid pool (jump)  H  the same + orb arc   g  maw (slide under)  G  the same + low orbs
  *  b  beetle (punch) s  spitter whose shot ARRIVES on this beat   T  energy cell: Raza ready at once
  *  B  Colossus: only the Raza breaks it. A row with no other way out needs a TTT at most 7 beats before.
  */
@@ -28,12 +28,13 @@ export const DEMO: Section[] = [
     ... ... .o. .o. | PsP ... .o. .o. | .o. PsP .o. .o. | o.. o.. sPP ...
     o.. .o. PPs ... | ..o .o. .s. .s. | .o. hHh ... ... | s.s ... .s. ...` },
   { name: 'Raza', music: 'mix', bpm: 128, checkpoint: true, rows: `
-    ... ... .o. .o. | TTT ... ... ... | ... PBP ... ... | .o. .o. o.. o.. | ... TTT ... ...
-    PbP TTT PPP ... | PBP ... .o. .o. | .o. ... ... ... ` },
+    ... ... .o. .o. | TTT ... ... ... | ... PBP ... ... | .o. hHh ... .o. | .o. PbP ... .o. | TTT ... ... ...
+    PPP ... .o. .o. | TTT ... ... ... | PBP ... .o. .o. | .o. ... ... ... ` },
+  // Every kind of trouble in turn, but one at a time: about 4 beats between answers, like the queen's loop.
   { name: 'Furtuna', music: 'mix', bpm: 130, checkpoint: true, rows: `
-    ... ... .o. .o. | hHh ... ... .o. | PbP ... ... .o. | .o. gGg ... ... | PsP ... .o. .o.
-    HPP ... ... bPP | b.. ... .o. .o. | PbP ... ... hHh | ... ..o ..o ... | PB. ... ..o .o.
-    .s. ... .o. .b. | ... ... gGg ... | .o. .o. ... ... ` },
+    ... ... .o. .o. | hHh ... ... .o. | PbP ... .o. .o. | .o. gGg ... ... | .o. PsP ... .o. | .o. HPP ... ...
+    o.. bPP ... .o. | .o. PbP ... ... | .o. hHh ... ..o | ..o PB. ... ..o | .o. .s. ... .o. | .o. gGg ... ...
+    .o. .o. ... ... ` },
   { name: 'Regina', music: 'boss', bpm: 132, checkpoint: true, rows: `
     ... ... ... ... | ... ... ... ... ` },
 ];
@@ -62,10 +63,10 @@ export function expand(rows: string[], startBeat: number, out: Spawn[]): void {
       if (c === 'o') { add('orb', beat, 0.95); add('orb', beat + 0.5, 0.95); }
       else if (c === 'P') add('pillar');
       else if (c === 'h' || c === 'H') {
-        add('hurdle');
+        add('acid');
         if (c === 'H') for (const o of [-0.5, -0.25, 0, 0.25, 0.5]) add('orb', beat + o, 0.95 + T.jumpHeight * (1 - (o / 0.66) ** 2) * 0.86);
       } else if (c === 'g' || c === 'G') {
-        add('gate');
+        add('maw');
         if (c === 'G') for (const o of [-0.4, 0, 0.4]) add('orb', beat + o, 0.5);
       } else if (c === 'b') add('beetle');
       else if (c === 'B') add('brute');

@@ -1,3 +1,4 @@
+import { TEMPO } from './game/difficulty.ts';
 import { players } from './players.ts';
 import './render/bend.ts';
 import * as THREE from 'three';
@@ -18,7 +19,7 @@ import { Stage } from './render/stage.ts';
 import { World } from './render/world.ts';
 
 const params = new URLSearchParams(location.search), DEV = import.meta.env.DEV;
-const best = () => players.active.best;
+const best = () => { const p = players.active; return p.best[p.difficulty]; };
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 async function boot() {
@@ -39,7 +40,7 @@ async function boot() {
   const learned: Record<string, number> = {};
   function menu() { mode = 'menu'; body?.stop(); body = null; bot = null; control = 'keys'; sim.reset(); sim.events.length = 0; world.showFinish(null); audio.setMuffle(0); audio.setSection('menu'); world.reset(); stage.setMood('city'); fx.ambient('city'); ui.showMenu(best()); }
   function start() {
-    void audio.unlock(); sim.reset(); world.reset(); sim.assist = control === 'camera' ? bodyAssist() : 0; swoop = mode === 'menu' || mode === 'calib' ? 0 : 0.55; mode = 'play'; world.showFinish(null);
+    void audio.unlock(); sim.tempo = TEMPO[players.active.difficulty]; sim.reset(); world.reset(); sim.assist = control === 'camera' ? bodyAssist() : 0; swoop = mode === 'menu' || mode === 'calib' ? 0 : 0.55; mode = 'play'; world.showFinish(null);
     audio.setMuffle(0); ui.showPlay(); ui.banner(tr('banner.start')); audio.sfx('count');
   }
   const bodyAssist = () => 0.16; // measured: a movement is recognised ~160-260 ms after it starts
@@ -56,7 +57,7 @@ async function boot() {
   function pause() { if (mode !== 'play' || sim.phase === 'won') return; mode = 'pause'; audio.setMuffle(1); ui.showPause(); }
   function resume() { if (mode !== 'pause') return; mode = 'play'; audio.setMuffle(0); ui.showPlay(); }
   function results() {
-    mode = 'results'; const b = best(), nb = sim.score > b; if (nb) players.update(players.active.id, { best: sim.score });
+    mode = 'results'; const b = best(), nb = sim.score > b; if (nb) { const p = players.active; players.update(p.id, { best: { ...p.best, [p.difficulty]: sim.score } }); }
     const orbs = Math.min(sim.orbs, sim.orbsTotal), stars = sim.deaths === 0 && sim.hits <= 1 && orbs > sim.orbsTotal * 0.8 ? 3 : sim.deaths <= 1 && sim.hits <= 5 ? 2 : 1;
     ui.showResults({ won: true, score: sim.score, best: Math.max(b, sim.score), newBest: nb, orbs, orbsTotal: sim.orbsTotal, smashed: Math.min(sim.smashed, sim.enemiesTotal), enemiesTotal: sim.enemiesTotal, maxCombo: sim.maxCombo, perfects: sim.perfects, hits: sim.hits, deaths: sim.deaths, stars });
   }
@@ -76,7 +77,7 @@ async function boot() {
   const popAt = (kind: Parameters<typeof ui.popup>[0], text: string, p: THREE.Vector3) => { tmp.copy(p).project(stage.camera); ui.popup(kind, text, THREE.MathUtils.clamp(tmp.x * 0.5 + 0.5, 0.12, 0.88), THREE.MathUtils.clamp(0.5 - tmp.y * 0.5, 0.2, 0.75)); };
   const VIOLET = ['#7b3fe4', '#4a1fa0', '#ff3da5', '#a77bff'], STONE = ['#3b2f45', '#5a4866', '#ff5a1f'], GOLD = ['#ffd23f', '#fff3c0', '#ffb52e'], CYAN = ['#7df3ff', '#ffffff', '#2fa8ff'];
   const snd = (n: Sfx, o?: { step?: number; pan?: number; gain?: number }) => audio.sfx(n, o);
-  function explode(e: Entity, big = 1) { fx.impact(e.kind === 'shot' ? 'shot' : e.kind === 'beetle' || e.kind === 'spitter' || (e.kind === 'pillar' && sim.level.closed.has(e.beat)) ? 'bug' : 'machine', at(e, 0.8), big); }
+  function explode(e: Entity, big = 1) { fx.impact(e.kind === 'shot' ? 'shot' : e.kind === 'beetle' || e.kind === 'spitter' || e.kind === 'maw' || (e.kind === 'pillar' && sim.level.closed.has(e.beat)) ? 'bug' : 'machine', at(e, 0.8), big); }
   function drain() {
     for (const ev of sim.events) switch (ev.type) {
       case 'orb': { const p = at(ev.e, 0); snd('orb', { step: Math.min(ev.streak, 14), pan: sim.lane * 0.25 }); fx.pickup(p); break; }
@@ -96,10 +97,10 @@ async function boot() {
       case 'parry': snd('parry'); hero.shieldHit(); if (ev.perfect) snd('perfect'); trauma = Math.max(trauma, 0.3); fx.ring(at(ev.e, 0), '#7df3ff', ev.perfect ? 3.4 : 2.6, 0.4); fx.spark(at(ev.e, 0), CYAN, ev.perfect ? 34 : 18, 18, 0.13, 2.6, 8); learned.shield = (learned.shield ?? 0) + 1; break;
       case 'deflect': snd('parry', { gain: 0.5 }); explode(ev.e); break;
       case 'near': snd('nearmiss'); popAt('near', tr('pop.near'), V(sim.x, 2.4, -1)); break;
-      case 'clear': if (ev.e.kind === 'hurdle') learned.jump = (learned.jump ?? 0) + 1; if (ev.e.kind === 'gate') learned.duck = (learned.duck ?? 0) + 1; break;
-      case 'points': if (ev.pts >= 100 && ev.e && ev.e.deadBy !== 'chain' && ev.e.deadBy !== 'beam' && (ev.e.kind !== 'shot' || ev.e.state === 'reflect') && !['hurdle', 'gate', 'pillar'].includes(ev.e.kind)) popAt(ev.e.state === 'reflect' ? 'parry' : 'good', `+${ev.pts}`, at(ev.e, 1.6)); break;
+      case 'clear': if (ev.e.kind === 'acid') learned.jump = (learned.jump ?? 0) + 1; if (ev.e.kind === 'maw') learned.duck = (learned.duck ?? 0) + 1; break;
+      case 'points': if (ev.pts >= 100 && ev.e && ev.e.deadBy !== 'chain' && ev.e.deadBy !== 'beam' && (ev.e.kind !== 'shot' || ev.e.state === 'reflect') && !['acid', 'maw', 'pillar'].includes(ev.e.kind)) popAt(ev.e.state === 'reflect' ? 'parry' : 'good', `+${ev.pts}`, at(ev.e, 1.6)); break;
       case 'mult': if (ev.up) { snd('multUp'); popAt('perfect', `×${ev.mult}!`, V(sim.x, 2.9, 0)); } break;
-      case 'hurt': snd('hurt'); ui.hurt(); trauma = 1; hurtFx = 1; hero.land(); explode(ev.e); break;
+      case 'hurt': snd('hurt'); ui.hurt(); trauma = 1; hurtFx = 1; hero.land(); if (ev.e.kind === 'acid') { fx.spark(V(sim.x, 0.3, 0), ['#b6f03a', '#6fb80a', '#e6ff8a'], 40, 13, 0.2); fx.ring(V(sim.x, 0.2, 0), '#a8e82e', 2.8, 0.45); } else explode(ev.e); break;
       case 'die': snd('die'); audio.setMuffle(1); fx.burst(V(sim.x, 1, 0), ['#fff3dc', '#ffb52e', '#ff4b3e'], 20, 9, 0.25); ui.banner(tr('tryAgain')); break;
       case 'respawn': audio.setMuffle(0); world.showFinish(null); snd('checkpoint'); swoop = 0.55; break;
       case 'section': { fx.ambient((['city', 'city', 'city', 'siege', 'siege', 'siege', 'hive'] as const)[ev.index]); stage.setMood(['city', 'city', 'city', 'siege', 'siege', 'siege', 'hive'][ev.index]); if (ev.index > 0 && ev.checkpoint && sim.phaseT > 0.5) { snd('checkpoint'); popAt('info', tr('pop.checkpoint'), V(0, 5.2, -6)); } break; }
@@ -118,7 +119,7 @@ async function boot() {
     sim.events.length = 0;
   }
   const HINTS: Record<string, [{ text: TextKey; key: string; icon: 'jump' | 'duck' | 'strike' | 'shield' }, string]> = {
-    hurdle: [{ text: 'hint.jump', key: '↑', icon: 'jump' }, 'jump'], gate: [{ text: 'hint.duck', key: '↓', icon: 'duck' }, 'duck'], beetle: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], spitter: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], shot: [{ text: 'hint.shield', key: 'D', icon: 'shield' }, 'shield'],
+    acid: [{ text: 'hint.jump', key: '↑', icon: 'jump' }, 'jump'], maw: [{ text: 'hint.duck', key: '↓', icon: 'duck' }, 'duck'], beetle: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], spitter: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], shot: [{ text: 'hint.shield', key: 'D', icon: 'shield' }, 'shield'],
   };
   let hintKey = '';
   function hints() {

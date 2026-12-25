@@ -26,14 +26,14 @@ export type SimEvent =
   | { type: 'mult'; mult: number; up: boolean }
   | { type: 'points'; pts: number; e: Entity | null };
 
-const HALF_DEPTH: Partial<Record<Kind, number>> = { hurdle: 0.3, gate: 0.3, pillar: 0.6, brute: 0.75, beetle: 0.6, spitter: 0.55 };
+const HALF_DEPTH: Partial<Record<Kind, number>> = { acid: 0.6, maw: 0.3, pillar: 0.6, brute: 0.75, beetle: 0.6, spitter: 0.55 };
 const SHOT_LEAD = 2.6, SPITTER_AHEAD = 2;
 
 export class Sim {
   level: Built;
   beat = 0;                 // music clock
   world = 0;                // gameplay clock in beats; lags `beat` during hit-stop, then catches up
-  time = 0; bpm = 120; rate = 1;
+  time = 0; bpm = 120; rate = 1; /** Difficulty: how fast the written level runs. */ tempo = 1;
   phase: 'run' | 'dead' | 'won' = 'run'; phaseT = 0;
   /** Extra forgiveness for slow inputs (seconds). Camera mode sets this. */
   assist = 0;
@@ -103,7 +103,7 @@ export class Sim {
     const S = this.level.sections;
     while (this.section + 1 < S.length && this.world >= S[this.section + 1].beat - 0.001) {
       this.section++;
-      const s = S[this.section]; this.bpm = s.bpm;
+      const s = S[this.section]; this.bpm = s.bpm * this.tempo;
       if (s.checkpoint && s.beat > this.cp.beat) {
         this.cp = { beat: s.beat, score: this.score, orbs: this.orbs, smashed: this.smashed, perfects: this.perfects };
         if (this.hearts < T.hearts) this.hearts++;
@@ -402,7 +402,7 @@ export class Sim {
         continue;
       }
 
-      const over = e.kind === 'hurdle' ? this.y < 0.5 : e.kind === 'gate' ? this.y + this.height > 1.15 : e.kind === 'pillar' || e.kind === 'brute' ? true : this.y < 1.25;
+      const over = e.kind === 'acid' ? this.y < 0.35 : e.kind === 'maw' ? this.y + this.height > 1.15 : e.kind === 'pillar' || e.kind === 'brute' ? true : this.y < 1.25;
       const touching = inX && over;
       if (!e.judged && (e.pend > 0 || (rel < hz && rel > -hz))) {
         if ((e.kind === 'beetle' || e.kind === 'spitter') && inX && this.airborne && this.vy < 0 && this.y > 0.35 && this.y < 1.7) {
@@ -429,7 +429,8 @@ export class Sim {
     if (this.invulnT > 0) return;
     if (this.mult > 1) this.events.push({ type: 'mult', mult: 1, up: false });
     this.hearts--; this.hits++; this.combo = 0; this.orbStreak = 0; this.invulnT = T.invuln + this.assist; this.hurtT = 0;
-    this.kill(e, 'hurt'); this.warp('hurt');
+    if (e.kind !== 'acid') this.kill(e, 'hurt'); // a pool stays where it is
+    this.warp('hurt');
     this.events.push({ type: 'hurt', hearts: this.hearts, e });
     if (this.hearts <= 0) { this.phase = 'dead'; this.phaseT = 0; this.deaths++; this.events.push({ type: 'die' }); }
   }

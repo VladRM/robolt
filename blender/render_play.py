@@ -27,6 +27,18 @@ for m in bpy.data.materials:  # show COLOR_0 as three.js does: base colour * ver
     a.layer_name = src["pillar"].data.color_attributes[0].name
     nt.links.new(a.outputs[0], mx.inputs[7])
     nt.links.new(mx.outputs[2], b.inputs["Base Color"])
+# the game's own tuning (tune() in src/render/assets.ts), so colours here match what the player sees
+for n, k in (("bio", (1.55, 1.5, .5)), ("bioDark", (1.55, 1.5, .5)), ("bioGlow", None), ("glowA", None)):
+    b = next(q for q in bpy.data.materials[n].node_tree.nodes if q.type == "BSDF_PRINCIPLED")
+    if k:
+        mx = b.inputs["Base Color"].links[0].from_node
+        i = next(i for i in (6, 7) if not mx.inputs[i].links)
+        mx.inputs[i].default_value = [q * w for q, w in zip(mx.inputs[i].default_value, k)] + [1]
+    elif n == "bioGlow":
+        b.inputs["Emission Color"].default_value = (.51, .07, .32, 1)
+        b.inputs["Emission Strength"].default_value = .42
+    else:
+        b.inputs["Emission Strength"].default_value = .9
 B = lambda p: Vector((p[0], -p[2], p[1]))
 live = []
 
@@ -36,6 +48,11 @@ def put(n, x=0, y=0, z=0, ry=0, mx=1):
     S.collection.objects.link(o)
     o.matrix_world = Matrix.Translation(B((x, y, z))) @ Matrix.Rotation(ry, 4, "Z") @ Matrix.Diagonal((mx, 1, 1, 1)) @ src[n].matrix_world
     live.append(o)
+    for c in src[n].children:  # hinged parts
+        k = c.copy()
+        S.collection.objects.link(k)
+        k.parent = o
+        live.append(k)
 
 
 def light(d, col, e, soft=.05):
@@ -79,20 +96,20 @@ def street(n=7):
         put("road_slab_b" if i % 3 == 1 else "road_slab", 0, 0, z)
         for s in (-1, 1):
             put("road_edge", s * 4.15, 0, z)
-            put("lamp" if i % 2 else "beacon", s * 4.15, .56, z - 2)
+            put("gearpost" if i % 2 else "beacon", s * 4.15, .56, z - 2)
 
 
 if not want or "game" in want:
     street()
-    put("pillar", -2.4, 0, -5); put("pillar", 2.4, 0, -5.5); put("hurdle", 0, 0, -9)
-    put("gate", -2.4, 0, -17); put("pillar", 2.4, 0, -22); put("hurdle", 2.4, 0, -14)
+    put("pillar", -2.4, 0, -5); put("pillar", 2.4, 0, -5.5)
+    put("maw", -2.4, 0, -17); put("maw", 0, 0, -9); put("pillar", 2.4, 0, -22)
     put("creep", 4.15, 0, -1.6); put("creep", -4.15, 0, -9, 0, -1); put("arch", 0, 0, -30)
     for i in range(4):
         put("orb", -1.2 + 1.2, .9, -1 - i * 1.8)
     shot("game", (0, 4, 6.3), (0, 1.2, -8), 59)
 if not want or "near" in want:
     street(3)
-    put("hurdle", -2.4, 0, -1); put("gate", 0, 0, -1); put("pillar", 2.4, 0, -1)
+    put("maw", 0, 0, -1); put("pillar", 2.4, 0, -1)
     put("pillar", -2.4, 0, -5); put("orb", 0, .9, 1.2); put("creep", 4.15, 0, -3)
     shot("near", (0, 3.2, 6), (0, .9, -1.5), 50)
 if not want or "close" in want:
@@ -104,6 +121,17 @@ if not want or "gates" in want:
     put("arch", 0, 0, -6); put("finish_gate", 0, 0, -22)
     shot("gates", (0, 4, 10), (0, 4, -8), 62)
 if not want or "side" in want:
-    put("road_slab"); put("pillar", -1.6, 0, 1, .9); put("pillar", 1.2, 0, 1, .9); put("gate", -1.6, 0, -2.6, 2.6); put("hurdle", 1.4, 0, -2, 2.6)
+    put("road_slab"); put("pillar", -1.6, 0, 1, .9); put("pillar", 1.2, 0, 1, .9); put("maw", -1.6, 0, -2.6, .5)
     put("creep", 4.6, 0, 0); put("road_edge", 4.6, 0, 0); put("finish_gate", 0, 0, -9)
     shot("side", (0, 3.4, 8), (.6, 1.4, 0), 50)
+if not want or "maw" in want:
+    street(3)
+    put("maw")
+    shot("maw_close", (2.6, 2.3, 4.6), (0, 1.35, 0), 38, 900, 700)
+    street(7)
+    for x in (-2.4, 0, 2.4):
+        put("maw", x, 0, -5)
+    shot("maw_row", (0, 4, 7), (0, 1.2, -8), 59, 1100, 720)
+    street(7)
+    put("maw", 0, 0, -23); put("hive_wall", 2.4, 0, -23)
+    shot("maw_far", (0, 4, 7), (0, 1.2, -8), 59, 1100, 720)

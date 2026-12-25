@@ -588,61 +588,6 @@ def beacon():
 
 
 # ---------------------------------------------------------------- obstacles
-def hurdle():
-    for sx in (-1, 1):
-        box("brass", (sx * .93, .105, 0), (.35, .21, .6), .06, 3)
-        box("brass", (sx * .93, .36, 0), (.25, .4, .4), .05)
-        box("shell", (sx * .93, .4, 0), (.31, .16, .46), .045)
-        box("brass", (sx * .93, .615, 0), (.35, .27, .5), .075, 3)
-        for sz in (-1, 1):
-            box("glowT", (sx * .93, .625, sz * .25), (.17, .075, .03), .012, 1)
-    box("shell", (0, .345, 0), (1.62, .44, .3), .06, 3)
-    box("brass", (0, .625, 0), (1.55, .11, .22), .045, 2)
-    for x in (-.4, .4):
-        box("brass", (x, .57, 0), (.12, .1, .2), .02, 1)
-    # recessed-looking hazard panel: dark board, amber slashes, brass frame lines
-    x0, x1, y0, y1 = -.68, .68, .205, .485
-    for sz in (0, PI):
-        with group(Matrix.Rotation(sz, 4, "Y")):
-            poly("dark", [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], .165, .04, .012, 1, .55, back=False)
-            win = [(x0 + .03, y0 + .03), (x1 - .03, y0 + .03), (x1 - .03, y1 - .03), (x0 + .03, y1 - .03)]
-            for i in range(-1, 6):
-                x = x0 + .02 + i * .27
-                q = dedupe(clip_poly([(x, y0), (x + .135, y0), (x + .135 + .2, y1), (x + .2, y1)], win))
-                if len(q) > 2:
-                    poly("hazard", q, .178, .03, .006, 1, back=False)
-    done("hurdle", True, .85)
-
-
-def gate():
-    global rng
-    rng = random.Random(9)
-    for sx in (-1, 1):
-        box("brass", (sx * 1.09, 1.1, -.03), (.09, 2.1, .12), .02, 1)
-        box("brass", (sx * 1.075, .06, -.03), (.15, .12, .34), .035)
-        box("brass", (sx * 1.0, 1.77, 0), (.3, .98, .54), .07, 3)
-        box("glowT", (sx * 1.0, 1.98, .265), (.09, .3, .03), .012, 1)
-    box("dark", (0, 1.72, -.02), (1.9, .78, .42), .06)
-    # cracked ivory cowl over the top
-    poly("shell", [(-.86, 2.28), (-.86, 1.98), (-.6, 1.9), (-.42, 1.99), (-.13, 2.0), (-.09, 2.28)], .27, .52, .045)
-    poly("shell", [(-.04, 2.28), (-.07, 1.99), (.2, 1.97), (.45, 2.02), (.62, 1.93), (.86, 1.98), (.86, 2.24), (.6, 2.28)], .27, .52, .045)
-    # chevrons: this way, down
-    for x in (-.52, 0, .52):
-        w, h, t = .19, .13, .1
-        poly("hazard", [(x - w, 1.9), (x, 1.9 - h), (x + w, 1.9), (x + w, 1.9 - t), (x, 1.9 - h - t), (x - w, 1.9 - t)], .235, .05, .014, 1)
-    # infested lower edge
-    cracks([(-.84, 1.33), (.84, 1.33), (.84, 1.62), (-.84, 1.62)], .15, .05, .25, (.03, 1.45))
-    box("bioGlow", (0, 1.325, 0), (1.7, .05, .44), .015, 1)
-    drip = []
-    for x, y, r in ((-.72, 1.1, .085), (-.4, 1.06, .1), (-.1, 1.13, .075), (.2, 1.05, .1), (.5, 1.12, .08), (.76, 1.07, .09)):
-        drip.append(([(x, 1.36, .1), (x + .01, 1.24, .1), (x, y, .1)], [r, r * .75, .035]))
-    flesh("bio", drip + [([(-.95, 1.31, .1), (0, 1.335, .1), (.95, 1.31, .1)], .06),
-                         ([(-.62, 2.27, -.2), (-.6, 2.27, .1), (-.62, 2.22, .28), (-.66, 1.85, .29), (-.68, 1.35, .24)], [.12, .11, .08, .05, .06]),
-                         ([(.72, 2.24, -.2), (.7, 2.26, .15), (.72, 2.16, .29), (.73, 1.95, .29)], [.09, .1, .07, .05])],
-          voxel=.03, tris=1500, smooth=3, clip=lambda c: setattr(c, "y", min(2.3, max(1.05, c.y))))
-    done("gate", False, .8, (1.0, 2.2), dist=.6)
-
-
 def pillar():
     global rng
     rng = random.Random(21)
@@ -720,6 +665,78 @@ def hive_wall():
     for x, L, b in ((-.95, .75, -.2), (-.45, 1.0, -.12), (.08, 1.15, .1), (.55, .95, .14), (1.0, .7, .2)):
         spike((x, 1.95, -.02), (x * .25, 1, .12), L, .17, (b, .05, .25))
     done("hive_wall", True, .62, (0, 2.5))
+
+
+def child(ob, parent, pivot):
+    """Hang a finished part on `parent` as its own node, hinged at `pivot`, so the game can swing it."""
+    p = (TO_BL @ Vector(pivot).to_4d()).to_3d()
+    ob.data.transform(Matrix.Translation(-p))
+    ob.location = p
+    ob.parent = parent
+
+
+def fang(m, b, d, L, r, bend=(0, 0, 0), n=6, tint=1.0):
+    """Lighter cousin of spike(), in any material."""
+    b, d, bend = Vector(b), Vector(d).normalized(), Vector(bend)
+    tube(m, [b + d * L * t + bend * t * t for t in (0, .35, .7, 1)], [r, r * .88, r * .5, .008], n, 1, tint)
+
+
+def maw():
+    """A jaw of the Swarm hung across one lane: slide under the fangs.
+    Nodes: maw (roots, shoulders, horns) > jaw, tendL, tendR. Only the roots reach below y = 1.12."""
+    global rng
+    rng = random.Random(63)
+    W = 1.24
+
+    def keep(c):  # stay inside the lane, and leave the way under the jaw open
+        c.y, c.z = max(0, c.y), max(-.72, min(.72, c.z))
+        if c.y < 1.2:
+            c.x = math.copysign(max(.96, abs(c.x)), c.x)
+        c.x = max(-W, min(W, c.x))
+    limbs = []
+    for s in (-1, 1):
+        limbs += [
+            ([(s * 1.14, 0, .1), (s * 1.08, .36, .14), (s * 1.12, .74, .2), (s * 1.15, 1.08, -.04), (s * 1.08, 1.55, .02), (s * .92, 2.1, -.2), (s * .45, 2.4, -.3)], [.2, .1, .17, .1, .19, .25, .2]),
+            ([(s * 1.2, 0, -.5), (s * 1.2, .5, -.2), (s * 1.06, .85, .02), (s * 1.12, 1.25, .14), (s * 1.0, 1.7, .05)], [.13, .08, .1, .08, .12]),
+            ([(s * 1.08, .02, .6), (s * 1.12, .16, .4), (s * 1.13, .45, .14)], [.07, .11, .1]),
+            ([(s * W, 1.95, -.1), (s * 1.0, 2.0, -.1), (s * .7, 2.2, -.25)], [.25, .24, .2]),
+        ]
+    flesh("bio", limbs + [([(-.6, 2.36, -.3), (0, 2.46, -.34), (.6, 2.36, -.3)], .2)], voxel=.045, tris=960, smooth=3, clip=keep)
+    flesh("bioDark", [], [((0, 1.95, -.42), (1.05, .5, .1))], voxel=.09, tris=160, smooth=1)  # membrane behind the head
+    for x, L, r, b in ((-.98, .6, .13, .1), (-.6, .62, .13, -.16), (.6, .62, .13, .16), (.98, .6, .13, -.1)):
+        spike((x, 2.12 + .25 * (1 - abs(x)), -.22), (x * .45, 1, .1), L, r, (b, -.03, .22))
+    for s in (-1, 1):
+        fang("shell", (s * 1.08, .07, .5), (0, -.1, 1), .22, .065, (0, -.03, 0))
+        fang("bioDark", (s * 1.1, .78, .28), (0, .35, 1), .34, .1, (0, .14, 0))  # knee and elbow thorns
+        fang("bioDark", (s * 1.12, 1.42, .1), (0, .4, 1), .4, .1, (0, .16, 0))
+    body = done("maw", True, .62, (0, 2.4))
+
+    # the head: a heavy brow over an open, glowing mouth
+    lip = [(-.8, 1.5, .1), (-.66, 1.68, .42), (-.3, 1.76, .58), (0, 1.73, .62), (.3, 1.76, .58), (.66, 1.68, .42), (.8, 1.5, .1)]
+    flesh("bio", [(lip, [.1, .11, .1, .11, .1, .11, .1]),
+                  ([(0, 2.02, .56), (0, 2.4, .28), (0, 2.5, -.2)], [.09, .13, .15])],
+          [((0, 2.06, .02), (.8, .4, .46)), ((-.6, 1.86, .1), (.26, .3, .34)), ((.6, 1.86, .1), (.26, .3, .34))],
+          voxel=.042, tris=1350, smooth=3)
+    for s in (-1, 1):  # chitin brows that sweep up into horns
+        tube("bioDark", [(0, 1.98, .56), (s * .24, 2.12, .55), (s * .52, 2.27, .4), (s * .78, 2.48, .24), (s * .86, 2.8, .2)], [.07, .11, .125, .085, .008], 7, 2)
+        tube("bioDark", [(s * .12, 2.36, .4), (s * .42, 2.44, .16), (s * .6, 2.42, -.1)], [.05, .1, .05], 6, 2)
+    ico("bioGlow", (0, 1.6, .1), (.72, .2, .3), 1)  # throat
+    for x, y, L, r in ((-.76, 1.54, .3, .08), (-.55, 1.7, .57, .115), (-.33, 1.7, .33, .075), (-.13, 1.7, .46, .09),
+                       (.08, 1.7, .3, .07), (.3, 1.7, .42, .085), (.54, 1.7, .55, .115), (.76, 1.54, .34, .08)):
+        fang("shell", (x, y, .6 - .5 * x * x / .6), (x * .1, -1, .1), L, r, (-x * .1, 0, -.08), 7, 1.8)
+    for x, y, z, r, slit in ((-.3, 1.99, .5, .115, 1), (.3, 1.99, .5, .115, 1), (-.55, 2.06, .4, .08, 1), (.55, 2.06, .4, .08, 1), (0, 2.2, .575, .07, 0)):
+        tilt = .55 * x / .3 if abs(x) < .4 else .6 * x / .55
+        with group(T(x, y, z) @ rot(-.1, x * .9, 0) @ Matrix.Rotation(tilt, 4, "Z") @ Matrix.Diagonal((1.25, .72, 1, 1))):
+            lathe("glowA", [(r, -.03), (r * .92, r * .4), (r * .6, r * .75), (r * .1, r * .9)], 10, (0, 0, 0), (PI / 2, 0, 0))
+            if slit:
+                ico("dark", (0, 0, r * .72), (r * .17, r * .85, r * .26), 1, (0, 0, 0), .3)
+    spike((0, 2.45, .16), (0, 1, .35), .5, .1, (0, .02, -.16))
+    child(done("jaw", False, .75, (1.4, 2.4), dist=.6), body, (0, 2.3, -.3))
+
+    for s, n in ((-1, "tendL"), (1, "tendR")):
+        tube("bio", [(s * .93, 1.9, .2), (s * .97, 1.72, .36), (s * .92, 1.5, .4), (s * .97, 1.32, .38), (s * .93, 1.2, .43)], [.075, .065, .05, .04, .012], 6, 2)
+        ico("bioGlow", (s * .945, 1.5, .425), (.05, .07, .05), 1)
+        child(done(n, False, .8, dist=.3), body, (s * .93, 1.9, .2))
 
 
 def orb():
@@ -841,10 +858,9 @@ road_edge()
 bollard()
 gearpost()
 beacon()
-hurdle()
-gate()
 pillar()
 hive_wall()
+maw()
 orb()
 arch()
 finish_gate()

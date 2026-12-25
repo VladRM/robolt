@@ -29,8 +29,8 @@ export class Bot {
     const t = s.threat(s.lane); if (!t) return;
     if (t.e.id !== this.seen) { this.seen = t.e.id; this.err = (this.rnd() + this.rnd() - 1) * (1 - this.skill) * 0.55; }
     const eta = t.rel / s.speed + this.err;
-    if (t.e.kind === 'hurdle' && eta < 0.26 && !s.airborne) s.action('jump');
-    else if (t.e.kind === 'gate' && eta < 0.2 && !s.sliding) { s.action('duck'); this.duckUntil = s.time + 0.3; }
+    if (t.e.kind === 'acid' && eta < 0.26 && !s.airborne) s.action('jump');
+    else if (t.e.kind === 'maw' && eta < 0.2 && !s.sliding) { s.action('duck'); this.duckUntil = s.time + 0.3; }
     else if ((t.e.kind === 'beetle' || t.e.kind === 'spitter') && eta < 0.2 && s.strikeT > 0.4 && !s.ultraOn) s.action('strike');
     else if (t.e.kind === 'shot' && eta < 0.13 && (s.shieldFree || s.shieldT > 0.65)) s.action('shield');
   }

@@ -54,7 +54,7 @@ export function createPlayersDialog(esc: (s: string) => string, close: () => voi
         btn('forget', p.id, 'plBtn teach', t('players.teach'), '', p.body || p.moves ? '' : 'disabled') +
         (players.list.length > 1 ? btn('ask', p.id, 'plBtn', ico.trash, t('players.delete', { name: p.name })) : '');
     return `<li class="pl${on ? ' on' : ''}">
-      ${btn('pick', p.id, 'plPick', `${avatar(p, esc)}<span class="plName">${esc(p.name)}</span><span class="plBest">${icons.star}${t('menu.best')}: <b>${num(p.best)}</b></span>${status}`, '', `aria-pressed="${on}"`)}
+      ${btn('pick', p.id, 'plPick', `${avatar(p, esc)}<span class="plName">${esc(p.name)}</span><span class="plBest">${icons.star}${t('menu.best')}: <b>${num(p.best[p.difficulty])}</b></span><span class="plDiff">${t(`difficulty.${p.difficulty}`)}</span>${status}`, '', `aria-pressed="${on}"`)}
       <div class="plActs${mine === 'delete' ? ' asking' : ''}">${acts}</div>
     </li>`;
   }
