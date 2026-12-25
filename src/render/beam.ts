@@ -96,7 +96,7 @@ export class Beam {
     // where it ends: a Colossus it is still burning, else the Queen's chest, else as far as it reaches
     let stop = Infinity; for (const e of sim.entities) if (e.kind === 'brute' && e.burn > 0 && e.state !== 'dead') { const rel = e.d - sim.dist; if (rel > 0 && rel < stop) stop = rel; }
     const boss = sim.boss && sim.boss.state !== 'in' ? sim.boss : null, brute = stop < Infinity, far = firing ? Math.min(T.ultraRange, k * T.ultraSpeed) : 0.01;
-    if (boss && !brute) { this.aimX = boss.x; this.aimY = 4.1; stop = boss.rel - 1.2; }
+    if (boss && !brute) { this.aimX = boss.x; this.aimY = 6.4; stop = boss.rel - 1.2; }
     const toBoss = !!boss && !brute, hit = firing && far >= stop - 1; const goal = Math.min(far, Math.max(1.2, stop - (brute ? 1.2 : 0) + this.A.z));
     this.len = goal < this.len ? goal : Math.min(goal, this.len + T.ultraSpeed * 1.2 * Math.max(dt, 1 / 120));
     this.tmp.set(toBoss ? this.aimX - this.A.x : (sim.x - this.A.x), toBoss ? this.aimY - this.A.y : brute ? 0.25 : 0, toBoss || brute ? -Math.max(2, stop) : -T.ultraRange).normalize();

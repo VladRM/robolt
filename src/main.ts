@@ -109,8 +109,8 @@ async function boot() {
       case 'clang': snd('clang'); fx.spark(at(ev.e, 1.2), ['#ffd98a', '#ffffff'], 14, 14); trauma = Math.max(trauma, 0.3); popAt('info', control === 'camera' ? 'Raza! Ambele mâini înainte' : 'Prea tare! Folosește raza', at(ev.e, 3)); break;
       case 'bruteDie': { snd('bruteDie'); const p = at(ev.e, 1.4); fx.impact('machine', p, 2); trauma = 0.8; popAt('ultra', 'Colos zdrobit!', at(ev.e, 3)); const t = world.revive(sim.dist); if (t) { snd('revive'); fx.ring(t, '#22e3dc', 9, 0.9); fx.spark(t, ['#22e3dc', '#ffffff', '#ffc52e'], 40, 16, 0.2); setTimeout(() => popAt('info', 'Turbina pornește!', t), 650); } break; }
       case 'bossIn': snd('bossRoar'); ui.banner('REGINA!', 'boss'); trauma = 0.8; break;
-      case 'bossHit': { snd('bossHit'); const p = V(ev.x, 4, -(sim.boss?.rel ?? T.bossRel)); fx.impact('boss', p); trauma = 0.75; break; }
-      case 'bossDie': { snd('bossDie'); const p = V(sim.boss?.x ?? 0, 4.5, -T.bossRel); for (let i = 0; i < 4; i++) setTimeout(() => { fx.burst(p, [...VIOLET, ...GOLD], 34, 17, 0.7); fx.ring(p, i % 2 ? '#ffd23f' : '#ff7ad0', 12 + i * 4, 0.8); fx.spark(p, GOLD, 40, 30, 0.22); }, i * 260); trauma = 1; world.showFinish(sim.finishBeat); stage.setMood('victory'); ui.banner('Ai învins-o!', 'win'); break; }
+      case 'bossHit': { snd('bossHit'); const p = V(ev.x, 7, -(sim.boss?.rel ?? T.bossRel) + 1.5); fx.impact('boss', p); trauma = 0.75; break; }
+      case 'bossDie': { snd('bossDie'); const p = V(sim.boss?.x ?? 0, 7, -T.bossRel); for (let i = 0; i < 4; i++) setTimeout(() => { fx.burst(p, [...VIOLET, ...GOLD], 34, 17, 0.7); fx.ring(p, i % 2 ? '#ffd23f' : '#ff7ad0', 12 + i * 4, 0.8); fx.spark(p, GOLD, 40, 30, 0.22); }, i * 260); trauma = 1; world.showFinish(sim.finishBeat); stage.setMood('victory'); ui.banner('Ai învins-o!', 'win'); break; }
       case 'win': snd('win'); ui.banner('VICTORIE!', 'win'); for (let i = 0; i < 5; i++) setTimeout(() => fx.burst(V((i - 2) * 2, 3, -4), ['#ff4b3e', '#ffd23f', '#2fe6c8', '#fff3dc'], 26, 11, 0.24), i * 180); break;
     }
     sim.events.length = 0;

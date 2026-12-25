@@ -19,7 +19,7 @@ export async function loadAssets(onProgress: (f: number) => void): Promise<Asset
   return { props, hero, beetle, spitter, queen, brute };
 }
 function tune(m: THREE.MeshStandardMaterial) {
-  const glow: Record<string, number> = { glowT: 1.7, glowA: 1.8, bioGlow: 1.6, orb: 0.9, hazard: 1.2 };
+  const glow: Record<string, number> = { glowT: 0.85, glowA: 1.5, bioGlow: 1.25, orb: 0.9, hazard: 1.2 };
   if (glow[m.name] && m.emissive.getHex() !== 0) m.emissiveIntensity = glow[m.name];
   if (m.name === 'road') roadPlate(m);
   if (m.name === 'glass') { m.transparent = false; m.roughness = 0.12; }

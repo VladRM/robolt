@@ -71,7 +71,7 @@ export class Actors {
   }
   private get(e: Entity): View {
     let v = this.live.get(e.id); if (v) return v;
-    const key = e.kind === 'pillar' && this.src.pillar_b && (Math.floor(e.beat) + e.lane) & 1 ? 'pillar_b' : e.kind;
+    const key = e.kind === 'pillar' && this.src.pillar_b && (e.lane > 0 || (e.lane === 0 && Math.floor(e.beat) & 1)) ? 'pillar_b' : e.kind;
     v = this.pool[key]?.pop() ?? this.make(key);
     v.o.visible = true; v.o.rotation.set(0, 0, 0); v.o.scale.setScalar(1);
     for (const n in v.parts) { const p = v.parts[n]!; p.position.copy(v.base[n]); p.rotation.set(0, 0, 0); p.scale.setScalar(1); }
