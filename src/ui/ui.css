@@ -296,6 +296,18 @@
 .td .menu .bFull[hidden] { display: none; }
 .td .menu .bFull > .ic { font-size: 1.4em; }
 @media (max-width: 700px) { .td .menu .bFull { top: 8px; right: 8px; width: 44px; padding: 0; justify-content: center; } .td .menu .bFull .lbl { display: none; } }
+.td .playRow { position: relative; display: flex; gap: .7em; }
+.td .playRow .bPlay { flex: 1; min-width: 0; }
+.td .playRow .bMode { flex: none; gap: .5em; padding-inline: .9em; }
+.td .modeName { font-weight: 900; font-size: 1.15em; }
+.td .bMode > .ic:last-child { font-size: 1em; }
+.td .modes { position: absolute; z-index: 3; right: 0; top: calc(100% + .5em); min-width: 13em; padding: .4em; background: var(--ink); border: .2em solid var(--brass); border-radius: 1.2em; box-shadow: var(--drop); }
+.td .modes[hidden], .td .legend[hidden] { display: none; }
+.td .modes button { display: flex; align-items: center; gap: .6em; width: 100%; min-height: max(2.8em, 44px); padding: 0 .8em; color: var(--ivory); background: transparent; border: 0; border-radius: .8em; font-weight: 900; font-size: 1.1em; }
+.td .modes button > .ic { font-size: 1.5em; }
+.td .modes button:hover { background: rgba(255,255,255,.1); }
+.td .modes button[aria-checked="true"] { color: var(--ink); background: linear-gradient(#FFE89A, var(--gold)); }
+@media (max-aspect-ratio: 1/1) { .td .modes { top: auto; bottom: calc(100% + .5em); } }
 .td .langs { display: flex; gap: .2em; padding: .2em; background: var(--glass); border: .14em solid var(--brass); border-radius: 2em; box-shadow: var(--inset), 0 0 0 .1em var(--ink), 0 .22em 0 .1em var(--ink); }
 .td .langs button { min-width: max(2.3em, 36px); min-height: max(2em, 36px); padding: 0 .4em; color: var(--ivory); background: transparent; border: 0; border-radius: 2em; }
 .td .langs button[aria-pressed="true"] { color: var(--ink); background: linear-gradient(#FFE89A, var(--gold)); }

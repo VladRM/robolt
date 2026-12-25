@@ -139,7 +139,8 @@ export class Sky {
           float th=k.y; { float W=.14+.92*th; vec2 u=(q-vec2(0.,-.055))/vec2(W,W*.4125)+vec2(.5,0.), ux=dFdx(u), uy=dFdy(u); if(th>.01&&ahead>.5&&box(u)>0.){ vec4 t=textureGrad(hive,u,ux,uy);
               float hot=smoothstep(.10,.40,t.r-t.g*1.6)*smoothstep(.3,.6,t.b); vec3 body=mix(t.rgb*vec3(.62,.42,.95),hz,mix(.42,.22,th)); body=mix(body,hz,smoothstep(.42,.0,u.y)*.75);
               body+=vec3(1.5,.10,.85)*hot*(.75+.25*sin(time*1.9))*(.6+.8*th); c=mix(c,body,t.a*smoothstep(0.,.14,th)*.94);
-              vec2 hp=(q-vec2(0.,-.055+W*.4125*.555))/W; c+=vec3(1.,.08,.6)*exp(-dot(hp,hp)*260.)*(.35+.12*sin(time*1.9))*th; } }
+              vec2 hp=(q-vec2(0.,-.055+W*.4125*.70))/W; c+=vec3(1.,.08,.45)*exp(-dot(hp,hp)*900.)*(.30+.10*sin(time*1.9))*th; // her eyes
+               } }
           c=mix(c,hz,smoothstep(.035,-.045,e)*.92); c=mix(c,mix(mistDark,mistLit,.45),smoothstep(-.09,-.2,e));
           gl_FragColor=vec4(c,1.); }`,
     }));

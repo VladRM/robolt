@@ -61,7 +61,7 @@ const states: Record<string, () => void> = {
   'calib-still': () => calib('cal'),
   howto: () => { ui.showMenu(48250); click('.menu .bHow'); },
   'howto-pause': () => { play(); ui.showPause(); click('.pause .bHow'); },
-  'howto-first': () => { localStorage.removeItem('robolt.howto.v1'); ui.showMenu(0); click('.menu .bBody'); },
+  'howto-first': () => { localStorage.removeItem('robolt.howto.v1'); ui.showMenu(0); click('.menu .bPlay'); },
 };
 
 const click = (sel: string) => document.querySelector<HTMLButtonElement>(sel)!.click();

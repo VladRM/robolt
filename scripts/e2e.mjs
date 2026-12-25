@@ -7,7 +7,7 @@ const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); p.on('con
 const part = n => !process.env.PART || process.env.PART === n;
 const g = f => p.evaluate(f), ok = (n, c, x = '') => { console.log(c ? 'ok  ' : 'FAIL', n, x); if (!c) process.exitCode = 1; };
 await p.goto(url); await p.waitForFunction(() => document.querySelector('.td')?.dataset.screen === 'menu', null, { timeout: 30000 });
-if (!process.argv[3]) await p.waitForFunction(() => window.game, null, { timeout: 15000 }); const dev = !process.argv[3]; await p.keyboard.press('Enter'); await p.waitForTimeout(700); ok('Enter starts', await g(() => document.querySelector('.td').dataset.screen === 'play'));
+await p.evaluate(() => localStorage.setItem('robolt.input.v1', 'keys')); await p.reload(); if (!process.argv[3]) await p.waitForFunction(() => window.game, null, { timeout: 15000 }); const dev = !process.argv[3]; await p.keyboard.press('Enter'); await p.waitForTimeout(700); ok('Enter starts', await g(() => document.querySelector('.td').dataset.screen === 'play'));
 if (dev && part('controls')) {
   await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(300); ok('left', await g(() => game.sim.lane === -1 && game.sim.x < -2)); await p.keyboard.press('ArrowRight');
   await p.keyboard.press('ArrowUp'); await p.waitForTimeout(120); ok('jump', await g(() => game.sim.y > 0.5)); await p.keyboard.down('ArrowDown'); await p.waitForTimeout(200); ok('slam into slide', await g(() => game.sim.sliding && game.sim.y === 0)); await p.keyboard.up('ArrowDown');

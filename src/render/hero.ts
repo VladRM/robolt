@@ -15,8 +15,9 @@ export class Hero {
   root = new THREE.Group(); private body = new THREE.Group(); private n = {} as Record<N, THREE.Object3D>;
   private w = { air: 0, slide: 0, strike: 0, shield: 0, hurt: 0, ultra: 0 }; private flip = 0; private squash = 0; private squashV = 0; private yaw = 0; private roll = 0; private restHips = 0; private lag = 0; private step = 0;
   /** Poses are written in place every frame; order here is blend order, later wins. */
-  private R: Pose = {}; private AIR: Pose = {}; private SL: Pose = {}; private SH: Pose = {}; private STK: [Pose, Pose] = [{}, {}]; private UL: Pose = {}; private HU: Pose = {}; private WN: Pose = {};
-  private poses: Pose[] = []; private weights = [0, 0, 0, 0, 0, 0, 0]; private shadow = contactShadow(1.75, 1.5, 0.62);
+  private R: Pose = {}; private AIR: Pose = {}; private SL: Pose = {}; private SH: Pose = {}; private STK: [Pose, Pose] = [{}, {}]; private UL: Pose = {}; private HU: Pose = {}; private WN: Pose = {}; private GR: Pose = {};
+  /** Menu: 0 = running ahead, 1 = turned to us and waving us along. */ greet = 0;
+  private poses: Pose[] = []; private weights = [0, 0, 0, 0, 0, 0, 0, 0]; private shadow = contactShadow(1.75, 1.5, 0.62);
   private bubble: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private flames: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
   private scarf: THREE.Mesh; private pts: THREE.Vector3[] = []; private old: THREE.Vector3[] = []; private readonly SEG = 10;
   private arc: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private tmp = new THREE.Vector3();
@@ -58,7 +59,7 @@ export class Hero {
     up(SH, 'torso', 0.04, 0, 0); up(SH, 'head', 0.1, 0, 0); up(SH, 'armL', 1.35, 0, -0.42); up(SH, 'foreL', 0.6, 0, 0.45); up(SH, 'armR', 1.35, 0, 0.42); up(SH, 'foreR', 0.6, 0, -0.45); up(SH, 'palmL', -0.2, 0, 0); up(SH, 'palmR', -0.2, 0, 0);
     up(HU, 'hips', 0.35, 0, 0); up(HU, 'armL', 1.8, 0, -1.2); up(HU, 'armR', 1.8, 0, 1.2); up(HU, 'foreL', 0.3, 0, 0); up(HU, 'foreR', 0.3, 0, 0);
     up(WN, 'armL', 2.7, 0, -0.35); up(WN, 'armR', 2.7, 0, 0.35); up(WN, 'foreL', 0.2, 0, 0); up(WN, 'foreR', 0.2, 0, 0); up(WN, 'head', -0.2, 0, 0);
-    this.poses = [this.AIR, SL, SH, this.STK[0], this.UL, HU, WN];
+    this.poses = [this.AIR, SL, SH, this.STK[0], this.UL, HU, WN, this.GR];
   }
   land() { this.squashV = -8.5; } jump() { this.squashV = 6; } bounce() { this.flip = 1; this.squashV = 7; } shieldHit() { this.bubble.material.uniforms.hit.value = 1; }
   bark() { this.squashV = 3; }
@@ -102,10 +103,12 @@ export class Hero {
     up(UL, 'hips', -0.2, 0, 0); up(UL, 'torso', -0.24 + jit, 0, 0); up(UL, 'head', 0.36 - jit, 0, 0);
     up(UL, 'armL', 1.78, 0, -0.95); up(UL, 'foreL', 0.8 + jit, 0, 0.3); up(UL, 'palmL', -0.55, 0, 0.12); up(UL, 'armR', 1.78, 0, 0.95); up(UL, 'foreR', 0.8 - jit, 0, -0.3); up(UL, 'palmR', -0.55, 0, -0.12);
     up(HU, 'torso', 0.35, Math.sin(time * 30) * 0.2, 0); up(HU, 'head', -0.4, 0, Math.sin(time * 26) * 0.3);
-    const W = this.weights; W[0] = w.air; W[1] = w.slide; W[2] = w.shield; W[3] = w.strike; W[4] = w.ultra; W[5] = w.hurt; W[6] = won ? 1 : 0;
+    const W = this.weights; W[0] = w.air; W[1] = w.slide; W[2] = w.shield; W[3] = w.strike; W[4] = w.ultra; W[5] = w.hurt; W[6] = won ? 1 : 0; W[7] = menu ? this.greet : 0;
+    // "come on!": one arm high, the forearm sweeping over and back
+    const sw = Math.sin(time * 9); up(this.GR, 'armR', 0.25, 0, 1.75 + sw * 0.1); up(this.GR, 'foreR', 0.1, 0, 0.6 + sw * 0.5); up(this.GR, 'palmR', 0, 0, sw * 0.2); up(this.GR, 'head', 0.08, 0, sw * 0.09); up(this.GR, 'torso', -0.04, 0, -0.06);
     for (const key of NODES) {
       const r = R[key]; if (!r) continue; let x = r[0], y = r[1], z = r[2];
-      for (let i = 0; i < 7; i++) { const a = W[i], o = this.poses[i][key]; if (o && a > 0.001) { x += (o[0] - x) * a; y += (o[1] - y) * a; z += (o[2] - z) * a; } }
+      for (let i = 0; i < 8; i++) { const a = W[i], o = this.poses[i][key]; if (o && a > 0.001) { x += (o[0] - x) * a; y += (o[1] - y) * a; z += (o[2] - z) * a; } }
       this.n[key].rotation.set(x, y, z);
     }
     this.n.hips.position.y = this.restHips + (hop * 0.15 - 0.06) * brace * (1 - w.air) * (1 - w.slide) - w.slide * this.restHips * 0.62 - w.ultra * 0.05;
@@ -113,6 +116,7 @@ export class Hero {
     const open = Math.max(w.ultra, w.shield) * (1 - w.strike), palms = open > 0.5;
     const hand = (fist: THREE.Object3D, palm: THREE.Object3D, on: boolean) => { fist.visible = !palms; palm.visible = palms; fist.scale.setScalar(1 + (on ? w.strike * 1.25 : 0) + open * 0.3); palm.scale.setScalar(0.75 + open * 0.55 + w.ultra * 0.4); };
     hand(this.n.fistL, this.n.palmL, L); hand(this.n.fistR, this.n.palmR, !L);
+    if (W[7] > 0.5) { this.n.fistR.visible = false; this.n.palmR.visible = true; this.n.palmR.scale.setScalar(1); }
     // grounded: the patch under him tightens and fades with height
     const hgt = Math.min(1, sim.y / 2.2); this.shadow.position.set(sim.x, 0.02, this.root.position.z + 0.05); this.shadow.scale.set((1 + w.slide * 0.25) * (1 - hgt * 0.55), 1, (1 + w.slide * 0.5) * (1 - hgt * 0.55)); this.shadow.material.opacity = 0.62 * (1 - hgt * 0.72);
     // punch swoosh

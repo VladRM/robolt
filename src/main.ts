@@ -25,7 +25,7 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 async function boot() {
   const audio = createAudio(), sim = new Sim(), stage = new Stage(document.querySelector('canvas')!);
   type Mode = 'loading' | 'menu' | 'play' | 'pause' | 'calib' | 'results';
-  let mode: Mode = 'loading', control: ControlMode = 'keys', body: BodyControl | null = null, bot: Bot | null = null, swoop = 1, menuDist = 0;
+  let mode: Mode = 'loading', control: ControlMode = 'keys', body: BodyControl | null = null, bot: Bot | null = null, swoop = 1, menuDist = 0, menuT = 0;
   const ui = createUi(document.querySelector('#ui')!, {
     onPlay: m => void begin(m), onResume: () => resume(), onRestart: () => start(), onMenu: () => menu(), onPause: () => pause(),
     onMute: m => audio.setMuted(m),
@@ -38,7 +38,7 @@ async function boot() {
 
   // ───────── flow
   const learned: Record<string, number> = {};
-  function menu() { mode = 'menu'; body?.stop(); body = null; bot = null; control = 'keys'; sim.reset(); sim.events.length = 0; world.showFinish(null); audio.setMuffle(0); audio.setSection('menu'); world.reset(); stage.setMood('city'); fx.ambient('city'); ui.showMenu(best()); }
+  function menu() { mode = 'menu'; menuT = 0; body?.stop(); body = null; bot = null; control = 'keys'; sim.reset(); sim.events.length = 0; world.showFinish(null); audio.setMuffle(0); audio.setSection('menu'); world.reset(); stage.setMood('city'); fx.ambient('city'); ui.showMenu(best()); }
   function start() {
     void audio.unlock(); sim.tempo = TEMPO[players.active.difficulty]; sim.reset(); world.reset(); sim.assist = control === 'camera' ? bodyAssist() : 0; swoop = mode === 'menu' || mode === 'calib' ? 0 : 0.55; mode = 'play'; world.showFinish(null);
     audio.setMuffle(0); ui.showPlay(); ui.banner(tr('banner.start')); audio.sfx('count');
@@ -138,16 +138,18 @@ async function boot() {
       body?.setContext({ ultraReady: sim.ultraReady, shotIncoming: sim.shotIncoming }); bot?.update(dt); sim.update(dt); drain(); hints();
       ui.hud({ score: sim.score, combo: sim.combo, mult: sim.mult, comboFrac: sim.comboFrac, hearts: Math.max(0, sim.hearts), maxHearts: T.hearts, ultra: { charge: sim.ultraOn ? 1 - sim.ultraT / (T.ultraCharge + T.ultraBeam) : 1 - sim.ultraCd / T.ultraCooldown, ready: sim.ultraReady, active: sim.ultraOn }, progress: sim.progress, checkpoints: cps, boss: sim.boss && sim.boss.state !== 'dying' ? { hp: Math.max(0, sim.boss.hp), max: sim.boss.max } : null });
       if (sim.phase === 'won' && sim.phaseT > 2.4) results();
-    } else if (inMenu) { menuDist += vdt * 11; sim.world = menuDist / 8 % 8; sim.beat += vdt * 112 / 60; }
+    } else if (inMenu) { menuDist += vdt * 11; menuT += vdt; sim.world = menuDist / 8 % 8; sim.beat += vdt * 112 / 60; }
     else if (mode === 'results') { sim.update(vdt); sim.events.length = 0; }
-    const scroll = inMenu ? vdt * 11 : Math.max(0, sim.dist - before), dist = inMenu ? 520 - (menuDist % 480) : sim.dist; // the menu runs toward the camera, so the city slides away
+    const scroll = inMenu ? vdt * 11 : Math.max(0, sim.dist - before), dist = inMenu ? 40 + (menuDist % 480) : sim.dist;
     // music
     if (!inMenu) { const S = sim.level.sections; let i = 0; while (i + 1 < S.length && sim.beat + 1.4 >= S[i + 1].beat) i++; const m = sim.phase === 'won' || sim.finishBeat < Infinity ? 'win' : S[i].music; if (m !== sentSection) audio.setSection(m); sentSection = m; } else sentSection = 'menu';
     audio.sync(sim.beat, inMenu ? 112 : sim.bpm * sim.rate, !paused && mode !== 'loading');
     // world
     const speed = inMenu ? 11 : sim.speed; world.update(dist, time, vdt);
     bend.value.set(inMenu ? 0 : Math.sin(sim.world * 0.045) * 0.00042, 0.00055);
-    hero.update(vdt || 1e-4, sim, time, speed, inMenu); { const turned = inMenu ? 1 : ease(win) * (mode === 'results' || sim.phase === 'won' ? 1 : 0), a = turned * (Math.PI + 0.35); pivot.rotation.y = a; pivot.position.set(sim.x * (1 - Math.cos(a)), 0, sim.x * Math.sin(a)); } if (!inMenu) actors.update(sim, vdt, time); actors.queen.visible &&= !inMenu;
+    // in the menu he runs at the queen, and every now and then turns round to wave us along
+    { const c = (menuT + 7.5) % 10, s = (a: number) => THREE.MathUtils.smoothstep(c, a, a + 0.6); hero.greet = inMenu ? s(0) * (1 - s(3)) : 0; }
+    hero.update(vdt || 1e-4, sim, time, speed, inMenu); { const turned = inMenu ? hero.greet : ease(win) * (mode === 'results' || sim.phase === 'won' ? 1 : 0), a = turned * (Math.PI + 0.35); pivot.rotation.y = a; pivot.position.set(sim.x * (1 - Math.cos(a)), 0, sim.x * Math.sin(a)); } if (!inMenu) actors.update(sim, vdt, time); actors.queen.visible &&= !inMenu;
     if (sim.sliding && !paused && Math.random() < dt * 40) fx.spark(V(sim.x, 0.1, 0.4), ['#ffb52e', '#ff7a2e'], 2, 6, 0.08, 2, -5);
     beam.update(sim, time, !inMenu); if (sim.beaming && !paused) { trauma = Math.max(trauma, 0.36); if (Math.random() < dt * 60) fx.spark(V(sim.x, sim.y + 1, -2), ['#7df3ff', '#ffd98a'], 2, 9, 0.1, 2, 20); }
     const tb = sim.beaming && !inMenu ? 0.55 : 0; stage.rush += (tb - stage.rush) * (1 - Math.exp(-dt * 6)); hurtFx = Math.max(0, hurtFx - dt * 2.4); stage.hurt = Math.max(hurtFx, sim.phase === 'dead' ? 0.9 : 0);

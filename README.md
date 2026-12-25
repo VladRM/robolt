@@ -33,7 +33,7 @@ PORT=5201 VITE_CACHE=/tmp/robolt-vite npm run dev
 | Raza, the special laser (14 s cooldown, ready from the start) | `E` or `L` |
 | Pause / resume | `Esc` or `P` |
 
-The game also pauses when the tab is hidden or the window loses focus. Body control (webcam) is an optional input, chosen from the menu.
+The game also pauses when the tab is hidden or the window loses focus. The menu has one Play button and a selector beside it for camera (the default) or keyboard.
 
 Three difficulties run the same level at different speeds, music included (`src/game/difficulty.ts`): Hard is the written speed, Normal 87%, Easy 74%. Each keeps its own best score.
 
@@ -45,7 +45,7 @@ Up to six players can share a browser. Each keeps their own best score, standing
 - `src/render/`: three.js scene, hero, actors, effects, world bending over the horizon (`bend.ts`).
 - `src/audio/`: procedural music sequencer and sound effects.
 - `src/ui/`: menu, HUD, pause and results screens (`ui.ts`, `ui.css`).
-- `src/input/body/`: webcam body control. Pose estimation runs in `pose.worker.ts`, gestures are in `gestures.ts`.
+- `src/input/body/`: camera control. Pose estimation runs in `pose.worker.ts`, gestures are in `gestures.ts`.
 - `blender/`: procedural asset scripts, run with `blender -b -P <script>`. `city.py` writes `public/models/city.glb` (scenery), `play.py` writes `play.glb` (road, obstacles, collectibles), `characters.py` writes the hero, beetle, spitter, queen and brute GLBs. `render_characters.py` makes preview renders.
 - `public/models/`, `public/textures/`: the models and images shipped with the game.
 - `docs/`: `DESIGN.md`, `ART.md` (colours, materials, budgets) and `concept/` (target pictures).

@@ -3,7 +3,7 @@ import '@fontsource-variable/nunito';
 import './ui.css';
 import { icons } from './icons.ts';
 import { guideCards } from './howto.ts';
-import { avatar, chipHtml, createPlayersDialog } from './players.ts';
+import { avatar, chipHtml, createPlayersDialog, ico } from './players.ts';
 import { players } from '../players.ts';
 import { DIFFICULTIES, type Difficulty } from '../game/difficulty.ts';
 import { formatNumber as num, GAME_NAME, getLang, HERO_NAME, onLangChange, setLang, t, upper, type Lang, type TextKey } from '../i18n.ts';
@@ -47,6 +47,9 @@ const clamp01 = (n: number) => (n < 0 ? 0 : n > 1 ? 1 : n);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 /** Set once the player has confirmed the "Cum te miști" guide. */
 const HOWTO = 'robolt.howto.v1';
+/** How this device is played; the camera until somebody picks the keyboard. */
+const INPUT = 'robolt.input.v1', MODES: ControlMode[] = ['camera', 'keys'];
+const storedMode = (): ControlMode => { try { return localStorage.getItem(INPUT) === 'keys' ? 'keys' : 'camera'; } catch { return 'camera'; } };
 const howtoSeen = () => { try { return localStorage.getItem(HOWTO) === '1'; } catch { return false; } };
 
 let logoId = 0;
@@ -170,8 +173,13 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
         </div>
       </div>
       <div class="actions">
-        <button class="btn primary bPlay">${icons.keys}<span class="lbl"><span class="dw" data-td="menu.play"></span><small data-t="menu.playSub"></small></span>${kc('Enter', true)}</button>
-        <button class="btn secondary bBody">${icons.camera}<span class="lbl"><span class="dw" data-td="menu.body"></span><small data-t="menu.bodySub"></small></span></button>
+        <div class="playRow">
+          <button class="btn primary bPlay">${icons.play}<span class="lbl"><span class="dw" data-td="menu.play"></span></span>${kc('Enter', true)}</button>
+          <button type="button" class="btn secondary bMode" aria-haspopup="menu" aria-expanded="false"></button>
+          <div class="modes" role="menu" data-aria="mode.label" hidden>
+            ${MODES.map((m) => `<button type="button" role="menuitemradio" tabindex="-1" data-mode="${m}">${icons[m === 'camera' ? 'camera' : 'keys']}<span data-t="mode.${m}"></span></button>`).join('')}
+          </div>
+        </div>
       </div>
       <div class="helpRow">
         <button class="btn plain bHow">${icons.body}<span class="lbl"><span class="dw" data-td="how.title"></span></span></button>
@@ -260,11 +268,40 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     for (const b of el.querySelectorAll<HTMLElement>('.bLang')) b.setAttribute('aria-pressed', String(b.dataset.lang === getLang()));
     drawPlayer();
     drawFull();
+    drawMode();
     scoreNum.textContent = sScore = num(shown);
     if (hMax) hearts.setAttribute('aria-label', t('hud.livesCount', { n: hNow, max: hMax }));
     if (!guide.hidden) drawGuide();
     if (!who.el.hidden) who.render();
   }
+
+  // one Play button; the drop-down beside it says with what
+  let input = storedMode();
+  const modeBtn = q<HTMLButtonElement>(menu, '.bMode'), modeList = q(menu, '.modes');
+  function drawMode() {
+    modeBtn.innerHTML = `${icons[input === 'camera' ? 'camera' : 'keys']}<span class="modeName">${t(`mode.${input}`)}</span>${ico.down}`;
+    modeBtn.setAttribute('aria-label', `${t('mode.label')}: ${t(`mode.${input}`)}`);
+    q(menu, '.bPlay').setAttribute('aria-label', t(input === 'camera' ? 'menu.withCamera' : 'menu.withKeys')); // the selector beside it shows the same thing
+    q(menu, '.legend').hidden = input === 'camera'; // the keys only matter to keyboard players
+    for (const b of modeList.querySelectorAll<HTMLElement>('button')) b.setAttribute('aria-checked', String(b.dataset.mode === input));
+  }
+  function openModes(on: boolean, refocus = false) {
+    modeList.hidden = !on; modeBtn.setAttribute('aria-expanded', String(on));
+    if (on) q<HTMLElement>(modeList, `[data-mode="${input}"]`).focus({ preventScroll: true }); else if (refocus) modeBtn.focus({ preventScroll: true });
+  }
+  modeBtn.addEventListener('click', () => openModes(!!modeList.hidden));
+  modeList.addEventListener('click', (e) => {
+    const m = (e.target as Element).closest<HTMLElement>('[data-mode]')?.dataset.mode as ControlMode | undefined; if (!m) return;
+    input = m; try { localStorage.setItem(INPUT, m); } catch { /* private mode */ }
+    drawMode(); openModes(false); q<HTMLElement>(menu, '.bPlay').focus({ preventScroll: true });
+  });
+  modeList.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape' || e.key === 'Tab') { if (e.key === 'Escape') e.preventDefault(); openModes(false, true); return; }
+    if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+    e.preventDefault(); const all = [...modeList.querySelectorAll<HTMLElement>('button')]; all[(all.indexOf(document.activeElement as HTMLElement) + 1) % all.length].focus();
+  });
+  window.addEventListener('pointerdown', (e) => { if (!modeList.hidden && !(e.target as Element).closest?.('.modes, .bMode')) openModes(false); });
 
   // full screen: the browser can also leave it on its own (Esc), so the button follows the real state
   function drawFull() {
@@ -333,6 +370,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
 
   function setScreen(s: Screen, focus?: string, focusDelay = 0) {
     closeModal(false);
+    openModes(false);
     screen = s;
     shownAt = performance.now();
     el.dataset.screen = s;
@@ -368,11 +406,11 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     }
   };
   const play = (m: ControlMode) => cb.onPlay(m);
-  click('.bPlay', () => play('keys'));
-  click('.bBody', () => {
-    if (howtoSeen()) play('camera');
-    else openGuide(() => play('camera'));
-  });
+  const go = () => {
+    if (input === 'camera' && !howtoSeen()) openGuide(() => play('camera'));
+    else play(input);
+  };
+  click('.bPlay', go);
   click('.bHow', () => openGuide());
   click('.bBack', () => closeModal());
   click('.who', () => { openModal(who.el); who.open(); });
@@ -422,7 +460,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     if (cameraSlot.classList.contains('big')) return;
     // a focused button handles Enter natively
     if (e.target instanceof Element && e.target.closest('button, input, select, textarea, a')) return;
-    if (screen === 'menu') play('keys');
+    if (screen === 'menu') go();
     else if (screen === 'pause') cb.onResume();
     else if (screen === 'results' && performance.now() - shownAt > 600) cb.onRestart();
     else return;
