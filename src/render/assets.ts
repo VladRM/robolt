@@ -5,7 +5,7 @@ import { roadPlate } from './materials.ts';
 export interface Assets { props: Map<string, THREE.Object3D>; hero: THREE.Object3D; beetle: THREE.Object3D; spitter: THREE.Object3D; queen: THREE.Object3D; brute: THREE.Object3D }
 export async function loadAssets(onProgress: (f: number) => void): Promise<Assets> {
   const loader = new GLTFLoader(); let done = 0; const names = ['play', 'city', 'hero', 'beetle', 'spitter', 'queen', 'brute'];
-  const get = async (n: string) => { const g = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${n}.glb`); onProgress(++done / names.length); return g.scene; };
+  const get = async (n: string) => { const g = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${n}.glb`).catch(e => { if (n === 'city') return { scene: new THREE.Group() }; throw e; }); onProgress(++done / names.length); return g.scene; };
   const [play, city, hero, beetle, spitter, queen, brute] = await Promise.all(names.map(get));
   const props = new Map<string, THREE.Object3D>(), shared = new Map<string, THREE.Material>();
   for (const src of [play, city]) for (const c of [...src.children]) { c.removeFromParent(); c.updateMatrixWorld(true); props.set(c.name, c); }

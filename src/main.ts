@@ -36,7 +36,7 @@ async function boot() {
 
   // ───────── flow
   const learned: Record<string, number> = {};
-  function menu() { mode = 'menu'; body?.stop(); body = null; bot = null; control = 'keys'; sim.reset(); sim.events.length = 0; world.showFinish(null); audio.setMuffle(0); audio.setSection('menu'); world.reset(); stage.setMood('city'); ui.showMenu(best()); }
+  function menu() { mode = 'menu'; body?.stop(); body = null; bot = null; control = 'keys'; sim.reset(); sim.events.length = 0; world.showFinish(null); audio.setMuffle(0); audio.setSection('menu'); world.reset(); stage.setMood('city'); fx.ambient('city'); ui.showMenu(best()); }
   function start() {
     void audio.unlock(); sim.reset(); world.reset(); sim.assist = control === 'camera' ? bodyAssist() : 0; swoop = mode === 'menu' || mode === 'calib' ? 0 : 0.55; mode = 'play'; world.showFinish(null);
     audio.setMuffle(0); ui.showPlay(); ui.banner('START!'); audio.sfx('count');
@@ -75,19 +75,19 @@ async function boot() {
   const popAt = (kind: Parameters<typeof ui.popup>[0], text: string, p: THREE.Vector3) => { tmp.copy(p).project(stage.camera); ui.popup(kind, text, THREE.MathUtils.clamp(tmp.x * 0.5 + 0.5, 0.12, 0.88), THREE.MathUtils.clamp(0.5 - tmp.y * 0.5, 0.2, 0.75)); };
   const VIOLET = ['#7b3fe4', '#4a1fa0', '#ff3da5', '#a77bff'], STONE = ['#3b2f45', '#5a4866', '#ff5a1f'], GOLD = ['#ffd23f', '#fff3c0', '#ffb52e'], CYAN = ['#7df3ff', '#ffffff', '#2fa8ff'];
   const snd = (n: Sfx, o?: { step?: number; pan?: number; gain?: number }) => audio.sfx(n, o);
-  function explode(e: Entity, big = 1) { const p = at(e, 0.8); const bug = e.kind === 'beetle' || e.kind === 'spitter'; if (e.kind !== 'shot') fx.burst(p, bug ? VIOLET : STONE, Math.round(13 * big), 9, bug ? 0.34 : 0.45, 7); fx.spark(p, e.kind === 'shot' ? CYAN : bug ? ['#ff5fb0', '#ffffff', '#b48bff'] : ['#ff7a2e', '#ffd98a'], Math.round(12 * big), 15); fx.ring(p, bug ? '#ff7ad0' : e.kind === 'shot' ? '#7df3ff' : '#ff9a4e', 2.3 * big, 0.35); }
+  function explode(e: Entity, big = 1) { fx.impact(e.kind === 'shot' ? 'shot' : e.kind === 'beetle' || e.kind === 'spitter' ? 'bug' : 'machine', at(e, 0.8), big); }
   function drain() {
     for (const ev of sim.events) switch (ev.type) {
-      case 'orb': { const p = V(sim.x, sim.y + 1, -0.6); snd('orb', { step: Math.min(ev.streak, 14), pan: sim.lane * 0.25 }); fx.spark(p, GOLD, 5, 7, 0.09, 1.8, 6); break; }
-      case 'battery': snd('perfect'); fx.ring(at(ev.e, 0.3), '#2fe6c8', 5, 0.5); fx.spark(at(ev.e, 0.3), ['#2fe6c8', ...GOLD], 30, 18); break;
+      case 'orb': { const p = at(ev.e, 0); snd('orb', { step: Math.min(ev.streak, 14), pan: sim.lane * 0.25 }); fx.pickup(p); break; }
+      case 'battery': snd('perfect'); fx.impact('gold', at(ev.e, 0.3), 1.2); break;
       case 'lane': snd('lane', { pan: ev.dir * 0.4 }); break;
       case 'jump': snd('jump'); hero.jump(); fx.puff(V(sim.x, 0.1, 0.2), 7); break;
       case 'land': snd('land'); hero.land(); fx.puff(V(sim.x, 0.1, 0), 9, 3); kick -= 0.12; break;
       case 'slam': snd('slam'); break;
       case 'slide': snd('slide'); fx.puff(V(sim.x, 0.1, 0.4), 6, 2); break;
-      case 'strike': snd('strike'); hero.bark(); break;
+      case 'strike': snd('strike'); hero.bark(); fx.punch(sim.x, 0.95, -1.3, sim.strikeHand); break;
       case 'shield': snd('shield'); break;
-      case 'smash': snd('smash', { pan: ev.e.lane * 0.3 }); if (ev.perfect) snd('perfect', { gain: 0.6 }); trauma = Math.max(trauma, 0.42); kick += 0.5; fx.spark(at(ev.e, 0.9), ['#ffffff', '#ffd98a', '#ff5fb0'], 22, 20, 0.14, 2.6, 12); fx.ring(at(ev.e, 0.9), '#ffe0a0', 2.8, 0.3); fx.burst(at(ev.e, 0.8), VIOLET, 6, 7, 0.24, 14); learned.strike = (learned.strike ?? 0) + 1; break;
+      case 'smash': snd('smash', { pan: ev.e.lane * 0.3 }); if (ev.perfect) snd('perfect', { gain: 0.6 }); trauma = Math.max(trauma, 0.42); kick += 0.5; fx.impact('bug', at(ev.e, 0.9), 0.8); learned.strike = (learned.strike ?? 0) + 1; break;
       case 'chain': snd('chain', { step: ev.n }); explode(ev.e, 1.3); trauma = Math.max(trauma, 0.35); if (ev.n === 2 || ev.n > 3) popAt('chain', ev.n > 3 ? `Popice ×${ev.n}!` : 'Popice!', at(ev.e, 2.4)); break;
       case 'boom': explode(ev.e); snd('smash', { gain: 0.45 }); break;
       case 'stomp': snd('stomp'); explode(ev.e); hero.bounce(); popAt('good', 'Hop!', at(ev.e, 2)); break;
@@ -101,15 +101,15 @@ async function boot() {
       case 'hurt': snd('hurt'); ui.hurt(); trauma = 1; hurtFx = 1; hero.land(); explode(ev.e); break;
       case 'die': snd('die'); audio.setMuffle(1); fx.burst(V(sim.x, 1, 0), ['#fff3dc', '#ffb52e', '#ff4b3e'], 20, 9, 0.25); ui.banner('Mai încearcă!'); break;
       case 'respawn': audio.setMuffle(0); world.showFinish(null); snd('checkpoint'); swoop = 0.55; break;
-      case 'section': { stage.setMood(['city', 'city', 'city', 'siege', 'siege', 'siege', 'hive'][ev.index]); if (ev.index > 0 && ev.checkpoint && sim.phaseT > 0.5) { snd('checkpoint'); popAt('info', 'Punct de control', V(0, 5.2, -6)); } break; }
+      case 'section': { fx.ambient((['city', 'city', 'city', 'siege', 'siege', 'siege', 'hive'] as const)[ev.index]); stage.setMood(['city', 'city', 'city', 'siege', 'siege', 'siege', 'hive'][ev.index]); if (ev.index > 0 && ev.checkpoint && sim.phaseT > 0.5) { snd('checkpoint'); popAt('info', 'Punct de control', V(0, 5.2, -6)); } break; }
       case 'ultraReady': snd('ultraReady'); break;
       case 'ultra': snd('ultra'); if (!learned.ultra) ui.banner('RAZA!', 'ultra'); trauma = 0.45; kick -= 0.8; learned.ultra = (learned.ultra ?? 0) + 1; break;
       case 'ultraEnd': break;
       case 'beam': explode(ev.e, 1.2); snd('smash', { pan: ev.e.lane * 0.3, gain: 0.5 }); trauma = Math.max(trauma, 0.4); break;
       case 'clang': snd('clang'); fx.spark(at(ev.e, 1.2), ['#ffd98a', '#ffffff'], 14, 14); trauma = Math.max(trauma, 0.3); popAt('info', control === 'camera' ? 'Raza! Ambele mâini înainte' : 'Prea tare! Folosește raza', at(ev.e, 3)); break;
-      case 'bruteDie': { snd('bruteDie'); const p = at(ev.e, 1.4); fx.burst(p, ['#3b2f45', '#5a4866', '#ffd23f', '#7b3fe4'], 34, 14, 0.6, 9); fx.spark(p, ['#ffffff', '#ffd23f', '#7df3ff'], 40, 24, 0.18); fx.ring(p, '#ffd23f', 5, 0.5); trauma = 0.8; popAt('ultra', 'Colos zdrobit!', at(ev.e, 3)); const t = world.revive(sim.dist); if (t) { snd('revive'); fx.ring(t, '#22e3dc', 9, 0.9); fx.spark(t, ['#22e3dc', '#ffffff', '#ffc52e'], 40, 16, 0.2); setTimeout(() => popAt('info', 'Turbina pornește!', t), 650); } break; }
+      case 'bruteDie': { snd('bruteDie'); const p = at(ev.e, 1.4); fx.impact('machine', p, 2); trauma = 0.8; popAt('ultra', 'Colos zdrobit!', at(ev.e, 3)); const t = world.revive(sim.dist); if (t) { snd('revive'); fx.ring(t, '#22e3dc', 9, 0.9); fx.spark(t, ['#22e3dc', '#ffffff', '#ffc52e'], 40, 16, 0.2); setTimeout(() => popAt('info', 'Turbina pornește!', t), 650); } break; }
       case 'bossIn': snd('bossRoar'); ui.banner('REGINA!', 'boss'); trauma = 0.8; break;
-      case 'bossHit': { snd('bossHit'); const p = V(ev.x, 4, -(sim.boss?.rel ?? T.bossRel)); fx.burst(p, VIOLET, 22, 13, 0.6); fx.spark(p, ['#ffffff', '#ff5fb0', '#7df3ff'], 40, 26, 0.2); fx.ring(p, '#ff7ad0', 9, 0.5); trauma = 0.75; break; }
+      case 'bossHit': { snd('bossHit'); const p = V(ev.x, 4, -(sim.boss?.rel ?? T.bossRel)); fx.impact('boss', p); trauma = 0.75; break; }
       case 'bossDie': { snd('bossDie'); const p = V(sim.boss?.x ?? 0, 4.5, -T.bossRel); for (let i = 0; i < 4; i++) setTimeout(() => { fx.burst(p, [...VIOLET, ...GOLD], 34, 17, 0.7); fx.ring(p, i % 2 ? '#ffd23f' : '#ff7ad0', 12 + i * 4, 0.8); fx.spark(p, GOLD, 40, 30, 0.22); }, i * 260); trauma = 1; world.showFinish(sim.finishBeat); stage.setMood('victory'); ui.banner('Ai învins-o!', 'win'); break; }
       case 'win': snd('win'); ui.banner('VICTORIE!', 'win'); for (let i = 0; i < 5; i++) setTimeout(() => fx.burst(V((i - 2) * 2, 3, -4), ['#ff4b3e', '#ffd23f', '#2fe6c8', '#fff3dc'], 26, 11, 0.24), i * 180); break;
     }
@@ -148,7 +148,7 @@ async function boot() {
     if (sim.sliding && !paused && Math.random() < dt * 40) fx.spark(V(sim.x, 0.1, 0.4), ['#ffb52e', '#ff7a2e'], 2, 6, 0.08, 2, -5);
     beam.update(sim, time, !inMenu); if (sim.beaming && !paused) { trauma = Math.max(trauma, 0.36); if (Math.random() < dt * 60) fx.spark(V(sim.x, sim.y + 1, -2), ['#7df3ff', '#ffd98a'], 2, 9, 0.1, 2, 20); }
     const tb = sim.beaming && !inMenu ? 0.55 : 0; stage.rush += (tb - stage.rush) * (1 - Math.exp(-dt * 6)); hurtFx = Math.max(0, hurtFx - dt * 2.4); stage.hurt = Math.max(hurtFx, sim.phase === 'dead' ? 0.9 : 0);
-    fx.update(vdt, scroll, inMenu ? 0 : stage.rush * 0.8);
+    fx.hero.set(sim.x, sim.y + 1, 0); fx.update(vdt, scroll, inMenu ? 0 : stage.rush * 0.8);
     // camera
     trauma = Math.max(0, trauma - dt * 1.9); kick += (0 - kick) * (1 - Math.exp(-dt * 9)); swoop = Math.min(1, swoop + dt / 1.5);
     const cam = stage.camera, tall = cam.aspect < 1 ? 1.5 : 1;

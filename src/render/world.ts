@@ -48,7 +48,7 @@ export class World {
       for (const side of [-1, 1]) {
         put('road_edge', item(d, side * 4.15, 0, side > 0 ? 0 : Math.PI));
         const l = lost(i, side);
-        if (k === 2) put(l < 0.5 ? 'lamp' : 'beacon', item(d + 4, side * 4.35, 0.5)); if (k === 6) put('beacon', item(d + 4, side * 4.35, 0.5));
+        if (k === 2) put(l < 0.5 ? 'lamp' : 'beacon', item(d + 2, side * 4.15, 0.56)); if (k === 6) put('beacon', item(d + 2, side * 4.15, 0.56));
         if (rnd() < l * 0.55 && k % 2 === 1) put('creep', item(d + rnd() * 3, side * 4.15, 0, 0, 1, side < 0));
       }
     }
