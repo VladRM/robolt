@@ -2,54 +2,134 @@ import * as THREE from 'three';
 import { BEAT_LEN } from '../contracts.ts';
 import { meshesOf, type Assets } from './assets.ts';
 
-interface Place { d: number; m: THREE.Matrix4 }
-/** A prop drawn many times; only the copies near the camera are submitted. */
+/** One placed copy of a module. `d` is its distance along the road. */
+interface Item { d: number; x: number; m: THREE.Matrix4 }
+const AHEAD = 230, BEHIND = -24;
+const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const item = (d: number, x = 0, y = 0, ry = 0, s = 1, mirror = false): Item => ({ d, x, m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, -d), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(mirror ? -s : s, s, s)) });
+
+/** A module drawn many times; only the copies near the camera are submitted. */
 class Field {
-  private inst: THREE.InstancedMesh[];
-  constructor(parent: THREE.Object3D, src: THREE.Object3D, private items: Place[], private max: number, shadow = true) {
+  private inst: { i: THREE.InstancedMesh; local: THREE.Matrix4 }[]; private tmp = new THREE.Matrix4();
+  constructor(parent: THREE.Object3D, src: THREE.Object3D, public items: Item[], private max: number, shadow: boolean, private reach = AHEAD) {
     this.inst = meshesOf(src).map(m => {
-      const i = new THREE.InstancedMesh(m.geometry, m.material, max); i.castShadow = shadow; i.receiveShadow = true; i.frustumCulled = false; parent.add(i); return i;
+      const i = new THREE.InstancedMesh(m.geometry, m.material, max); i.castShadow = shadow; i.receiveShadow = true; i.frustumCulled = false; parent.add(i); return { i, local: m.matrixWorld.clone() };
     });
-    items.sort((a, b) => a.d - b.d);
+    this.sort();
   }
-  update(from: number, to: number) {
+  sort() { this.items.sort((a, b) => a.d - b.d); }
+  update(dist: number) {
     let n = 0;
-    for (const p of this.items) { if (p.d < from) continue; if (p.d > to || n >= this.max) break; for (const i of this.inst) i.setMatrixAt(n, p.m); n++; }
-    for (const i of this.inst) { i.count = n; i.instanceMatrix.needsUpdate = true; }
+    for (const p of this.items) { if (p.d < dist + BEHIND) continue; if (p.d > dist + this.reach || n >= this.max) break; for (const { i, local } of this.inst) i.setMatrixAt(n, this.tmp.multiplyMatrices(p.m, local)); n++; }
+    for (const { i } of this.inst) { i.count = n; i.visible = n > 0; i.instanceMatrix.needsUpdate = true; }
   }
 }
-const place = (d: number, x = 0, y = 0, ry = 0, s = 1): Place => ({ d, m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, -d), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(s, s, s)) });
+interface Rotor { d: number; m: THREE.Matrix4; spin: number; speed: number }
+interface Citizen { d: number; m: THREE.Matrix4; ph: number }
 
 export class World {
   /** Everything that scrolls. Children sit at z = -distance. */
   track = new THREE.Group();
-  private fields: Field[] = []; private last = NaN; private ships: THREE.Object3D[] = [];
-  private finish: THREE.Object3D;
-  constructor(scene: THREE.Scene, a: Assets, sectionBeats: number[], bossBeat: number) {
+  private fields = new Map<string, Field>(); private last = NaN; private finish: THREE.Object3D;
+  private rotors: Rotor[] = []; private rotorMesh: { i: THREE.InstancedMesh; local: THREE.Matrix4 }[] = [];
+  private citizens: Citizen[] = []; private bot: { i: THREE.InstancedMesh; arm: -1 | 0 | 1; pivot: THREE.Vector3; local: THREE.Matrix4 }[] = [];
+  private a = new THREE.Matrix4(); private b = new THREE.Matrix4(); private cheer = 0;
+  constructor(scene: THREE.Scene, private assets: Assets, sectionBeats: number[], private bossBeat: number) {
     scene.add(this.track);
     let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-    const len = bossBeat + 260; const L: Record<string, Place[]> = {}; const put = (n: string, p: Place) => (L[n] ??= []).push(p);
+    const L: Record<string, Item[]> = {}, put = (n: string, p: Item) => { (L[n] ??= []).push(p); }, len = bossBeat + 260;
+    // How lost the city is, per bank: the right falls first, the left holds out until the hive.
+    const lost = (beat: number, side: number) => side > 0 ? smooth(0.32, 0.6, beat / bossBeat) : smooth(0.66, 0.97, beat / bossBeat);
+    const face = (side: number, turn = 0.72) => -side * turn;
+
     for (let i = -24; i < len; i++) {
-      const d = i * BEAT_LEN; put(((i % 8) + 8) % 8 === 4 ? 'road_slab_b' : 'road_slab', place(d));
-      put('road_edge', place(d, -4.15)); put('road_edge', place(d, 4.15));
-      if (i % 4 === 2 || i % 4 === -2) { put('lantern', place(d + 4, -4.15, 0.5)); put('lantern', place(d + 4, 4.15, 0.5)); }
-      if (i % 6 === 0) { const side = i % 12 === 0 ? 1 : -1; put(rnd() < 0.5 ? 'column' : 'column_broken', place(d + 4, side * (6.4 + rnd() * 1.5), -0.4, rnd() * 6)); put('column_broken', place(d + 20, -side * (7 + rnd() * 3), -1.5 - rnd() * 2, rnd() * 6)); }
-      if (i % 5 === 0) { const n = ['isle_a', 'isle_b', 'isle_c'][Math.floor(rnd() * 3)], side = rnd() < 0.5 ? -1 : 1; put(n, place(d, side * (19 + rnd() * 34), -8 + rnd() * 9, rnd() * 6.28, 0.8 + rnd() * 0.9)); }
-      if (i % 5 === 3) { const side = rnd() < 0.5 ? -1 : 1; put('isle_b', place(d, side * (15 + rnd() * 10), -9 + rnd() * 4, rnd() * 6.28, 0.6 + rnd() * 0.5)); }
+      const d = i * BEAT_LEN, k = ((i % 8) + 8) % 8;
+      put(k === 4 ? 'road_slab_b' : 'road_slab', item(d));
+      for (const side of [-1, 1]) {
+        put('road_edge', item(d, side * 4.15, 0, side > 0 ? 0 : Math.PI));
+        const l = lost(i, side);
+        if (k === 2) put(l < 0.5 ? 'lamp' : 'beacon', item(d + 4, side * 4.35, 0.5)); if (k === 6) put('beacon', item(d + 4, side * 4.35, 0.5));
+        if (rnd() < l * 0.55 && k % 2 === 1) put('creep', item(d + rnd() * 3, side * 4.15, 0, 0, 1, side < 0));
+      }
     }
-    const arches = new Set<number>(sectionBeats.filter(b => b > 0 && b < bossBeat)); for (let b = 16; b < bossBeat - 8; b += 16) if (![...arches].some(x => Math.abs(x - b) < 10)) arches.add(b);
-    for (const b of arches) put('arch', place(b * BEAT_LEN + 4));
-    const far = ['isle_a', 'isle_b', 'isle_c'];
-    for (const [n, list] of Object.entries(L)) { const src = a.props.get(n); if (src) this.fields.push(new Field(this.track, src, list, n.startsWith('road') ? 80 : 50, !far.includes(n) && n !== 'road_slab' && n !== 'road_slab_b')); }
-    const ship = a.props.get('airship');
-    if (ship) for (let i = 0; i < 3; i++) { const o = ship.clone(); o.userData = { x: [-38, 44, -60][i], y: [9, 15, 22][i], z: [-90, -150, -190][i], v: [1.4, -1, 0.8][i] }; o.scale.setScalar(1.5); o.traverse(m => { m.castShadow = false; }); scene.add(o); this.ships.push(o); }
-    this.finish = a.props.get('finish_gate') ?? new THREE.Group(); this.finish.visible = false; this.track.add(this.finish);
+    // Near row: the buildings you run past. A shuffled deck per bank, so neighbours never repeat.
+    const ALIVE = ['house', 'turbine_tower', 'dome_lab', 'house', 'crane', 'turbine_tower', 'spire'], LOST = ['house_x', 'turbine_tower_x', 'dome_lab_x', 'ruin', 'house_x', 'turbine_tower_x', 'eggs'], HIVE = ['hive_spire', 'ruin', 'turbine_tower_x', 'hive_spire', 'eggs', 'house_x'];
+    const NEAR: Record<string, [number, number, number]> = { house: [11.4, 0, 0.62], house_x: [11.4, 0, 0.62], turbine_tower: [13.6, -3.5, 0.6], turbine_tower_x: [13.6, -3.5, 0.6], dome_lab: [12, -1.4, 0.6], dome_lab_x: [12, -1.4, 0.6], spire: [11.5, -4, 0.4], crane: [11.5, -1, 0], ruin: [11.5, -1.6, 0.5], eggs: [8.4, -0.8, 0.3], hive_spire: [13, -5, 0.4] };
+    for (const side of [-1, 1]) {
+      let n = side > 0 ? 3 : 0;
+      for (let d = -20; d < len * BEAT_LEN; d += 19 + rnd() * 4) {
+        const beat = d / BEAT_LEN, deck = beat > bossBeat - 6 ? HIVE : rnd() < lost(beat, side) ? LOST : ALIVE, name = deck[n++ % deck.length], [x, y, t] = NEAR[name];
+        put(name, item(d, side * (x + rnd() * 1.2), y - rnd() * 0.5, face(side, t + rnd() * 0.15), name === 'hive_spire' ? 0.8 + rnd() * 0.4 : 1));
+      }
+      // Second row, lower and hazier.
+      for (let d = 0; d < len * BEAT_LEN; d += 25 + rnd() * 9) {
+        const beat = d / BEAT_LEN, l = lost(beat, side), pick = beat > bossBeat - 6 ? ['hive_spire', 'turbine_tower_x', 'hive_spire'] : rnd() < l ? ['hive_spire', 'turbine_tower_x', 'dome_lab_x'] : ['turbine_tower', 'spire', 'dome_lab', 'turbine_tower'];
+        put(pick[Math.floor(rnd() * pick.length)], item(d, side * (25 + rnd() * 12), -5 + rnd() * 2.5, face(side, 0.5 + rnd() * 0.3), 1 + rnd() * 0.35));
+      }
+      for (let d = 40, k = side > 0 ? 1 : 0; d < len * BEAT_LEN; d += 62, k++) { const beat = d / BEAT_LEN; if (beat < bossBeat - 4 && lost(beat, side) < 0.7) put(k % 2 ? 'skyline_a' : 'skyline_b', item(d, side * (68 + rnd() * 18), -9, face(side, 0.5), 1.1)); else put('hive_spire', item(d, side * (52 + rnd() * 26), -9, rnd() * 6, 2 + rnd())); }
+    }
+    const gates = sectionBeats.filter(b => b > 0 && b < bossBeat);
+    gates.forEach((b, i) => put(i % 2 === 0 && b / bossBeat < 0.75 && assets.props.has('city_gate') ? 'city_gate' : 'arch', item(b * BEAT_LEN + 4)));
+    for (let b = bossBeat + 2; b < len; b += 9) put('hive_arch', item(b * BEAT_LEN));
+
+    const big = new Set(['road_slab', 'road_slab_b', 'road_edge']), shadowed = new Set(['road_edge', 'lamp', 'beacon', 'arch', 'creep']);
+    for (const [n, list] of Object.entries(L)) { const src = assets.props.get(n); if (src) this.fields.set(n, new Field(this.track, src, list, big.has(n) ? 80 : 44, shadowed.has(n), n.startsWith('skyline') ? 420 : AHEAD)); }
+    // revived towers need a field even when the level starts without one nearby
+    for (const [n, f] of this.fields) for (const it of f.items) { this.addRotors(n, it, 1); this.addCitizens(n, it, rnd); }
+
+    this.pools(L.lamp ?? [], '#ffb04a', 3.3, 0.5); this.pools(L.beacon ?? [], '#22e3dc', 2.3, 0.3);
+    const rotor = assets.props.get('rotor'); if (rotor) this.rotorMesh = meshesOf(rotor).map(m => ({ i: this.inst(m, 90), local: m.matrixWorld.clone() }));
+    const bot = assets.props.get('citizen'); if (bot) this.bot = meshesOf(bot).map(m => {
+      let arm: -1 | 0 | 1 = 0, p: THREE.Object3D | null = m; const pivot = new THREE.Vector3(); while (p) { if (/^arm[LR]/.test(p.name)) { arm = p.name[3] === 'L' ? 1 : -1; p.getWorldPosition(pivot); break; } p = p.parent; }
+      return { i: this.inst(m, 60), arm, pivot, local: m.matrixWorld.clone() };
+    });
+    this.finish = assets.props.get('finish_gate') ?? new THREE.Group(); this.finish.visible = false; this.track.add(this.finish);
+  }
+  private inst(m: THREE.Mesh, max: number) { const i = new THREE.InstancedMesh(m.geometry, m.material, max); i.frustumCulled = false; i.castShadow = false; i.receiveShadow = false; this.track.add(i); return i; }
+  private sockets(name: string, prefix: string) { const r: THREE.Object3D[] = []; this.assets.props.get(name)?.traverse(o => { if (o.name.startsWith(prefix) && !(o as THREE.Mesh).isMesh) r.push(o); }); return r; }
+  private addRotors(name: string, it: Item, spin: number) { for (const o of this.sockets(name, 'rotor_')) this.rotors.push({ d: it.d, m: it.m.clone().multiply(o.matrixWorld), spin: it.d, speed: spin }); }
+  private addCitizens(name: string, it: Item, rnd: () => number) { for (const o of this.sockets(name, 'bot_')) this.citizens.push({ d: it.d, m: it.m.clone().multiply(o.matrixWorld), ph: rnd() * 6 }); }
+  /** Pools of lamp light on the plates: cheap decals instead of real lights. */
+  private pools(items: Item[], color: string, r: number, k: number) {
+    if (!items.length) return; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!, G = g.createRadialGradient(64, 64, 0, 64, 64, 64); G.addColorStop(0, '#fff'); G.addColorStop(0.35, '#777'); G.addColorStop(1, '#000'); g.fillStyle = G; g.fillRect(0, 0, 128, 128);
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(r * 1.7, r * 2.2, 1, 4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: new THREE.Color(color).multiplyScalar(k), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); mesh.updateMatrixWorld();
+    const f = new Field(this.track, mesh, items.map(p => item(p.d, Math.sign(p.x) * 2.75, 0.012)), 44, false); this.fields.set('pool' + color, f);
+  }
+  /** A Colossus fell: the next choked turbine tower ahead lights up again. Returns where, for effects. */
+  revive(dist: number): THREE.Vector3 | null {
+    const from = this.fields.get('turbine_tower_x'), to = this.fields.get('turbine_tower'); if (!from || !to) return null;
+    const k = from.items.findIndex(p => p.d > dist + 14 && p.d < dist + 110 && Math.abs(p.x) < 20); if (k < 0) return null;
+    const it = from.items.splice(k, 1)[0]; to.items.push(it); to.sort(); const n = this.rotors.length; this.addRotors('turbine_tower', it, 1); for (let i = n; i < this.rotors.length; i++) this.rotors[i].speed = 5; this.rotors.sort((a, b) => a.d - b.d);
+    this.revived.push(it); this.cheer = 2.5; this.last = NaN; return new THREE.Vector3(it.x, 9, -(it.d - dist));
+  }
+  private revived: Item[] = [];
+  /** Back to the untouched level for a new run. */
+  reset() {
+    const from = this.fields.get('turbine_tower'), to = this.fields.get('turbine_tower_x'); if (!from || !to || !this.revived.length) return;
+    for (const it of this.revived) { from.items.splice(from.items.indexOf(it), 1); to.items.push(it); this.rotors = this.rotors.filter(r => r.d !== it.d); } to.sort(); this.revived = []; this.last = NaN;
   }
   showFinish(beat: number | null) { this.finish.visible = beat !== null; if (beat !== null) this.finish.position.z = -beat * BEAT_LEN; }
-  update(dist: number, time: number, lookBack: boolean) {
-    this.track.position.z = dist;
-    const k = Math.floor(dist / BEAT_LEN) + (lookBack ? 0.5 : 0);
-    if (k !== this.last) { this.last = k; const f = lookBack ? -180 : -24; for (const x of this.fields) x.update(dist + f, dist + (lookBack ? 40 : 225)); }
-    for (const o of this.ships) { const u = o.userData; o.position.set(u.x + Math.sin(time * 0.05 * u.v) * 16, u.y + Math.sin(time * 0.5 + u.x) * 0.8, u.z * (lookBack ? -0.7 : 1)); }
+  update(dist: number, time: number, dt: number) {
+    this.track.position.z = dist; this.cheer = Math.max(0, this.cheer - dt);
+    const k = Math.floor(dist / BEAT_LEN); if (k !== this.last) { if (Number.isNaN(this.last)) { this.rotors.sort((a, b) => a.d - b.d); this.citizens.sort((a, b) => a.d - b.d); } this.last = k; for (const x of this.fields.values()) x.update(dist); }
+    let n = 0;
+    for (const r of this.rotors) {
+      if (r.d < dist + BEHIND) continue; if (r.d > dist + 300 || n >= 90) break;
+      r.speed += (1 - r.speed) * Math.min(1, dt * 0.5); r.spin += dt * 2.6 * r.speed; this.a.makeRotationZ(r.spin); this.b.multiplyMatrices(r.m, this.a);
+      for (const p of this.rotorMesh) p.i.setMatrixAt(n, this.a.multiplyMatrices(this.b, p.local)); n++;
+    }
+    for (const p of this.rotorMesh) { p.i.count = n; p.i.instanceMatrix.needsUpdate = true; }
+    n = 0;
+    for (const c of this.citizens) {
+      if (c.d < dist - 12) continue; if (c.d > dist + 90 || n >= 60) break;
+      const near = 1 - smooth(20, 70, c.d - dist), hop = Math.abs(Math.sin(time * 5 + c.ph)) * 0.22 * Math.max(near, Math.min(1, this.cheer));
+      for (const p of this.bot) {
+        this.a.makeTranslation(0, hop, 0).premultiply(c.m);
+        if (p.arm) { const w = p.arm * (0.5 + near * (1.9 + Math.sin(time * 11 + c.ph) * 0.45)); this.a.multiply(this.b.makeTranslation(p.pivot.x, p.pivot.y, p.pivot.z)).multiply(this.b.makeRotationZ(w)).multiply(this.b.makeTranslation(-p.pivot.x, -p.pivot.y, -p.pivot.z)); }
+        p.i.setMatrixAt(n, this.a.multiply(p.local));
+      }
+      n++;
+    }
+    for (const p of this.bot) { p.i.count = n; p.i.instanceMatrix.needsUpdate = true; }
   }
 }

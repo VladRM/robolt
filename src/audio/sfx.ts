@@ -39,6 +39,7 @@ export const SFX: Record<Sfx, Spec> = {
   ultra: spec(1.9, 1, 1, 0.35, 0.15),
   clang: spec(0.35, 0.6, 3, 0.75, 0.15),
   bruteDie: spec(1.1, 0.83, 2, 0.55, 0.25),
+  revive: spec(1.6, 0.58, 1, 0.6, 0.25),
   multUp: spec(0.2, 1.14, 1, 1, 0.15),
   bossRoar: spec(1.45, 1, 1, 0.45, 0.3),
   bossHit: spec(0.5, 0.69, 3, 0.6),
@@ -215,6 +216,23 @@ export function playSfx(g: Graph, out: Out, name: Sfx, t: number, step: number):
       }
       thump(90, 32, 0.45, 0.6, 0.4);
       break;
+    case 'revive': {
+      // relay, then the big rotor spins up an octave and the district lights come on
+      N({ dur: 0.02, gain: 0.5, attack: 0.001, filter: { type: 'bandpass', freq: 2600 * v, q: 2 } });
+      thump(320, 110, 0.05, 0.4);
+      for (const [type, m, gain] of [['sawtooth', 38, 0.3], ['sine', 50, 0.22]] as const) {
+        T({ type, freq: hz(m), to: hz(m + 12), glide: 0.75, dur: 1.15, gain, attack: 0.25, hold: 0.45, filter: { type: 'lowpass', freq: 350, to: 1100, time: 0.75 } }, 0.02);
+      }
+      sweep(200, 900, 0.8, 0.16, 1.2, 0.55, 0.02);
+      // D major, rolled upwards; lands with the "Turbina porneste" popup at 0.65 s
+      for (const [i, m] of [62, 69, 78].entries()) {
+        const at = 0.64 + i * 0.07;
+        const dur = 0.94 - i * 0.07;
+        T({ type: 'triangle', freq: hz(m), dur, gain: 0.2, attack: 0.04, hold: 0.25 }, at);
+        T({ type: 'sawtooth', freq: hz(m), detune: 7, dur, gain: 0.05, attack: 0.07, hold: 0.2, filter: { type: 'lowpass', freq: 1200, to: 2600, time: 0.3 } }, at);
+      }
+      break;
+    }
     case 'multUp':
       T({ freq: hz(81), dur: 0.1, gain: 0.16, attack: 0.008 });
       T({ freq: hz(86), dur: 0.13, gain: 0.16, attack: 0.008 }, 0.06);

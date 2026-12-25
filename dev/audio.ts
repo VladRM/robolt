@@ -1,4 +1,7 @@
+import { createAmbience } from '../src/audio/ambience.ts';
 import { createAudio, createAudioOn } from '../src/audio/engine.ts';
+import { createGraph } from '../src/audio/graph.ts';
+import { Sequencer } from '../src/audio/sequencer.ts';
 import { SFX } from '../src/audio/sfx.ts';
 import type { MusicSection, Sfx } from '../src/contracts.ts';
 
@@ -114,7 +117,93 @@ async function render(o: RenderOpts): Promise<Stats> {
   return { peak, rms: Math.sqrt(sum / (buf.length * buf.numberOfChannels)), nan, end: end / rate - (o.sfx ? 0.5 : 0) };
 }
 
-declare global {
-  interface Window { bench: { render: typeof render; sections: MusicSection[]; sfx: Sfx[]; lens: Record<string, number> } }
+function measure(buf: AudioBuffer, from = 0): { peak: number; rms: number; loud: number } {
+  const win = Math.floor(buf.sampleRate * 0.1);
+  const start = Math.floor(from * buf.sampleRate);
+  let peak = 0, sum = 0, loud = 0;
+  for (let at = start; at < buf.length; at += win) {
+    let w = 0;
+    const end = Math.min(buf.length, at + win);
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const d = buf.getChannelData(c);
+      for (let i = at; i < end; i++) {
+        peak = Math.max(peak, Math.abs(d[i]));
+        w += d[i] * d[i];
+      }
+    }
+    sum += w;
+    loud = Math.max(loud, Math.sqrt(w / ((end - at) * buf.numberOfChannels)));
+  }
+  return { peak, rms: Math.sqrt(sum / ((buf.length - start) * buf.numberOfChannels)), loud };
 }
-window.bench = { render, sections: SECTIONS, sfx: NAMES, lens: Object.fromEntries(NAMES.map((n) => [n, SFX[n].len])) };
+
+/** Calls `fn` every `dt` seconds of rendered time. */
+function every(ctx: OfflineAudioContext, secs: number, dt: number, fn: (t: number) => void): void {
+  for (let k = 1; k * dt < secs; k++) {
+    const t = k * dt;
+    void ctx.suspend(t).then(() => { fn(t); void ctx.resume(); });
+  }
+}
+
+/** Effects fired together at 0.5 s; `loud` is the loudest 100 ms. */
+async function stack(names: Sfx[], gap = 0): Promise<{ peak: number; rms: number; loud: number }> {
+  const ctx = new OfflineAudioContext(2, 44100 * 3, 44100);
+  const a = createAudioOn(ctx);
+  names.forEach((n, i) => void ctx.suspend(0.5 + i * gap + i * 0.003).then(() => { a.sfx(n); void ctx.resume(); }));
+  return measure(await ctx.startRendering(), 0.5);
+}
+
+/** Music alone or ambience alone, through the real mix graph. Skips the first 4 s (fade-in). */
+async function layer(section: MusicSection, what: 'music' | 'ambience'): Promise<{ peak: number; rms: number; loud: number }> {
+  const secs = 34, tempo = 128;
+  const ctx = new OfflineAudioContext(2, 44100 * secs, 44100);
+  const g = createGraph(ctx);
+  const part = what === 'music' ? new Sequencer(g) : null;
+  const amb = what === 'ambience' ? createAmbience(g) : null;
+  part?.setSection(section);
+  amb?.setSection(section);
+  const tick = (t: number): void => { part?.sync((t * tempo) / 60, tempo, true); amb?.sync(true); };
+  tick(0);
+  every(ctx, secs, 0.02, tick);
+  return measure(await ctx.startRendering(), 4);
+}
+
+/** 60 s of the whole engine; counts nodes created and not yet disconnected, sampled every 6 s. */
+async function nodes(): Promise<number[][]> {
+  const secs = 60, rate = 22050, tempo = 128;
+  const ctx = new OfflineAudioContext(2, rate * secs + 128, rate);
+  const alive = new Set<AudioNode>();
+  let made = 0;
+  const rec = ctx as unknown as Record<string, (...args: unknown[]) => AudioNode>;
+  for (const k of ['createGain', 'createOscillator', 'createBufferSource', 'createBiquadFilter', 'createStereoPanner', 'createWaveShaper', 'createConvolver', 'createDynamicsCompressor']) {
+    const make = rec[k].bind(ctx);
+    rec[k] = (...args) => {
+      const n = make(...args);
+      made++;
+      alive.add(n);
+      const off = n.disconnect.bind(n) as () => void;
+      n.disconnect = () => { alive.delete(n); off(); };
+      return n;
+    };
+  }
+  const a = createAudioOn(ctx);
+  const samples: number[][] = [];
+  let k = 0;
+  const run: MusicSection[] = ['run', 'boss'];
+  every(ctx, secs, 0.02, (t) => {
+    // sections swap every 6 s; the last 5 s are silent, leaving only the permanent nodes
+    const on = t < 55;
+    a.setSection(run[Math.floor(t / 6) % 2]);
+    a.sync((t * tempo) / 60, tempo, on);
+    k++;
+    if (on && k % 100 === 0) a.sfx(k % 200 ? 'revive' : 'bruteDie');
+    if (k === 1 || k % 500 === 0 || k === 2990) samples.push([Math.round(t), alive.size, made]);
+  });
+  await ctx.startRendering();
+  return samples;
+}
+
+declare global {
+  interface Window { bench: { render: typeof render; stack: typeof stack; layer: typeof layer; nodes: typeof nodes; sections: MusicSection[]; sfx: Sfx[]; lens: Record<string, number> } }
+}
+window.bench = { render, stack, layer, nodes, sections: SECTIONS, sfx: NAMES, lens: Object.fromEntries(NAMES.map((n) => [n, SFX[n].len])) };

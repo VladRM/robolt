@@ -47,20 +47,22 @@ let logoId = 0;
 const logo = (id = `td-gold-${++logoId}`) => `
 <svg class="logo" viewBox="0 0 620 330" role="img" aria-label="TURBODOR">
   <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#FFF0A8"/><stop offset=".48" stop-color="#FFD23F"/>
-    <stop offset=".52" stop-color="#FFB52E"/><stop offset="1" stop-color="#FF8A2A"/>
+    <stop offset="0" stop-color="#FFFDF6"/><stop offset=".5" stop-color="#F4E6CF"/>
+    <stop offset=".54" stop-color="#FFD765"/><stop offset="1" stop-color="#E9A126"/>
   </linearGradient></defs>
-  <g class="streaks" stroke="#3B2F45" stroke-width="6" stroke-linecap="round">
-    <rect x="6" y="66" width="92" height="17" rx="8" fill="#2FE6C8"/>
-    <rect x="34" y="99" width="62" height="15" rx="7" fill="#FFF3DC"/>
+  <g class="streaks" stroke="#23263A" stroke-width="6" stroke-linecap="round">
+    <rect x="6" y="66" width="92" height="17" rx="8" fill="#22E3DC"/>
+    <rect x="34" y="99" width="62" height="15" rx="7" fill="#F4E6CF"/>
     <rect x="12" y="214" width="128" height="19" rx="9" fill="#FF4B3E"/>
-    <rect x="62" y="252" width="86" height="15" rx="7" fill="#2FE6C8"/>
+    <rect x="62" y="252" width="86" height="15" rx="7" fill="#22E3DC"/>
   </g>
   <g transform="skewX(-10)" font-family="'Lilita One', sans-serif" stroke-linejoin="round">
     ${[['TURBO', 128, 140, 162, 440], ['DOR', 222, 298, 196, 320]].map(([t, x, y, size, len]) => `
     <g font-size="${size}">
-      <text x="${x}" y="${+y + 13}" textLength="${len}" lengthAdjust="spacingAndGlyphs" fill="#3B2F45" stroke="#3B2F45" stroke-width="26">${t}</text>
-      <text x="${x}" y="${y}" textLength="${len}" lengthAdjust="spacingAndGlyphs" fill="url(#${id})" stroke="#3B2F45" stroke-width="20" paint-order="stroke">${t}</text>
+      <text x="${x}" y="${+y + 13}" textLength="${len}" lengthAdjust="spacingAndGlyphs" fill="#23263A" stroke="#23263A" stroke-width="34">${t}</text>
+      <text x="${x}" y="${+y + 7}" textLength="${len}" lengthAdjust="spacingAndGlyphs" fill="#94601C" stroke="#94601C" stroke-width="20">${t}</text>
+      <text x="${x}" y="${y}" textLength="${len}" lengthAdjust="spacingAndGlyphs" fill="#D9962E" stroke="#D9962E" stroke-width="20">${t}</text>
+      <text x="${x}" y="${y}" textLength="${len}" lengthAdjust="spacingAndGlyphs" fill="url(#${id})" stroke="#23263A" stroke-width="5" paint-order="stroke">${t}</text>
     </g>`).join('')}
   </g>
   <g transform="translate(514 176) scale(3.9) rotate(10 12 12)">${icons.bolt.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>
@@ -148,12 +150,12 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   const loading = make('screen loading', `
     ${logo()}
     <div class="loadBar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="loadFill"></div></div>
-    <p class="loadText">Se pregătește drumul… <b>0%</b></p>`);
+    <p class="loadText">Se aprind turbinele… <b>0%</b></p>`);
 
   const menu = make('screen menu', `
     <div class="col">
       ${logo()}
-      <p class="tag">Aleargă, lovește, învinge roiul!</p>
+      <p class="tag">Salvează Orașul roboților de Roi!</p>
       <div class="actions">
         <button class="btn primary bPlay">${icons.keys}<span class="lbl">${disp('Joacă')}<small>cu tastele</small></span>${kc('Enter', true)}</button>
         <button class="btn secondary bBody">${icons.camera}<span class="lbl">${disp('Joacă cu corpul')}<small>cu camera web</small></span></button>

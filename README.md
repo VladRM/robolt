@@ -1,16 +1,24 @@
 # TURBODOR
 
-A 3-lane action runner built with three.js. Dor, a small robot-knight with huge fists and a turbine backpack, runs along an ancient sky-road at golden hour while a violet beetle swarm and its queen try to stop him. Everything lands on the beat: obstacles sit on beats, and one special attack, the Raza, clears a whole lane. The in-game language is Romanian.
+A 3-lane action runner built with three.js. A robot city on a frontier planet lives off round turquoise turbines, and a violet beetle swarm is choking them, so the city goes dark district by district. Dor, a small robot-knight with huge fists and a turbine backpack, runs through it to stop the swarm and its queen. Everything lands on the beat: obstacles sit on beats, and one special attack, the Raza, clears a whole lane. The in-game language is Romanian.
 
-The full design brief is in `docs/DESIGN.md`.
+The design brief is in `docs/DESIGN.md`, the art direction in `docs/ART.md`.
 
 ## Run
+
+Needs Node 22.12 or newer.
 
 ```sh
 npm install
 npm run dev      # http://127.0.0.1:5200
 npm run build    # typecheck (tsc --noEmit) + vite build into dist/
 npm test         # vitest
+```
+
+The dev server port is fixed. To run a second checkout beside the first, give it its own port and Vite cache:
+
+```sh
+PORT=5201 VITE_CACHE=/tmp/turbodor-vite npm run dev
 ```
 
 ## Controls
@@ -34,8 +42,9 @@ The game also pauses when the tab is hidden or the window loses focus. Body cont
 - `src/audio/`: procedural music sequencer and sound effects.
 - `src/ui/`: menu, HUD, pause and results screens (`ui.ts`, `ui.css`).
 - `src/input/body/`: webcam body control. Pose estimation runs in `pose.worker.ts`, gestures are in `gestures.ts`.
-- `blender/`: procedural asset scripts. Regenerate the models with `blender -b -P blender/props.py` (writes `public/models/props.glb`) and `blender -b -P blender/characters.py` (writes the hero, beetle, spitter, queen and brute GLBs). `render_characters.py` makes preview renders.
-- `public/models/`: the exported GLB models the game loads.
+- `blender/`: procedural asset scripts, run with `blender -b -P <script>`. `city.py` writes `public/models/city.glb` (scenery), `play.py` writes `play.glb` (road, obstacles, collectibles), `characters.py` writes the hero, beetle, spitter, queen and brute GLBs. `render_characters.py` makes preview renders.
+- `public/models/`, `public/textures/`: the models and images shipped with the game.
+- `docs/`: `DESIGN.md`, `ART.md` (colours, materials, budgets) and `concept/` (target pictures).
 - `dev/`: standalone benches. Open `dev/audio.html`, `dev/ui.html` or `dev/body.html` through the dev server.
 - `scripts/`: browser test and measurement helpers (`e2e.mjs`, `shot.mjs`, `body-latency.mjs`, and others).
 
@@ -47,3 +56,7 @@ These work only in `npm run dev`:
 - `?at=120`: starts the run at beat 120. Combine with `?bot=` to watch from there.
 
 Example: `http://127.0.0.1:5200/?bot=0.8&at=120`
+
+## Publishing
+
+The game is a static site. Netlify builds it from the `main` branch using `netlify.toml` (`npm run build`, publishes `dist/`), so a push to `main` publishes. Keyboard play needs only the site itself; webcam control also needs HTTPS (or localhost) and downloads its pose model from `storage.googleapis.com` the first time.

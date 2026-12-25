@@ -21,7 +21,7 @@ export type Sfx =
   | 'strike' | 'smash' | 'chain' | 'stomp'
   | 'shield' | 'parry' | 'perfect' | 'shot'
   | 'nearmiss' | 'hurt' | 'die' | 'multUp'
-  | 'ultraReady' | 'ultra' | 'clang' | 'bruteDie'
+  | 'ultraReady' | 'ultra' | 'clang' | 'bruteDie' | 'revive'
   | 'bossRoar' | 'bossHit' | 'bossDie' | 'win' | 'ui' | 'count' | 'checkpoint';
 export interface AudioEngine {
   /** Call from a user gesture; safe to call repeatedly. */

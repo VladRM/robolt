@@ -31,13 +31,14 @@ async function boot() {
   ui.showLoading(0);
   const assets = await loadAssets(f => ui.showLoading(f * 0.95));
   const world = new World(stage.scene, assets, sim.level.sections.map(s => s.beat), sim.level.bossBeat);
-  const hero = new Hero(stage.scene, assets.hero), actors = new Actors(stage.scene, world.track, assets), fx = new Fx(stage.scene), beam = new Beam(stage.scene);
+  const pivot = new THREE.Group(); stage.scene.add(pivot); // turns Dor toward the camera in the menu and after a win
+  const hero = new Hero(pivot as unknown as THREE.Scene, assets.hero), actors = new Actors(stage.scene, world.track, assets), fx = new Fx(stage.scene), beam = new Beam(stage.scene);
 
   // ───────── flow
   const learned: Record<string, number> = {};
-  function menu() { mode = 'menu'; body?.stop(); body = null; bot = null; control = 'keys'; sim.reset(); sim.events.length = 0; world.showFinish(null); audio.setMuffle(0); audio.setSection('menu'); stage.setMood('day'); ui.showMenu(best()); }
+  function menu() { mode = 'menu'; body?.stop(); body = null; bot = null; control = 'keys'; sim.reset(); sim.events.length = 0; world.showFinish(null); audio.setMuffle(0); audio.setSection('menu'); world.reset(); stage.setMood('city'); ui.showMenu(best()); }
   function start() {
-    void audio.unlock(); sim.reset(); sim.assist = control === 'camera' ? bodyAssist() : 0; swoop = mode === 'menu' || mode === 'calib' ? 0 : 0.55; mode = 'play'; world.showFinish(null);
+    void audio.unlock(); sim.reset(); world.reset(); sim.assist = control === 'camera' ? bodyAssist() : 0; swoop = mode === 'menu' || mode === 'calib' ? 0 : 0.55; mode = 'play'; world.showFinish(null);
     audio.setMuffle(0); ui.showPlay(); ui.banner('START!'); audio.sfx('count');
   }
   const bodyAssist = () => 0.16; // measured: a movement is recognised ~160-260 ms after it starts
@@ -100,16 +101,16 @@ async function boot() {
       case 'hurt': snd('hurt'); ui.hurt(); trauma = 1; hurtFx = 1; hero.land(); explode(ev.e); break;
       case 'die': snd('die'); audio.setMuffle(1); fx.burst(V(sim.x, 1, 0), ['#fff3dc', '#ffb52e', '#ff4b3e'], 20, 9, 0.25); ui.banner('Mai încearcă!'); break;
       case 'respawn': audio.setMuffle(0); world.showFinish(null); snd('checkpoint'); swoop = 0.55; break;
-      case 'section': { stage.setMood(['day', 'day', 'gold', 'gold', 'dusk', 'dusk', 'storm'][ev.index]); if (ev.index > 0 && ev.checkpoint && sim.phaseT > 0.5) { snd('checkpoint'); popAt('info', 'Punct de control', V(0, 5.2, -6)); } break; }
+      case 'section': { stage.setMood(['city', 'city', 'city', 'siege', 'siege', 'siege', 'hive'][ev.index]); if (ev.index > 0 && ev.checkpoint && sim.phaseT > 0.5) { snd('checkpoint'); popAt('info', 'Punct de control', V(0, 5.2, -6)); } break; }
       case 'ultraReady': snd('ultraReady'); break;
       case 'ultra': snd('ultra'); if (!learned.ultra) ui.banner('RAZA!', 'ultra'); trauma = 0.45; kick -= 0.8; learned.ultra = (learned.ultra ?? 0) + 1; break;
       case 'ultraEnd': break;
       case 'beam': explode(ev.e, 1.2); snd('smash', { pan: ev.e.lane * 0.3, gain: 0.5 }); trauma = Math.max(trauma, 0.4); break;
       case 'clang': snd('clang'); fx.spark(at(ev.e, 1.2), ['#ffd98a', '#ffffff'], 14, 14); trauma = Math.max(trauma, 0.3); popAt('info', control === 'camera' ? 'Raza! Ambele mâini înainte' : 'Prea tare! Folosește raza', at(ev.e, 3)); break;
-      case 'bruteDie': { snd('bruteDie'); const p = at(ev.e, 1.4); fx.burst(p, ['#3b2f45', '#5a4866', '#ffd23f', '#7b3fe4'], 34, 14, 0.6, 9); fx.spark(p, ['#ffffff', '#ffd23f', '#7df3ff'], 40, 24, 0.18); fx.ring(p, '#ffd23f', 5, 0.5); trauma = 0.8; popAt('ultra', 'Colos zdrobit!', at(ev.e, 3)); break; }
+      case 'bruteDie': { snd('bruteDie'); const p = at(ev.e, 1.4); fx.burst(p, ['#3b2f45', '#5a4866', '#ffd23f', '#7b3fe4'], 34, 14, 0.6, 9); fx.spark(p, ['#ffffff', '#ffd23f', '#7df3ff'], 40, 24, 0.18); fx.ring(p, '#ffd23f', 5, 0.5); trauma = 0.8; popAt('ultra', 'Colos zdrobit!', at(ev.e, 3)); const t = world.revive(sim.dist); if (t) { snd('revive'); fx.ring(t, '#22e3dc', 9, 0.9); fx.spark(t, ['#22e3dc', '#ffffff', '#ffc52e'], 40, 16, 0.2); setTimeout(() => popAt('info', 'Turbina pornește!', t), 650); } break; }
       case 'bossIn': snd('bossRoar'); ui.banner('REGINA!', 'boss'); trauma = 0.8; break;
       case 'bossHit': { snd('bossHit'); const p = V(ev.x, 4, -(sim.boss?.rel ?? T.bossRel)); fx.burst(p, VIOLET, 22, 13, 0.6); fx.spark(p, ['#ffffff', '#ff5fb0', '#7df3ff'], 40, 26, 0.2); fx.ring(p, '#ff7ad0', 9, 0.5); trauma = 0.75; break; }
-      case 'bossDie': { snd('bossDie'); const p = V(sim.boss?.x ?? 0, 4.5, -T.bossRel); for (let i = 0; i < 4; i++) setTimeout(() => { fx.burst(p, [...VIOLET, ...GOLD], 34, 17, 0.7); fx.ring(p, i % 2 ? '#ffd23f' : '#ff7ad0', 12 + i * 4, 0.8); fx.spark(p, GOLD, 40, 30, 0.22); }, i * 260); trauma = 1; world.showFinish(sim.finishBeat); stage.setMood('gold'); ui.banner('Ai învins-o!', 'win'); break; }
+      case 'bossDie': { snd('bossDie'); const p = V(sim.boss?.x ?? 0, 4.5, -T.bossRel); for (let i = 0; i < 4; i++) setTimeout(() => { fx.burst(p, [...VIOLET, ...GOLD], 34, 17, 0.7); fx.ring(p, i % 2 ? '#ffd23f' : '#ff7ad0', 12 + i * 4, 0.8); fx.spark(p, GOLD, 40, 30, 0.22); }, i * 260); trauma = 1; world.showFinish(sim.finishBeat); stage.setMood('victory'); ui.banner('Ai învins-o!', 'win'); break; }
       case 'win': snd('win'); ui.banner('VICTORIE!', 'win'); for (let i = 0; i < 5; i++) setTimeout(() => fx.burst(V((i - 2) * 2, 3, -4), ['#ff4b3e', '#ffd23f', '#2fe6c8', '#fff3dc'], 26, 11, 0.24), i * 180); break;
     }
     sim.events.length = 0;
@@ -136,14 +137,14 @@ async function boot() {
       if (sim.phase === 'won' && sim.phaseT > 2.4) results();
     } else if (inMenu) { menuDist += vdt * 11; sim.world = menuDist / 8 % 8; sim.beat += vdt * 112 / 60; }
     else if (mode === 'results') { sim.update(vdt); sim.events.length = 0; }
-    const scroll = inMenu ? vdt * 11 : Math.max(0, sim.dist - before), dist = inMenu ? 40 + (menuDist % 64) : sim.dist;
+    const scroll = inMenu ? vdt * 11 : Math.max(0, sim.dist - before), dist = inMenu ? 520 - (menuDist % 480) : sim.dist; // the menu runs toward the camera, so the city slides away
     // music
     if (!inMenu) { const S = sim.level.sections; let i = 0; while (i + 1 < S.length && sim.beat + 1.4 >= S[i + 1].beat) i++; const m = sim.phase === 'won' || sim.finishBeat < Infinity ? 'win' : S[i].music; if (m !== sentSection) audio.setSection(m); sentSection = m; } else sentSection = 'menu';
     audio.sync(sim.beat, inMenu ? 112 : sim.bpm * sim.rate, !paused && mode !== 'loading');
     // world
-    const speed = inMenu ? 11 : sim.speed; world.update(dist, time, inMenu);
-    bend.value.set(inMenu ? 0 : Math.sin(sim.world * 0.045) * 0.00042, inMenu ? 0.0003 : 0.00055);
-    hero.update(vdt || 1e-4, sim, time, speed, inMenu); if (!inMenu) actors.update(sim, vdt, time); actors.queen.visible &&= !inMenu;
+    const speed = inMenu ? 11 : sim.speed; world.update(dist, time, vdt);
+    bend.value.set(inMenu ? 0 : Math.sin(sim.world * 0.045) * 0.00042, 0.00055);
+    hero.update(vdt || 1e-4, sim, time, speed, inMenu); { const turned = inMenu ? 1 : ease(win) * (mode === 'results' || sim.phase === 'won' ? 1 : 0), a = turned * (Math.PI + 0.35); pivot.rotation.y = a; pivot.position.set(sim.x * (1 - Math.cos(a)), 0, sim.x * Math.sin(a)); } if (!inMenu) actors.update(sim, vdt, time); actors.queen.visible &&= !inMenu;
     if (sim.sliding && !paused && Math.random() < dt * 40) fx.spark(V(sim.x, 0.1, 0.4), ['#ffb52e', '#ff7a2e'], 2, 6, 0.08, 2, -5);
     beam.update(sim, time, !inMenu); if (sim.beaming && !paused) { trauma = Math.max(trauma, 0.36); if (Math.random() < dt * 60) fx.spark(V(sim.x, sim.y + 1, -2), ['#7df3ff', '#ffd98a'], 2, 9, 0.1, 2, 20); }
     const tb = sim.beaming && !inMenu ? 0.55 : 0; stage.rush += (tb - stage.rush) * (1 - Math.exp(-dt * 6)); hurtFx = Math.max(0, hurtFx - dt * 2.4); stage.hurt = Math.max(hurtFx, sim.phase === 'dead' ? 0.9 : 0);
@@ -151,13 +152,13 @@ async function boot() {
     // camera
     trauma = Math.max(0, trauma - dt * 1.9); kick += (0 - kick) * (1 - Math.exp(-dt * 9)); swoop = Math.min(1, swoop + dt / 1.5);
     const cam = stage.camera, tall = cam.aspect < 1 ? 1.5 : 1;
-    if (inMenu) { const a = Math.sin(time * 0.35) * 0.16; const wide = cam.aspect > 1.1; camPos.set((wide ? 1.35 : 0.5) + a, 1.35 + Math.sin(time * 0.5) * 0.06, wide ? -4.6 : -7.2); camAim.set(wide ? 1.55 : 0, wide ? 1.15 : 0.2, 0); }
+    if (inMenu) { const a = Math.sin(time * 0.35) * 0.16; const wide = cam.aspect > 1.1; camPos.set((wide ? -1.5 : -0.4) + a, 1.5 + Math.sin(time * 0.5) * 0.06, wide ? 5 : 7.6); camAim.set(wide ? -1.7 : 0, wide ? 1.35 : 0.4, 0); }
     else {
       const w = stage.rush, b = sim.boss ? 1 : 0; bossCam += (b - bossCam) * (1 - Math.exp(-dt * 1.5));
       const px = sim.x * 0.62, z = 6.3 * tall - kick * 0.7 - w * 0.5; const p = V(px, 4.0 * tall + sim.y * 0.22 + kick * 0.05 - w * 0.4 - bossCam * 0.4, z), t = V(sim.x * 0.5, 1.15 + sim.y * 0.16 + bossCam * 0.85, -8);
       const k = ease(swoop); if (k < 1) { const s = V(3.6, 1.6, -3.2); const mid = V(6.5, 3.2, 3); p.copy(s.multiplyScalar((1 - k) ** 2).add(mid.multiplyScalar(2 * k * (1 - k))).add(p.multiplyScalar(k * k))); t.lerp(V(sim.x, 1.1, 0), 1 - k); }
       camPos.copy(p); camAim.copy(t);
-      if (mode === 'results' || (sim.phase === 'won' && sim.phaseT > 0.4)) { win = Math.min(1, win + dt / 1.6); const a = 2.6 + Math.sin(time * 0.3) * 0.25, e = ease(win); camPos.lerp(V(Math.sin(a) * 4.6 + sim.x, 1.7, Math.cos(a) * 4.6), e); camAim.lerp(V(sim.x - (cam.aspect > 1.2 && mode === 'results' ? 2.9 : 0), 1.1, 0), e); } else win = 0;
+      if (mode === 'results' || (sim.phase === 'won' && sim.phaseT > 0.4)) { win = Math.min(1, win + dt / 1.6); const a = Math.sin(time * 0.3) * 0.25, e = ease(win), side = cam.aspect > 1.2 && mode === 'results' ? 1 : 0; camPos.lerp(V(Math.sin(a) * 4.8 + sim.x, 1.8, Math.cos(a) * 4.8), e); camAim.lerp(V(sim.x + side * 2.9, 1.3, 0), e); } else win = 0;
     }
     const sh = trauma * trauma; cam.position.copy(camPos).add(tmp.set(Math.sin(time * 71) * 0.28 * sh, Math.sin(time * 83 + 1) * 0.24 * sh, 0)); cam.lookAt(camAim); cam.rotateZ(Math.sin(time * 61) * 0.02 * sh - (inMenu ? 0 : (sim.lane * LANE_W - sim.x) * 0.008));
     fov += ((stage.rush * 15 + kick * 2) - fov) * (1 - Math.exp(-dt * 10)); const F = (inMenu ? 38 : 59) + fov + (inMenu ? 0 : (cam.aspect < 1 ? 10 : 0)); if (Math.abs(F - cam.fov) > 0.01) { cam.fov = F; cam.updateProjectionMatrix(); }

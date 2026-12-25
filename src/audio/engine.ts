@@ -1,5 +1,6 @@
 /** WebAudio implementation of AudioEngine. Everything is synthesised; no samples. */
 import type { AudioEngine, MusicSection, Sfx } from '../contracts.ts';
+import { createAmbience, type Ambience } from './ambience.ts';
 import { createGraph, type Graph } from './graph.ts';
 import { Sequencer } from './sequencer.ts';
 import { playSfx, SFX } from './sfx.ts';
@@ -10,6 +11,7 @@ interface SfxVoice { out: Out; node: GainNode }
 interface Core {
   g: Graph;
   seq: Sequencer;
+  amb: Ambience;
   voices: Map<Sfx, SfxVoice[]>;
 }
 
@@ -35,8 +37,9 @@ function engine(make: () => BaseAudioContext, eager: boolean): AudioEngine {
 
   const build = (): Core => {
     const g = createGraph(make());
-    const c: Core = { g, seq: new Sequencer(g), voices: new Map() };
+    const c: Core = { g, seq: new Sequencer(g), amb: createAmbience(g), voices: new Map() };
     c.seq.setSection(section);
+    c.amb.setSection(section);
     applyMuffle(c);
     applyMute(c);
     return c;
@@ -62,11 +65,14 @@ function engine(make: () => BaseAudioContext, eager: boolean): AudioEngine {
       }
     },
     sync(beat, bpm, running) {
-      ready()?.seq.sync(beat, bpm, running);
+      const c = ready();
+      c?.seq.sync(beat, bpm, running);
+      c?.amb.sync(running);
     },
     setSection(s) {
       section = s;
       core?.seq.setSection(s);
+      core?.amb.setSection(s);
     },
     setMuffle(v) {
       const n = clamp(v, 0, 1);

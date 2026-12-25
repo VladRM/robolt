@@ -6,18 +6,13 @@
   <title>Turbodor UI bench</title>
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; }
-    body { background: linear-gradient(#3E6FB8 0%, #F7A072 48%, #FFE0A3 66%, #C99A72 66%, #E9C9A0 100%); }
-    /* stand-in road and hero */
-    #road { position: fixed; left: 0; right: 0; bottom: 0; height: 34%; background: #E9C9A0; clip-path: polygon(46% 0, 54% 0, 92% 100%, 8% 100%); filter: brightness(1.08); }
-    #hero { position: fixed; left: 50%; bottom: 18%; width: 9vmin; height: 16vmin; margin-left: -4.5vmin; border-radius: 40% 40% 30% 30%; background: #FFF3DC; border: 4px solid #FFB52E; }
-    body.menu #hero { left: 68%; }
+    /* temporary backdrop: the concept picture, until the real scene runs again */
+    body { background: #23263A url('../docs/concept/oras-2-mijloc.png') center / cover no-repeat; }
     #bench { position: fixed; z-index: 100; left: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 4px; max-width: 30vw; opacity: .8; font: 12px sans-serif; }
     #ui { position: relative; }
   </style>
 </head>
 <body>
-  <div id="road"></div>
-  <div id="hero"></div>
   <div id="ui"></div>
   <div id="bench"></div>
   <script type="module" src="./ui.ts"></script>
