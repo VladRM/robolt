@@ -26,6 +26,10 @@ export interface Calibration {
   /** Shoulder width in image heights. */
   u: number;
 }
+/** One held two-handed pose, in u: wrists above elbows, distance between hands (negative = crossed), height difference, height. */
+export interface HandPose { rise: number; gap: number; level: number; y: number }
+/** How one particular player does the two moves that are easiest to mix up. */
+export interface Moves { ultra: HandPose; shield: HandPose }
 export type GestureEvent =
   | { kind: 'lane'; lane: Lane; onsetMs: number }
   | { kind: 'action'; action: Exclude<Action, 'left' | 'right'>; onsetMs: number };
@@ -141,6 +145,27 @@ export function reachScore(elbowDeg: number, rise: number, ext: number): number 
 
 export interface GestureContext { ultraReady: boolean; shotIncoming: boolean }
 
+/** How unlike two hand poses are; about 1 is the spread of one person repeating the same move. */
+export const poseDistance = (a: HandPose, b: HandPose) => Math.hypot((a.rise - b.rise) / 0.2, (a.gap - b.gap) / 0.35, (a.y - b.y) / 0.4);
+
+export type LearnHint = 'show' | 'hold' | 'same' | 'done';
+/** Watches one held pose until it is steady for a moment, then returns its median. Never learns a resting pose or two moves alike. */
+export class MoveLearner {
+  private s: HandPose[] = []; private ms = 0; private last = NaN;
+  constructor(private readonly kind: keyof Moves, private readonly other: HandPose | null = null, private readonly holdMs = 800) {}
+  push(p: HandPose | null, speed: number, t: number): { hint: LearnHint; progress: number; result: HandPose | null } {
+    const dt = Math.min(60, t - (Number.isNaN(this.last) ? t : this.last)); this.last = t;
+    const up = p && p.y > -1.25 && p.y < 0.6 && p.level < 0.6 && (this.kind === 'ultra' ? p.rise > -0.6 && p.rise < 0.5 && p.gap > -0.5 && p.gap < 1.3 : p.rise > 0 && p.gap < 0.6);
+    const mid = this.s.length ? this.median() : null, steady = up && speed < 5.5 && (!mid || poseDistance(p, mid) < 1.4);
+    if (!up || !steady) { this.ms -= dt * 0.8; if (this.ms <= 0) { this.ms = 0; this.s = []; } return { hint: up ? 'hold' : 'show', progress: this.ms / this.holdMs, result: null }; }
+    if (this.other && poseDistance(p, this.other) < 1.5) { this.ms = 0; this.s = []; return { hint: 'same', progress: 0, result: null }; }
+    this.s.push({ ...p }); this.ms += dt;
+    const done = this.ms >= this.holdMs && this.s.length >= 8;
+    return { hint: done ? 'done' : 'hold', progress: Math.min(1, this.ms / this.holdMs), result: done ? this.median() : null };
+  }
+  private median(): HandPose { const m = (k: keyof HandPose) => { const a = this.s.map(q => q[k]).sort((x, y) => x - y); return a[a.length >> 1]; }; return { rise: m('rise'), gap: m('gap'), level: m('level'), y: m('y') }; }
+}
+
 // ───────────────────────── engine
 export class GestureEngine {
   lane: Lane = 0;
@@ -165,7 +190,9 @@ export class GestureEngine {
   /** Set by the game every frame. */
   context: GestureContext = { ultraReady: false, shotIncoming: false };
 
-  constructor(cal: Calibration) { this.c = { ...cal }; }
+  /** The two hands right now, for learning a player's own moves; null while either is out of sight. */
+  hands: HandPose | null = null;
+  constructor(cal: Calibration, public moves: Moves | null = null) { this.c = { ...cal }; }
   get calibration(): Calibration { return { ...this.c }; }
 
   update(f: PoseFrame): GestureEvent[] {
@@ -302,6 +329,7 @@ export class GestureEngine {
 
     // Two-handed gestures. Folded arms = shield; both arms straight at the camera = ultra.
     let shielding = false, reaching = false, guarding = false;
+    this.hands = null;
     if (both) {
       const k = T.shieldLook;
       // R is the player's right hand, on the +x side; negative gap = crossed.
@@ -313,7 +341,12 @@ export class GestureEngine {
       const straight = Math.min(L.reach.x, R.reach.x), bent = (L.reach.at(k) + R.reach.at(k)) / 2 < T.bent;
       const rise = Math.max((L.rise.x + R.rise.x) / 2, (L.rise.at(0.07) + R.rise.at(0.07)) / 2), trust = Math.max(-4, Math.min(4, (L.reach.x + R.reach.x) / 2));
       reaching = rise < T.pushRise + T.pushTrust * trust && rise > T.pushRiseLow && gap > T.crossed && gap < T.reachGap - 1.5 * (top - low) // the further apart, the more level they must be: a punch is neither
-               && low > T.reachLow && top < T.reachHigh && top - low < T.reachLevel;
+        && low > T.reachLow && top < T.reachHigh && top - low < T.reachLevel;
+      // A player who has shown their own moves is compared with those first; the general rules cover the rest.
+      const now = this.hands = { rise: (L.rise.x + R.rise.x) / 2, gap: R.x.x - L.x.x, level: top - low, y: (top + low) / 2 }, own = this.moves;
+      const dPush = own ? poseDistance(now, own.ultra) : 9, dCross = own ? poseDistance(now, own.shield) : 9;
+      const ownCross = dCross < 1.3 && dCross < dPush * 0.8;
+      if (own) reaching = ownCross ? false : reaching || (dPush < 1.5 && dPush < dCross && now.level < own.ultra.level + 0.3);
       // Evidence builds up while the pose holds and drains slower than it came, so one bad frame does not undo it.
       const step = Math.min(50, t - this.reachT); this.reachT = t;
       this.reachMs = reaching && Math.max(L.speed, R.speed) < T.reachSpeed ? Math.min(200, this.reachMs + step) : Math.max(0, this.reachMs - step * 0.7);
@@ -324,8 +357,8 @@ export class GestureEngine {
       // The laser is only possible when charged and when nothing needs blocking; otherwise two hands always mean shield.
       const laser = ultraReady && !shotIncoming;
       // With no shot to block, open hands in front are a push on its way; the shield can wait until there is something to block.
-      const crossed = gap < -0.2 && rise > T.pushRise;
-      shielding = laser ? boxed && crossed : boxed || ultra;
+      const crossed = ownCross || (gap < -0.2 && rise > T.pushRise && !(dPush < 1.2 && dPush < dCross));
+      shielding = laser ? (boxed || ownCross) && crossed : boxed || ownCross || ultra;
       this.shieldFrames = shielding ? this.shieldFrames + 1 : 0;
       if (!shielding) this.shieldSince = t;
       guarding = boxed;

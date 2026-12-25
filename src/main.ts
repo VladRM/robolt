@@ -1,3 +1,4 @@
+import { players } from './players.ts';
 import './render/bend.ts';
 import * as THREE from 'three';
 import { LANE_W, type Action, type BodyControl, type ControlMode, type Sfx } from './contracts.ts';
@@ -17,8 +18,7 @@ import { Stage } from './render/stage.ts';
 import { World } from './render/world.ts';
 
 const params = new URLSearchParams(location.search), DEV = import.meta.env.DEV;
-const BEST = 'robolt.best';
-const best = () => { try { return Number(localStorage.getItem(BEST)) || 0; } catch { return 0; } };
+const best = () => players.active.best;
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 async function boot() {
@@ -47,8 +47,8 @@ async function boot() {
     void audio.unlock(); control = m; if (m === 'keys') { body?.stop(); body = null; start(); return; }
     mode = 'calib'; ui.showPlay();
     try {
-      const { createBodyControl } = await import('./input/body/index.ts');
-      const b = body = createBodyControl({ action: a => { if (mode === 'play') sim.action(a); }, lane: l => { if (mode === 'play') sim.sink.lane(l); } });
+      const who = players.active; const { createBodyControl } = await import('./input/body/index.ts');
+      const b = body = createBodyControl({ action: a => { if (mode === 'play') sim.action(a); }, lane: l => { if (mode === 'play') sim.sink.lane(l); } }, {}, {}, { load: () => who, save: p => players.update(who.id, p) });
       await b.start(ui.cameraSlot); if (body === b) start();
     } catch (e) { body?.stop(); body = null; menu(); ui.banner(''); toast(e instanceof Error ? e.message : tr('error.camera')); }
   }
@@ -56,7 +56,7 @@ async function boot() {
   function pause() { if (mode !== 'play' || sim.phase === 'won') return; mode = 'pause'; audio.setMuffle(1); ui.showPause(); }
   function resume() { if (mode !== 'pause') return; mode = 'play'; audio.setMuffle(0); ui.showPlay(); }
   function results() {
-    mode = 'results'; const b = best(), nb = sim.score > b; if (nb) try { localStorage.setItem(BEST, String(sim.score)); } catch { /* private mode */ }
+    mode = 'results'; const b = best(), nb = sim.score > b; if (nb) players.update(players.active.id, { best: sim.score });
     const orbs = Math.min(sim.orbs, sim.orbsTotal), stars = sim.deaths === 0 && sim.hits <= 1 && orbs > sim.orbsTotal * 0.8 ? 3 : sim.deaths <= 1 && sim.hits <= 5 ? 2 : 1;
     ui.showResults({ won: true, score: sim.score, best: Math.max(b, sim.score), newBest: nb, orbs, orbsTotal: sim.orbsTotal, smashed: Math.min(sim.smashed, sim.enemiesTotal), enemiesTotal: sim.enemiesTotal, maxCombo: sim.maxCombo, perfects: sim.perfects, hits: sim.hits, deaths: sim.deaths, stars });
   }

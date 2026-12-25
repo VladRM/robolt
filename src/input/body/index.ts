@@ -1,20 +1,21 @@
 /** Body control: webcam -> pose worker -> gestures -> InputSink. */
 import type { BodyControl, InputSink, Lane } from '../../contracts';
 import { t } from '../../i18n';
-import { Calibrator, GestureEngine, measure, type CalHint, type Calibration, type GestureContext, type GestureEvent, type PoseFrame } from './gestures';
+import { Calibrator, GestureEngine, measure, MoveLearner, type HandPose, type Moves, type CalHint, type Calibration, type GestureContext, type GestureEvent, type PoseFrame } from './gestures';
 import { absNow, type PoseMsg } from './protocol';
 import { BodyError, PoseSource, type SourceInfo, type SourceOptions } from './source';
 import { BodyView, type TryKey } from './view';
 
-const STORE = 'robolt.body.v1';
 /** Extra hooks for the test bench; the game only needs the BodyControl part. */
 export interface BodyDebug {
   onPose?(m: PoseMsg, received: number): void;
   onEvents?(ev: GestureEvent[], m: PoseMsg, dispatched: number, engine: GestureEngine): void;
 }
+/** Where one player's calibration and own moves are kept. */
+export interface BodyProfile { load(): { body: Calibration | null; moves: Moves | null }; save(p: { body?: Calibration; moves?: Moves }): void }
 export type BodyControlPlus = BodyControl & { readonly info: SourceInfo | null };
 
-export function createBodyControl(sink: InputSink, opts: SourceOptions = {}, debug: BodyDebug = {}): BodyControlPlus {
+export function createBodyControl(sink: InputSink, opts: SourceOptions = {}, debug: BodyDebug = {}, profile: BodyProfile = { load: () => ({ body: null, moves: null }), save: () => {} }): BodyControlPlus {
   let src: PoseSource | null = null;
   let view: BodyView | null = null;
   let active = false, latencyMs = 0, fps = 0;
@@ -22,19 +23,13 @@ export function createBodyControl(sink: InputSink, opts: SourceOptions = {}, deb
   const context: GestureContext = { ultraReady: false, shotIncoming: false };
   let cancel: (() => void) | null = null;
 
-  function load(): Calibration | null {
-    try {
-      const c = JSON.parse(localStorage.getItem(STORE) ?? 'null') as Calibration | null;
-      return c && [c.cx, c.ys, c.yh, c.u].every(Number.isFinite) && c.u > 0.05 ? c : null;
-    } catch { return null; }
-  }
   /** The stored calibration is good enough if the player is standing where it was made; only the position is refreshed. */
   function quick(c: Calibration, f: PoseFrame): Calibration | null {
     const b = measure(f);
     if (!b || Math.abs(b.sw / c.u - 1) > 0.12 || Math.abs(b.x - c.cx) > 0.5 * c.u || Math.abs(b.ys - c.ys) > 0.25 * c.u) return null;
     return { cx: b.x, ys: b.ys, yh: b.yh, u: c.u };
   }
-  function save(c: Calibration) { try { localStorage.setItem(STORE, JSON.stringify(c)); } catch { /* private mode */ } }
+  const save = (body: Calibration) => profile.save({ body });
 
   function stop() {
     if (active && lane !== 0) sink.lane(0);
@@ -71,14 +66,17 @@ export function createBodyControl(sink: InputSink, opts: SourceOptions = {}, deb
     return new Promise((resolve, reject) => {
       cancel = () => reject(new BodyError(t('cam.err.stopped')));
       // A returning player in the same spot only needs a glance; everybody else holds still for 1.2 s.
-      const known = load();
+      const { body: known, moves } = profile.load();
       let cal: Calibrator | null = new Calibrator(1200);
       let engine: GestureEngine | null = null;
       let finishing = false, lastPose = 0, lastFresh = 0, lastShown = 0;
       const finish = () => { finishing = true; if (engine) { save(engine.calibration); resolve(); } };
       v.phase('cal'); v.progress(0);
       v.say(t('cam.calTitle'), t('cam.hint.nobody'));
-      v.onSkip = finish;
+      let learner: MoveLearner | null = null, learning: 'shield' | 'ultra' = 'shield', resting = false, shield: HandPose | null = null;
+      const teach = (k: 'shield' | 'ultra', other: HandPose | null = null) => { learning = k; learner = new MoveLearner(k, other); resting = !!other; v.phase('learn'); v.learn(k, 'show', 0); };
+      const practise = () => { learner = null; v.phase('try'); };
+      v.onSkip = () => { if (learner) practise(); else finish(); };
 
       s.onLost = (msg) => {
         if (!active) { reject(new BodyError(msg)); return; }
@@ -101,12 +99,27 @@ export function createBodyControl(sink: InputSink, opts: SourceOptions = {}, deb
           v.say(t('cam.calTitle'), t(`cam.hint.${r.hint}`));
           if (known && r.progress > 0.35 && r.result === null) {
             const q = quick(known, f);
-            if (q) { cal = null; engine = new GestureEngine(q); finish(); return; }
+            if (q && moves) { cal = null; engine = new GestureEngine(q, moves); finish(); return; }
           }
-          if (r.result) { cal = null; engine = new GestureEngine(r.result); save(r.result); v.phase('try'); }
+          if (r.result) {
+            cal = null; engine = new GestureEngine(r.result, moves); save(r.result);
+            // Somebody the game already knows goes straight in; a new player first shows the two moves that are easy to mix up.
+            if (moves) finish(); else teach('shield');
+          }
           return;
         }
         const e = engine!;
+        if (learner) {
+          e.update(f); v.draw(m); v.latency(latencyMs);
+          const r = resting ? null : learner.push(e.hands, Math.max(...e.debug.armSpeed), m.capture);
+          if (resting) { if (!e.hands || e.hands.y < -1.25) resting = false; v.learn(learning, 'rest', 0); return; } // hands down between the two
+          v.learn(learning, r!.hint, r!.progress);
+          if (!r!.result) return;
+          v.tick(learning);
+          if (learning === 'shield') { shield = r!.result; teach('ultra', shield); }
+          else { e.moves = { shield: shield!, ultra: r!.result }; profile.save({ moves: e.moves }); practise(); }
+          return;
+        }
         // While trying the moves out, everything is allowed.
         e.context = active ? context : { ultraReady: true, shotIncoming: false };
         const events = e.update(f);

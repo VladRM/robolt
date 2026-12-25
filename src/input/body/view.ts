@@ -45,7 +45,7 @@ export class BodyView {
     this.back.onclick = () => this.onCancel();
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     for (const k of TRY) {
-      const li = el('li', '');
+      const li = el('li', ''); li.dataset.k = k;
       li.innerHTML = figure(k, still);
       li.append(el('span', '', t(`cam.try.${k}`)));
       this.items.set(k, li); this.list.append(li);
@@ -61,15 +61,16 @@ export class BodyView {
   }
 
   private onKey = (e: KeyboardEvent) => {
-    const p = this.root.dataset.phase, enter = e.key === 'Enter' && p === 'try', esc = e.key === 'Escape' && p !== 'play';
+    const p = this.root.dataset.phase, enter = e.key === 'Enter' && (p === 'try' || p === 'learn'), esc = e.key === 'Escape' && p !== 'play';
     if (!enter && !esc) return;
     e.preventDefault(); e.stopImmediatePropagation();
     if (e.repeat) return;
     if (enter) this.onSkip(); else this.onCancel();
   };
 
-  phase(p: 'load' | 'cal' | 'try' | 'play') {
+  phase(p: 'load' | 'cal' | 'learn' | 'try' | 'play') {
     this.root.dataset.phase = p;
+    this.go.textContent = t(p === 'learn' ? 'cam.skip' : 'cam.go');
     if (p === 'load') this.say(t('cam.starting'), t('cam.allow'));
     if (p === 'try') { this.say(t('cam.tryTitle'), t('cam.trySub')); }
     if (p === 'play') { this.slot.classList.remove('big'); this.setLabel(''); }
@@ -78,6 +79,11 @@ export class BodyView {
     if (this.shown === title + sub) return;
     this.shown = title + sub;
     this.title.textContent = title; this.sub.textContent = sub;
+  }
+  /** One of the two moves the game learns from this player. */
+  learn(k: 'shield' | 'ultra', hint: 'rest' | 'show' | 'hold' | 'same' | 'done', f: number) {
+    this.root.dataset.learn = k; this.progress(f);
+    this.say(t(`cam.learn.${k}`), t(`cam.learn.${hint}`));
   }
   progress(f: number) { this.fill.style.transform = `scaleX(${f.toFixed(3)})`; }
   tick(k: TryKey): boolean {

@@ -38,3 +38,10 @@
 /* in game */
 .bc[data-phase='play'] { width: 100%; min-width: 150px; }
 .bc[data-phase='play'] > :not(.bc-stage) { display: none; }
+
+/* learning one player's own shield and laser: a single big drawing */
+.bc[data-phase='learn'] .bc-list, .bc[data-phase='learn'] .bc-go { display: flex; }
+.bc[data-phase='learn'] .bc-list li { display: none; }
+.bc[data-phase='learn'][data-learn='shield'] .bc-list li[data-k='shield'], .bc[data-phase='learn'][data-learn='ultra'] .bc-list li[data-k='ultra'] { display: flex; min-width: 150px; }
+.bc[data-phase='learn'] .bc-list li .fig { height: 110px; }
+.bc[data-phase='learn'] .bc-list li span { display: none; }

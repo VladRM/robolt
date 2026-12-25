@@ -35,6 +35,8 @@ PORT=5201 VITE_CACHE=/tmp/robolt-vite npm run dev
 
 The game also pauses when the tab is hidden or the window loses focus. Body control (webcam) is an optional input, chosen from the menu.
 
+Up to six players can share a browser. Each keeps their own best score, standing position and way of doing the shield and the laser, which the game learns the first time they use the camera. This is stored as a few numbers in `localStorage` (`src/players.ts`); no pictures are kept.
+
 ## Folders
 
 - `src/game/`: pure simulation with no rendering. `level.ts` holds the level as text rows (one row = one beat, three characters = left, middle, right lane). Legend: `.` nothing, `o` two orbs, `P` pillar (go around), `h` hurdle (jump), `H` hurdle with orb arc, `g` gate (slide), `G` gate with low orbs, `b` beetle (punch), `s` spitter (its shot arrives on that beat), `T` = energy cell (Raza ready at once), `B` = Colossus (only the Raza breaks it). `tuning.ts` holds every feel number.
@@ -46,7 +48,7 @@ The game also pauses when the tab is hidden or the window loses focus. Body cont
 - `public/models/`, `public/textures/`: the models and images shipped with the game.
 - `docs/`: `DESIGN.md`, `ART.md` (colours, materials, budgets) and `concept/` (target pictures).
 - `dev/`: standalone benches. Open `dev/audio.html`, `dev/ui.html` or `dev/body.html` through the dev server.
-- `scripts/`: browser test and measurement helpers (`e2e.mjs`, `shot.mjs`, `body-latency.mjs`, and others).
+- `scripts/`: browser test and measurement helpers (`e2e.mjs`, `shot.mjs`, `players.mjs`, `body-latency.mjs`, and others).
 
 ## Dev URL helpers
 

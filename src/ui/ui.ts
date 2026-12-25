@@ -3,6 +3,8 @@ import '@fontsource-variable/nunito';
 import './ui.css';
 import { icons } from './icons.ts';
 import { guideCards } from './howto.ts';
+import { avatar, chipHtml, createPlayersDialog } from './players.ts';
+import { players } from '../players.ts';
 import { formatNumber as num, GAME_NAME, getLang, HERO_NAME, onLangChange, setLang, t, upper, type Lang, type TextKey } from '../i18n.ts';
 import type { ControlMode, HudState, Popup, RunResult, Ui, UiCallbacks } from '../contracts.ts';
 
@@ -159,6 +161,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     <div class="col">
       ${logo()}
       <p class="tag" data-t="menu.tag"></p>
+      <button type="button" class="who" aria-haspopup="dialog"></button>
       <div class="actions">
         <button class="btn primary bPlay">${icons.keys}<span class="lbl"><span class="dw" data-td="menu.play"></span><small data-t="menu.playSub"></small></span>${kc('Enter', true)}</button>
         <button class="btn secondary bBody">${icons.camera}<span class="lbl"><span class="dw" data-td="menu.body"></span><small data-t="menu.bodySub"></small></span></button>
@@ -223,7 +226,9 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   guide.hidden = true;
   const guideList = q(guide, '.hwGrid');
 
-  el.append(hurtEl, hud, popups, hintEl, loading, menu, pause, results, bannerEl, cameraSlot, guide);
+  const who = createPlayersDialog(esc, () => closeModal());
+
+  el.append(hurtEl, hud, popups, hintEl, loading, menu, pause, results, bannerEl, cameraSlot, guide, who.el);
   root.appendChild(el);
 
   // ───────────── state
@@ -234,7 +239,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   let muted = false;
 
   // ───────────── language: static markup names its text with data-* keys
-  let bestShown = 0, hMax = 0, hNow = 0;
+  let hMax = 0, hNow = 0;
   const aria = (e: Element, key: TextKey) => { e.setAttribute('data-aria', key); e.setAttribute('aria-label', t(key)); };
   function applyLang() {
     el.lang = getLang();
@@ -246,45 +251,65 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     each('aria', (e, k) => e.setAttribute('aria-label', t(k)));
     each('title', (e, k) => { e.title = t(k); });
     for (const b of el.querySelectorAll<HTMLElement>('.bLang')) b.setAttribute('aria-pressed', String(b.dataset.lang === getLang()));
-    q(menu, '.best b').textContent = num(bestShown);
+    drawPlayer();
     scoreNum.textContent = sScore = num(shown);
     if (hMax) hearts.setAttribute('aria-label', t('hud.livesCount', { n: hNow, max: hMax }));
     if (!guide.hidden) drawGuide();
+    if (!who.el.hidden) who.render();
   }
 
-  // ───────────── "Cum te miști" guide, on top of the menu or the pause screen
+  // the chip, the best score and the results name all follow the active player
+  function drawPlayer() {
+    const p = players.active, chip = q(menu, '.who');
+    chip.innerHTML = chipHtml(p, esc);
+    chip.setAttribute('aria-label', t('players.chip', { name: p.name }));
+    q(menu, '.best b').textContent = num(p.best);
+    q(menu, '.best').hidden = p.best <= 0;
+    const name = results.querySelector('.recWho');
+    if (name) name.innerHTML = `${avatar(p, esc)}<span>${esc(p.name)}</span>`;
+  }
+
+  // ───────────── modal overlays ("Cum te miști", "Who's playing?"), on top of the menu or the pause screen
+  let modal: HTMLElement | null = null;
   let guideThen: (() => void) | null = null;
   let opener: HTMLElement | null = null;
-  const drawGuide = () => { guideList.innerHTML = guideCards(reduced.matches); };
-  function openGuide(then: (() => void) | null = null) {
-    guideThen = then;
+  function openModal(m: HTMLElement) {
     opener = document.activeElement as HTMLElement | null;
-    drawGuide();
-    guide.hidden = false;
-    guideList.scrollTop = 0;
-    for (const c of el.children) (c as HTMLElement).inert = c !== guide;
-    q<HTMLButtonElement>(guide, '.bGot').focus({ preventScroll: true });
+    modal = m;
+    m.hidden = false;
+    for (const c of el.children) (c as HTMLElement).inert = c !== m;
   }
-  function closeGuide(refocus = true) {
-    if (guide.hidden) return;
-    guide.hidden = true;
-    guideThen = null;
-    guideList.innerHTML = '';
+  function closeModal(refocus = true) {
+    if (!modal) return;
+    modal.hidden = true;
+    if (modal === guide) { guideThen = null; guideList.innerHTML = ''; }
+    else who.clear();
+    modal = null;
     for (const c of el.children) (c as HTMLElement).inert = false;
     if (refocus && opener && el.contains(opener)) opener.focus({ preventScroll: true });
   }
+  const drawGuide = () => { guideList.innerHTML = guideCards(reduced.matches); };
+  function openGuide(then: (() => void) | null = null) {
+    guideThen = then;
+    drawGuide();
+    openModal(guide);
+    guideList.scrollTop = 0;
+    q<HTMLButtonElement>(guide, '.bGot').focus({ preventScroll: true });
+  }
   reduced.addEventListener('change', () => { if (!guide.hidden) drawGuide(); });
-  // capture phase: while the guide is open no key may reach the menu, the pause screen or the game
+  // capture phase: while a modal is open no key may reach the menu, the pause screen or the game
   window.addEventListener('keydown', (e) => {
-    if (guide.hidden) return;
+    if (!modal) return;
     e.stopImmediatePropagation();
-    if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); if (!e.repeat) closeGuide(); return; }
+    if (modal === who.el && who.onKey(e)) return;
+    if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); if (!e.repeat) closeModal(); return; }
     // a held Enter or Space must not click through
     if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
   }, true);
+  window.addEventListener('keyup', (e) => { if (modal) e.stopImmediatePropagation(); }, true);
 
   function setScreen(s: Screen, focus?: string, focusDelay = 0) {
-    closeGuide(false);
+    closeModal(false);
     screen = s;
     shownAt = performance.now();
     el.dataset.screen = s;
@@ -326,11 +351,12 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     else openGuide(() => play('camera'));
   });
   click('.bHow', () => openGuide());
-  click('.bBack', () => closeGuide());
+  click('.bBack', () => closeModal());
+  click('.who', () => { openModal(who.el); who.open(); });
   click('.bGot', () => {
     try { localStorage.setItem(HOWTO, '1'); } catch { /* private mode */ }
     const then = guideThen;
-    closeGuide(!then);
+    closeModal(!then);
     then?.();
   });
   for (const l of ['en', 'ro'] satisfies Lang[]) click(`.bLang[data-lang="${l}"]`, () => setLang(l));
@@ -544,10 +570,8 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
       q(loading, '.loadText b').textContent = `${pct}%`;
     },
 
-    showMenu(best: number) {
-      bestShown = best;
-      q(menu, '.best b').textContent = num(best);
-      q(menu, '.best').hidden = best <= 0;
+    showMenu() {
+      drawPlayer(); // the score comes from the active player, not from the caller
       setScreen('menu', '.menu .bPlay');
     },
 
@@ -570,6 +594,8 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
       const rec = q(results, '.record');
       rec.classList.toggle('new', r.newBest);
       rec.innerHTML = r.newBest ? `${icons.crown}${disp(t('results.newBest'))}` : `${t('menu.best')}: <b>${num(r.best)}</b>`;
+      rec.insertAdjacentHTML('beforeend', '<span class="recWho"></span>');
+      drawPlayer();
       const stat = (label: string, value: string) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
       q(results, '.stats').innerHTML =
         stat(t('results.coins'), `${r.orbs}<small>/${r.orbsTotal}</small>`) +
@@ -591,5 +617,6 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   };
   applyLang();
   onLangChange(applyLang);
+  players.onChange(() => { drawPlayer(); if (!who.el.hidden) who.render(); });
   return api;
 }

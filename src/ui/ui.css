@@ -297,6 +297,45 @@
 .td .langs button[aria-pressed="true"] { color: var(--ink); background: linear-gradient(#FFE89A, var(--gold)); }
 .td .langs button:focus-visible { outline-offset: 2px; box-shadow: none; }
 
+/* ───────── players: menu chip, results name, "Who's playing?" */
+.td .av { display: grid; place-items: center; flex: none; width: 2em; height: 2em; border-radius: 50%; background: var(--c, var(--ivory)); color: var(--ink); font: 900 1em/1 var(--text); box-shadow: 0 0 0 .13em var(--ink), inset 0 -.2em 0 rgba(35,38,58,.2); }
+.td .who { display: flex; align-items: center; gap: .55em; align-self: flex-start; flex: none; max-width: 100%; min-height: max(2.7em, 44px); padding: .25em .9em .25em .35em; color: var(--ivory); background: var(--glass); border: .14em solid var(--brass); border-radius: 2em; box-shadow: var(--inset), 0 0 0 .1em var(--ink), 0 .22em 0 .1em var(--ink); }
+.td .who .whoName { font-weight: 900; font-size: 1.15em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.td .who > .ic { font-size: .9em; color: var(--turq); }
+.td .recWho { display: inline-flex; align-items: center; gap: .35em; margin-left: .35em; padding-left: .65em; border-left: .14em solid rgba(35,38,58,.3); font-size: .9em; }
+.td .recWho .av { font-size: .75em; }
+
+.td .plDlg .hwPanel { width: min(46em, 100%); }
+.td .plGrid { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13.5em), 1fr)); align-content: start; gap: .8em; padding: .4em .8em .8em; overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
+.td .pl { display: flex; flex-direction: column; gap: .5em; min-width: 0; padding: .5em; color: var(--ivory); background: var(--glass); border-radius: 1.1em; box-shadow: var(--inset), 0 0 0 .1em var(--brass); }
+.td .pl.on { box-shadow: var(--inset), 0 0 0 .22em var(--turq), 0 0 0 .34em var(--ink); }
+.td .pl .av { font-size: 1.9em; }
+.td .av.new .ic { font-size: .9em; }
+.td .plPick { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .25em; min-height: 44px; padding: .5em .3em; background: transparent; border: 0; border-radius: .8em; }
+.td .pl .plPick { color: var(--ivory); }
+.td .plPick:hover { background: rgba(244,230,207,.1); }
+.td .plDlg .plPick:focus-visible, .td .plDlg .plBtn:focus-visible { outline: 3px solid var(--turq); outline-offset: 1px; box-shadow: 0 0 0 6px var(--ink); }
+.td .plName { max-width: 100%; font-size: 1.35em; font-weight: 900; overflow-wrap: anywhere; }
+.td .plBest, .td .plState { display: flex; align-items: center; gap: .35em; }
+.td .plBest b { color: var(--turq); }
+.td .plState { font-size: .85em; color: var(--mauve); }
+.td .plState.ok { color: var(--turq); }
+.td .plActs { display: flex; flex-wrap: wrap; align-items: stretch; justify-content: center; gap: .4em; }
+.td .plBtn { display: flex; align-items: center; justify-content: center; gap: .3em; min-width: 44px; min-height: 44px; padding: .2em .55em; font-size: .9em; line-height: 1.15; text-align: center; background: var(--plate); border: .14em solid var(--brass); border-radius: .8em; }
+.td .pl .plBtn { color: var(--ink); }
+.td .plBtn > .ic { font-size: 1.25em; }
+.td .plBtn.teach { flex: 1; min-width: 0; }
+.td .plBtn:disabled { opacity: .4; cursor: default; }
+.td .pl .plBtn.go { flex: 1; background: linear-gradient(#FFE89A, var(--gold)); }
+.td .pl .plBtn.danger { color: var(--ivory); background: #B8322B; }
+.td .plActs.asking .plBtn { flex: 1; }
+.td .plAsk { flex: 1 0 100%; text-align: center; overflow-wrap: anywhere; }
+.td .plForm { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5em; }
+.td .plForm input { width: 100%; min-width: 0; min-height: 44px; padding: .2em .5em; text-align: center; font: 900 max(16px, 1.2em) var(--text); color: var(--ink); background: #FFF9EC; border: .14em solid var(--brass); border-radius: .7em; user-select: text; -webkit-user-select: text; }
+.td .plForm input:focus-visible { outline: 3px solid var(--turq); outline-offset: 1px; }
+.td .plForm .plActs { align-self: stretch; }
+.td .plDlg footer p { font-size: .9em; text-align: center; }
+
 /* narrow or short screens: picture beside the words, the list scrolls */
 @media (max-width: 700px), (max-height: 560px) {
   .td .hwGrid { grid-template-columns: minmax(0, 1fr); }
@@ -394,6 +433,7 @@
   .td .tag { text-align: center; }
   .td .menu .actions { margin-top: auto; }
   .td .best { align-self: center; }
+  .td .who { align-self: center; }
   .td .legend { font-size: .9em; }
 
   .td .score { font-size: 2.4em; }
