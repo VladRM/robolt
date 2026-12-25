@@ -3,7 +3,7 @@ import { LANE_W } from '../contracts.ts';
 import type { Entity, Sim } from '../game/sim.ts';
 import { T } from '../game/tuning.ts';
 import { meshesOf, type Assets } from './assets.ts';
-import { contactShadow, patch, rim } from './materials.ts';
+import { contactShadow, patch, rim, softBlob } from './materials.ts';
 
 type Parts = Record<string, THREE.Object3D | undefined>;
 interface View { o: THREE.Object3D; key: string; parts: Parts; base: Record<string, THREE.Vector3>; shadow: THREE.Object3D | null; stamp: number }
@@ -33,7 +33,7 @@ export class Actors {
     for (const k of ['beetle', 'spitter', 'brute']) for (const m of materialsOf(this.src[k])) if (!/eye|core|shot|bioGlow|wing|ink/.test(m.name)) rim(m, PINK_RIM, k === 'brute' ? 0.9 : 0.75, 2.5);
     for (const [k, [w, d, o]] of Object.entries(CONTACT)) this.patches[k] = contactShadow(w, d, o);
     const orb = a.props.get('orb'); this.orbs = orb ? meshesOf(orb).map(m => { const i = new THREE.InstancedMesh(m.geometry, m.material, 160); i.frustumCulled = false; i.castShadow = true; track.add(i); return i; }) : [];
-    this.orbGlow = new THREE.InstancedMesh(new THREE.CircleGeometry(0.34, 20).rotateX(-Math.PI / 2), add('#ffb52e', 0.5), 160); this.orbGlow.frustumCulled = false; track.add(this.orbGlow);
+    this.orbGlow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2), add('#ffb52e', 0.38), 160); (this.orbGlow.material as THREE.MeshBasicMaterial).map = softBlob(); this.orbGlow.frustumCulled = false; track.add(this.orbGlow);
     this.target = new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 48), add('#ffffff')); this.target.renderOrder = 5; this.target.visible = false; scene.add(this.target);
     for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1, 1, 24).rotateX(-Math.PI / 2).translate(0, 0, -0.5), new THREE.MeshBasicMaterial({ color: '#16b4f0', transparent: true, depthWrite: false })); b.frustumCulled = false; b.visible = false; scene.add(b); this.beams.push(b); }
     this.queen = a.queen; this.queen.visible = false; scene.add(this.queen);

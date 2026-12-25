@@ -8,7 +8,7 @@ const AHEAD = 230, BEHIND = -24;
 const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const item = (d: number, x = 0, y = 0, ry = 0, s = 1, mirror = false): Item => ({ d, x, m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, -d), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, ry, 0)), new THREE.Vector3(mirror ? -s : s, s, s)) });
 
-const NEAR_LOD = 62;
+const NEAR_LOD = 50;
 /** A module drawn many times; only copies near the camera are submitted, distant ones as the light version. */
 class Field {
   private hi: { i: THREE.InstancedMesh; local: THREE.Matrix4 }[]; private lo: { i: THREE.InstancedMesh; local: THREE.Matrix4 }[] = []; private tmp = new THREE.Matrix4();
@@ -56,11 +56,11 @@ export class World {
         put('road_edge', item(d, side * 4.15, 0, side > 0 ? 0 : Math.PI));
         const l = lost(i, side);
         if (k % 4 === 2 && (k === 2 || l < 0.5)) put(l < 0.5 ? 'lamp' : 'beacon', item(d + 2, side * 4.15, 0.56)); if (k % 4 === 0) put('beacon', item(d + 2, side * 4.15, 0.56));
-        if (rnd() < l * 0.55 && k % 2 === 1) put('creep', item(d + rnd() * 3, side * 4.15, 0, 0, 1, side < 0));
+        if (rnd() < l * 0.4 && k % 2 === 1) put('creep', item(d + rnd() * 3, side * 4.15, 0, 0, 1, side < 0));
       }
     }
     // Near row: the buildings you run past. A shuffled deck per bank, so neighbours never repeat.
-    const ALIVE = ['house', 'turbine_tower', 'dome_lab', 'house', 'crane', 'turbine_tower', 'spire'], LOST = ['house_x', 'turbine_tower_x', 'dome_lab_x', 'ruin', 'house_x', 'turbine_tower_x', 'eggs'], HIVE = ['hive_spire', 'ruin', 'turbine_tower_x', 'hive_spire', 'eggs', 'house_x'];
+    const ALIVE = ['house', 'turbine_tower', 'dome_lab', 'house', 'crane', 'turbine_tower', 'spire'], LOST = ['house_x', 'turbine_tower_x', 'dome_lab_x', 'ruin', 'house_x', 'turbine_tower_x', 'hive_spire'], HIVE = ['hive_spire', 'ruin', 'turbine_tower_x', 'hive_spire', 'house_x'];
     const NEAR: Record<string, [number, number, number]> = { house: [11.4, 0, 0.62], house_x: [11.4, 0, 0.62], turbine_tower: [13.6, -3.5, 0.6], turbine_tower_x: [13.6, -3.5, 0.6], dome_lab: [12, -1.4, 0.6], dome_lab_x: [12, -1.4, 0.6], spire: [11.5, -4, 0.4], crane: [11.5, -1, 0], ruin: [11.5, -1.6, 0.5], eggs: [8.4, -0.8, 0.3], hive_spire: [13, -5, 0.4] };
     for (const side of [-1, 1]) {
       let n = side > 0 ? 3 : 0;
@@ -79,8 +79,8 @@ export class World {
     gates.forEach((b, i) => put(i % 2 === 0 && b / bossBeat < 0.75 && assets.props.has('city_gate') ? 'city_gate' : 'arch', item(b * BEAT_LEN + 4)));
     for (let b = bossBeat + 2; b < len; b += 9) put('hive_arch', item(b * BEAT_LEN));
 
-    const big = new Set(['road_slab', 'road_slab_b', 'road_edge']), shadowed = new Set(['lamp', 'beacon', 'arch', 'creep']);
-    for (const [n, list] of Object.entries(L)) { const src = assets.props.get(n); if (src) this.fields.set(n, new Field(this.track, src, list, big.has(n) ? 80 : 44, shadowed.has(n), assets.props.get(n + '_lo'), n.startsWith('skyline') ? 420 : AHEAD)); }
+    const big = new Set(['road_slab', 'road_slab_b', 'road_edge']), shadowed = new Set(['lamp', 'beacon', 'arch']);
+    for (const [n, list] of Object.entries(L)) { const src = assets.props.get(n); if (src) this.fields.set(n, new Field(this.track, src, list, big.has(n) ? 80 : 44, shadowed.has(n), assets.props.get(n + '_lo'), n.startsWith('skyline') ? 420 : n === 'creep' ? 110 : AHEAD)); }
     // revived towers need a field even when the level starts without one nearby
     for (const [n, f] of this.fields) for (const it of f.items) { this.addRotors(n, it, 1); this.addCitizens(n, it, rnd); }
 

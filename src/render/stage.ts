@@ -1,15 +1,12 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import './bend.ts';
+import { Post, POST_VERT } from './post.ts';
 import { MOODS, Sky, mixMood, moodState, type Mood, type MoodState } from './sky.ts';
 export { MOODS, type Mood } from './sky.ts';
 
 export type Quality = 'high' | 'medium' | 'low';
-const TIERS: Record<Quality, { dpr: number; shadow: number }> = { high: { dpr: 2, shadow: 2048 }, medium: { dpr: 1.5, shadow: 1024 }, low: { dpr: 1, shadow: 1024 } };
+const TIERS: Record<Quality, { dpr: number; mp: number; shadow: number }> = { high: { dpr: 2, mp: 4.2, shadow: 2048 }, medium: { dpr: 1.5, mp: 2.3, shadow: 1024 }, low: { dpr: 1, mp: 1.3, shadow: 1024 } }; // mp: most megapixels drawn, whatever the window size
 const MIN_DPR = 0.75;
 /** Old names, until every caller uses the new ones. */
 const ALIAS: Record<string, keyof typeof MOODS> = { day: 'city', gold: 'city', dusk: 'siege', storm: 'hive' };
@@ -22,10 +19,10 @@ export class Stage {
   sun = new THREE.DirectionalLight('#ffffff', 3); fill = new THREE.DirectionalLight('#a9c6ea', 1);
   hemi = new THREE.HemisphereLight('#bcd8ff', '#f0b890', 1);
   sky: Sky; /** Resolves when the painted sky textures are on the GPU. */ ready: Promise<void>;
-  private composer: EffectComposer; private bloom: UnrealBloomPass; private fin: ShaderPass; private envs: EnvBlend;
+  private post: Post; private fin: THREE.ShaderMaterial; private envs: EnvBlend;
   private from = moodState(MOODS.city); private to: keyof typeof MOODS = 'city'; private now = moodState(MOODS.city); private k = 1;
   private avg = 1 / 60; private cool = 3; private top = 0; private step = 0; private raisedAt = -99; private raises = 0; private clock = 0; private tier: Quality = 'high';
-  private readonly maxDpr = Math.min(devicePixelRatio, 2);
+  private maxDpr = Math.min(devicePixelRatio, 2);
   dpr = this.maxDpr;
   /** 0..1 rush look, 0..1 hurt look */
   rush = 0; hurt = 0; autoQuality = true;
@@ -48,24 +45,16 @@ export class Stage {
     this.sky = new Sky(r); this.ready = this.sky.ready; s.add(this.sky.group);
     this.envs = new EnvBlend(r, Object.values(MOODS)); s.environment = this.envs.texture;
 
-    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
-    this.composer = new EffectComposer(r, rt); this.composer.addPass(new RenderPass(s, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.34, 0.55, 1.0);
-    // Saturated light (turquoise, magenta, gold) glows sooner than plain brightness, so sunlit ivory stays crisp.
-    this.bloom.materialHighPassFilter.fragmentShader = `uniform sampler2D tDiffuse; uniform float luminosityThreshold; varying vec2 vUv;
-      void main(){ vec3 c=clamp(texture2D(tDiffuse,vUv).rgb,0.,30.); float m=max(c.r,max(c.g,c.b)), n=min(c.r,min(c.g,c.b)); float key=m*(.42+.68*(m-n)/max(m,1e-4));
-        gl_FragColor=vec4(c*smoothstep(luminosityThreshold,luminosityThreshold*1.7,key),1.); }`;
-    this.composer.addPass(this.bloom);
     // Tone mapping, grade and output in one pass.
-    this.fin = new ShaderPass({
+    this.fin = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false,
       uniforms: { tDiffuse: { value: null }, rush: { value: 0 }, hurt: { value: 0 }, lo: { value: new THREE.Vector3() }, hi: { value: new THREE.Vector3() }, contrast: { value: 0.3 }, time: { value: 0 } },
-      vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-      fragmentShader: /* glsl */`varying vec2 vUv; uniform sampler2D tDiffuse; uniform float rush,hurt,contrast,time; uniform vec3 lo,hi;
+      vertexShader: POST_VERT,
+      fragmentShader: /* glsl */`varying vec2 vUv; uniform sampler2D tDiffuse,tGlow; uniform float rush,hurt,contrast,time,glow; uniform vec3 lo,hi;
         void main(){ vec2 d=vUv-vec2(.5,.55); float r=dot(d,d); vec3 c;
           if(rush>.01||hurt>.01){ c=vec3(0.); float a=(rush*.055+hurt*.02)*smoothstep(.02,.4,r); for(int i=0;i<8;i++) c+=texture2D(tDiffuse,vUv-d*a*float(i)/2.).rgb; c/=8.;
             vec2 o=d*(rush*.006+hurt*.014)*r*4.; c.r=mix(c.r,texture2D(tDiffuse,vUv+o).r,.6); c.b=mix(c.b,texture2D(tDiffuse,vUv-o).b,.6); }
           else c=texture2D(tDiffuse,vUv).rgb;
-          c*=1.-smoothstep(.16,.8,r)*.42;
+          c+=texture2D(tGlow,vUv).rgb*glow; c*=1.-smoothstep(.16,.8,r)*.42;
           gl_FragColor=vec4(max(c,0.),1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -75,18 +64,19 @@ export class Stage {
           c+=(fract(52.9829189*fract(dot(gl_FragCoord.xy+mod(time*60.,8.)*5.588,vec2(.06711056,.00583715))))-.5)/255.;
           gl_FragColor=vec4(c,1.); }`,
     });
-    this.composer.addPass(this.fin);
+    this.post = new Post(r, this.fin);
     this.applyMood(); addEventListener('resize', () => this.resize()); this.resize();
   }
   resize() {
+    if (this.autoQuality) this.dpr = this.ladder()[this.step].dpr;
     const w = innerWidth, h = innerHeight; this.renderer.setPixelRatio(this.dpr); this.renderer.setSize(w, h);
-    this.composer.setPixelRatio(this.dpr); this.composer.setSize(w, h);
+    this.post.setSize(Math.floor(w * this.dpr), Math.floor(h * this.dpr));
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.sky.resize(w / h, h * this.dpr);
   }
   /** Compile what is visible or hidden for the buffer it is really drawn into. compileAsync alone builds screen variants nobody uses. */
   async warm() {
     const hidden: THREE.Object3D[] = []; this.scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } });
-    const old = this.renderer.getRenderTarget(); this.renderer.setRenderTarget(this.composer.readBuffer); const p = this.renderer.compileAsync(this.scene, this.camera); this.renderer.setRenderTarget(old);
+    const old = this.renderer.getRenderTarget(); this.renderer.setRenderTarget(this.post.scene); const p = this.renderer.compileAsync(this.scene, this.camera); this.renderer.setRenderTarget(old);
     for (const o of hidden) o.visible = false; await Promise.all([p, this.ready]);
   }
 
@@ -109,12 +99,12 @@ export class Stage {
   /** Choosing a tier by hand also makes it the best one autoQuality may return to. */
   set quality(q: Quality) { const l = this.ladder(), i = l.findIndex(x => x.q === q); this.top = this.step = Math.max(0, i); this.setStep(this.step); }
   private ladder() {
-    const l: { q: Quality; dpr: number }[] = (['high', 'medium', 'low'] as const).map(q => ({ q, dpr: Math.min(this.maxDpr, TIERS[q].dpr) }));
+    const l: { q: Quality; dpr: number }[] = (['high', 'medium', 'low'] as const).map(q => ({ q, dpr: Math.min(this.maxDpr, TIERS[q].dpr, Math.sqrt(TIERS[q].mp * 1e6 / (innerWidth * innerHeight))) }));
     if (l[2].dpr > MIN_DPR) l.push({ q: 'low', dpr: MIN_DPR }); return l;
   }
   private setStep(i: number) {
     const s = this.ladder()[i]; this.step = i; this.tier = s.q; const t = TIERS[s.q];
-    this.sun.shadow.mapSize.setScalar(t.shadow); this.bloom.enabled = s.q !== 'low'; this.sky.setSimple(s.q === 'low');
+    this.sun.shadow.mapSize.setScalar(t.shadow); this.post.bloom = s.q !== 'low'; this.post.samples = s.q === 'high' ? 4 : 2; this.sky.setSimple(s.q === 'low');
     if (this.dpr !== s.dpr) { this.dpr = s.dpr; this.resize(); }
     this.avg = 1 / 60; this.cool = 2; // judge the new step on fresh frames, not on the hitch of switching
   }
@@ -131,7 +121,7 @@ export class Stage {
     this.envs.update(this.renderer);
     this.sky.update(time, scroll); const u = this.fin.uniforms; u.rush.value = this.rush; u.hurt.value = this.hurt; u.time.value = time;
     if (this.autoQuality) this.judge(dt);
-    this.composer.render(dt);
+    this.post.render(this.scene, this.camera);
   }
 }
 const WHITE = new THREE.Color('#fff');

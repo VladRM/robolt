@@ -42,12 +42,14 @@ export function roadPlate(m: THREE.MeshStandardMaterial) {
   });
 }
 let blobTex: THREE.Texture | null = null;
+/** Soft radial falloff in the red channel and alpha, for glows and contact patches. */
+export function softBlob(): THREE.Texture {
+  if (blobTex) return blobTex;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!, r = g.createRadialGradient(64, 64, 6, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.45, 'rgba(255,255,255,.62)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return blobTex = new THREE.CanvasTexture(c);
+}
 /** Soft dark contact patch that sits on the road under anything that should feel grounded. */
 export function contactShadow(w: number, d: number, opacity = 0.55): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
-  if (!blobTex) {
-    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!, r = g.createRadialGradient(64, 64, 6, 64, 64, 64);
-    r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.45, 'rgba(255,255,255,.62)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); blobTex = new THREE.CanvasTexture(c);
-  }
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0b0a1c', map: blobTex, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0b0a1c', map: softBlob(), transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   m.position.y = 0.02; m.renderOrder = 1; m.name = 'contact'; return m;
 }
