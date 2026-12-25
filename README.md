@@ -35,7 +35,7 @@ PORT=5201 VITE_CACHE=/tmp/robolt-vite npm run dev
 
 The game also pauses when the tab is hidden or the window loses focus. The menu has one Play button and a selector beside it for camera (the default) or keyboard.
 
-Three difficulties run the same level at different speeds, music included (`src/game/difficulty.ts`): Hard is the written speed, Normal 87%, Easy 74%. Each keeps its own best score.
+Three difficulties run the same level at different speeds, music included (`src/game/difficulty.ts`): Hard is the written speed, Normal 87%, Easy 74%. Points are worth ×1 on Easy, ×1.5 on Normal and ×2 on Hard. Each keeps its own best score.
 
 Up to six players can share a browser. Each keeps their own best score, standing position and way of doing the shield and the laser, which the game learns the first time they use the camera. This is stored as a few numbers in `localStorage` (`src/players.ts`); no pictures are kept.
 

@@ -5,8 +5,8 @@ import { icons } from './icons.ts';
 import { guideCards } from './howto.ts';
 import { avatar, chipHtml, createPlayersDialog, ico } from './players.ts';
 import { players } from '../players.ts';
-import { DIFFICULTIES, type Difficulty } from '../game/difficulty.ts';
-import { formatNumber as num, GAME_NAME, getLang, HERO_NAME, onLangChange, setLang, t, upper, type Lang, type TextKey } from '../i18n.ts';
+import { DIFFICULTIES, POINTS, type Difficulty } from '../game/difficulty.ts';
+import { formatNumber as num, formatTimes, GAME_NAME, getLang, HERO_NAME, onLangChange, setLang, t, upper, type Lang, type TextKey } from '../i18n.ts';
 import type { ControlMode, HudState, Popup, RunResult, Ui, UiCallbacks } from '../contracts.ts';
 
 type Screen = 'loading' | 'menu' | 'play' | 'pause' | 'results';
@@ -176,7 +176,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
       <div class="whoRow">
         <button type="button" class="who" aria-haspopup="dialog"></button>
         <div class="diff" role="radiogroup" data-aria="difficulty.label">
-          ${DIFFICULTIES.map((d) => `<button type="button" role="radio" class="bDiff" data-diff="${d}" data-t="difficulty.${d}"></button>`).join('')}
+          ${DIFFICULTIES.map((d) => `<button type="button" role="radio" class="bDiff" data-diff="${d}"><span data-t="difficulty.${d}"></span><small></small></button>`).join('')}
         </div>
       </div>
       <div class="actions">
@@ -321,6 +321,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     chip.setAttribute('aria-label', t('players.chip', { name: p.name }));
     for (const b of menu.querySelectorAll<HTMLElement>('.bDiff')) {
       const on = b.dataset.diff === p.difficulty;
+      q(b, 'small').textContent = formatTimes(POINTS[b.dataset.diff as Difficulty]);
       b.setAttribute('aria-checked', String(on));
       b.tabIndex = on ? 0 : -1; // one tab stop for the group; the arrows move inside it
     }
@@ -328,7 +329,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     q(menu, '.best b').textContent = num(best);
     q(menu, '.best').hidden = best <= 0;
     const name = results.querySelector('.recWho');
-    if (name) name.innerHTML = `${avatar(p, esc)}<span>${esc(p.name)}</span><span class="recDiff">${t(`difficulty.${p.difficulty}`)}</span>`;
+    if (name) name.innerHTML = `${avatar(p, esc)}<span>${esc(p.name)}</span><span class="recDiff">${t(`difficulty.${p.difficulty}`)} ${formatTimes(POINTS[p.difficulty])}</span>`;
   }
 
   // ───────────── modal overlays ("Cum te miști", "Who's playing?"), on top of the menu or the pause screen

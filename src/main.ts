@@ -1,4 +1,4 @@
-import { TEMPO } from './game/difficulty.ts';
+import { POINTS, TEMPO } from './game/difficulty.ts';
 import { players } from './players.ts';
 import './render/bend.ts';
 import * as THREE from 'three';
@@ -40,7 +40,7 @@ async function boot() {
   const learned: Record<string, number> = {};
   function menu() { mode = 'menu'; menuT = 0; body?.stop(); body = null; bot = null; control = 'keys'; sim.reset(); sim.events.length = 0; world.showFinish(null); audio.setMuffle(0); audio.setSection('menu'); world.reset(); stage.setMood('city'); fx.ambient('city'); ui.showMenu(best()); }
   function start() {
-    void audio.unlock(); sim.tempo = TEMPO[players.active.difficulty]; sim.reset(); world.reset(); sim.assist = control === 'camera' ? bodyAssist() : 0; swoop = mode === 'menu' || mode === 'calib' ? 0 : 0.55; mode = 'play'; world.showFinish(null);
+    void audio.unlock(); sim.tempo = TEMPO[players.active.difficulty]; sim.worth = POINTS[players.active.difficulty]; sim.reset(); world.reset(); sim.assist = control === 'camera' ? bodyAssist() : 0; swoop = mode === 'menu' || mode === 'calib' ? 0 : 0.55; mode = 'play'; world.showFinish(null);
     audio.setMuffle(0); ui.showPlay(); ui.banner(tr('banner.start')); audio.sfx('count');
   }
   const bodyAssist = () => 0.16; // measured: a movement is recognised ~160-260 ms after it starts

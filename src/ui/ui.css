@@ -250,7 +250,7 @@
 @keyframes td-stamp { from { opacity: 0; transform: scale(3) rotate(-35deg); } 60% { opacity: 1; } }
 .td .total { font: 400 3.4em/1.1 var(--display); color: var(--turq); font-variant-numeric: tabular-nums; width: max-content; min-width: 4.5em; max-width: 100%; margin: 0 auto .08em; padding: 0 .35em .05em; background: var(--glass); border-radius: .3em; box-shadow: var(--inset), 0 0 0 .05em var(--brass), 0 0 0 .08em var(--ink); }
 .td .record { display: flex; justify-content: center; align-items: center; gap: .4em; min-height: 2.2em; }
-.td .record.new { width: max-content; max-width: 100%; margin: .45em auto .2em; padding: .15em 1.1em; font-size: 1.3em; background: linear-gradient(#FFE89A, var(--gold) 55%); color: var(--ink); border: .16em solid var(--brass); border-radius: 2em; box-shadow: var(--bevel), var(--drop); animation: td-wiggle 1s 1.6s ease-in-out infinite; }
+.td .record.new { width: max-content; max-width: 100%; margin: .5em auto .75em; padding: .15em 1.1em; font-size: 1.3em; background: linear-gradient(#FFE89A, var(--gold) 55%); color: var(--ink); border: .16em solid var(--brass); border-radius: 2em; box-shadow: var(--bevel), var(--drop); animation: td-wiggle 1s 1.6s ease-in-out infinite; }
 @keyframes td-wiggle { 0%, 60%, 100% { transform: rotate(0); } 70% { transform: rotate(-4deg) scale(1.06); } 85% { transform: rotate(4deg) scale(1.06); } }
 .td .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6em; margin: .8em 0 1.3em; }
 .td .stats div { display: flex; flex-direction: column-reverse; justify-content: center; padding: .45em .3em; color: var(--mauve); background: var(--glass); border-radius: .9em; box-shadow: var(--inset), 0 0 0 .1em var(--brass); }
@@ -323,6 +323,8 @@
 .td .whoRow { display: flex; align-items: center; flex-wrap: wrap; gap: .7em .6em; }
 .td .diff { display: flex; flex: none; gap: .2em; padding: .2em; background: var(--glass); border: .14em solid var(--brass); border-radius: 2em; box-shadow: var(--inset), 0 0 0 .1em var(--ink), 0 .22em 0 .1em var(--ink); }
 .td .diff button { min-width: 4.2em; min-height: max(2.5em, 44px); padding: 0 .7em; color: var(--ivory); background: transparent; border: 0; border-radius: 2em; }
+/* what every point is worth */
+.td .diff button small { display: block; font-size: .72em; line-height: 1; opacity: .75; }
 .td .diff button[aria-checked="true"] { color: var(--ink); background: linear-gradient(#FFE89A, var(--gold)); }
 .td .diff button:focus-visible { outline-offset: 1px; box-shadow: none; }
 .td .recDiff, .td .plDiff { font-size: .85em; opacity: .7; }

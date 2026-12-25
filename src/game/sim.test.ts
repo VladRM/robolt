@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Sim, type SimEvent } from './sim.ts';
-import { DIFFICULTIES, TEMPO } from './difficulty.ts';
+import { DIFFICULTIES, POINTS, TEMPO } from './difficulty.ts';
 import { Bot } from './bot.ts';
 import { BOSS_LOOP, build, DEMO, parseRows } from './level.ts';
 
@@ -52,6 +52,10 @@ describe('pacing', () => {
     const time: number[] = [];
     for (const d of DIFFICULTIES) for (const assist of [0, 0.16]) { const r = play(1, 1, { tempo: TEMPO[d], assist }); expect(r.sim.hits, d).toBe(0); expect(r.sim.phase).toBe('won'); if (!assist) time.push(r.t); }
     console.log('level seconds', time.map(x => x.toFixed(0)).join(' ')); expect(time[0]).toBeGreaterThan(time[1] * 1.08); expect(time[1]).toBeGreaterThan(time[2] * 1.08);
+  });
+  it('the same run pays more on a harder difficulty', () => {
+    const score = DIFFICULTIES.map(d => { const s = only('... ... .o. .b. ... ... ... ...'); s.worth = POINTS[d]; until(s, () => s.world > 2.62); s.action('strike'); until(s, () => s.world > 5); return s.score; });
+    expect(score[0]).toBeGreaterThan(0); expect(score[1]).toBe(score[0] * 1.5); expect(score[2]).toBe(score[0] * 2);
   });
   it('the last stretch before the queen is no denser than her own fight', () => {
     const s = DEMO.find(x => x.name === 'Furtuna')!, g = gaps(parseRows(s.rows), s.bpm); expect(Math.min(...g)).toBeGreaterThan(1.3); expect(g.reduce((a, b) => a + b) / g.length).toBeGreaterThan(1.7);

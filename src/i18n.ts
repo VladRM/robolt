@@ -17,7 +17,7 @@ const en = {
   'mode.keys': 'Keyboard',
   'menu.best': 'Best',
   'menu.controls': 'Controls',
-  'difficulty.label': 'Difficulty',
+  'difficulty.label': 'Difficulty and score multiplier',
   'difficulty.easy': 'Easy',
   'difficulty.normal': 'Normal',
   'difficulty.hard': 'Hard',
@@ -209,7 +209,7 @@ const ro: Record<TextKey, string> = {
   'mode.keys': 'Tastatură',
   'menu.best': 'Record',
   'menu.controls': 'Comenzi',
-  'difficulty.label': 'Dificultate',
+  'difficulty.label': 'Dificultate și multiplicator de puncte',
   'difficulty.easy': 'Ușor',
   'difficulty.normal': 'Normal',
   'difficulty.hard': 'Greu',
@@ -415,4 +415,6 @@ export function t(key: TextKey, params?: Record<string, string | number>): strin
   return params ? s.replace(/\{(\w+)\}/g, (m, k: string) => String(params[k] ?? m)) : s;
 }
 export const formatNumber = (n: number): string => Math.round(n).toLocaleString(LOCALE[lang]);
+/** A multiplier: ×1.5, or ×1,5 in Romanian. */
+export const formatTimes = (n: number): string => `×${n.toLocaleString(LOCALE[lang])}`;
 export const upper = (s: string): string => s.toLocaleUpperCase(LOCALE[lang]);

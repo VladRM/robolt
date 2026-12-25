@@ -33,7 +33,7 @@ export class Sim {
   level: Built;
   beat = 0;                 // music clock
   world = 0;                // gameplay clock in beats; lags `beat` during hit-stop, then catches up
-  time = 0; bpm = 120; rate = 1; /** Difficulty: how fast the written level runs. */ tempo = 1;
+  time = 0; bpm = 120; rate = 1; /** Difficulty: how fast the written level runs. */ tempo = 1; /** Difficulty: what every point is worth. */ worth = 1;
   phase: 'run' | 'dead' | 'won' = 'run'; phaseT = 0;
   /** Extra forgiveness for slow inputs (seconds). Camera mode sets this. */
   assist = 0;
@@ -157,7 +157,7 @@ export class Sim {
     const before = this.mult;
     this.combo += combo; this.maxCombo = Math.max(this.maxCombo, this.combo);
     if (this.mult > before) this.events.push({ type: 'mult', mult: this.mult, up: true });
-    const p = pts * this.mult; this.score += p;
+    const p = Math.round(pts * this.mult * this.worth); this.score += p;
     if (pts >= 40) this.events.push({ type: 'points', pts: p, e });
   }
   private warp(name: string) {
