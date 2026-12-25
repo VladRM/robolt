@@ -162,7 +162,14 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     <p class="loadText"><span data-t="loading"></span> <b>0%</b></p>`);
 
   const menu = make('screen menu', `
-    <button type="button" class="btn plain bFull"></button>
+    <div class="menuTop">
+      <div class="best">${icons.star}<span data-t="menu.best"></span><b>0</b></div>
+      <div class="langs" role="group" data-aria="lang.label">
+        <button type="button" class="bLang" data-lang="en" lang="en" aria-label="English">EN</button>
+        <button type="button" class="bLang" data-lang="ro" lang="ro" aria-label="Română">RO</button>
+      </div>
+      <button type="button" class="btn plain bFull"></button>
+    </div>
     <div class="col">
       ${logo()}
       <p class="tag" data-t="menu.tag"></p>
@@ -183,11 +190,6 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
       </div>
       <div class="helpRow">
         <button class="btn plain bHow">${icons.body}<span class="lbl"><span class="dw" data-td="how.title"></span></span></button>
-        <div class="langs" role="group" data-aria="lang.label">
-          <button type="button" class="bLang" data-lang="en" lang="en" aria-label="English">EN</button>
-          <button type="button" class="bLang" data-lang="ro" lang="ro" aria-label="Română">RO</button>
-        </div>
-        <div class="best">${icons.star}<span data-t="menu.best"></span><b>0</b></div>
       </div>
       <ul class="legend" data-aria="menu.controls">
         <li><span class="ks">${kc('←')}${kc('→')}</span><span data-t="legend.lanes"></span></li>
@@ -282,7 +284,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     modeBtn.innerHTML = `${icons[input === 'camera' ? 'camera' : 'keys']}<span class="modeName">${t(`mode.${input}`)}</span>${ico.down}`;
     modeBtn.setAttribute('aria-label', `${t('mode.label')}: ${t(`mode.${input}`)}`);
     q(menu, '.bPlay').setAttribute('aria-label', t(input === 'camera' ? 'menu.withCamera' : 'menu.withKeys')); // the selector beside it shows the same thing
-    q(menu, '.legend').hidden = input === 'camera'; // the keys only matter to keyboard players
+    el.dataset.input = input; // the key list is for keyboard players, "How to move" for camera players
     for (const b of modeList.querySelectorAll<HTMLElement>('button')) b.setAttribute('aria-checked', String(b.dataset.mode === input));
   }
   function openModes(on: boolean, refocus = false) {

@@ -157,7 +157,7 @@ async function boot() {
     // camera
     trauma = Math.max(0, trauma - dt * 1.9); kick += (0 - kick) * (1 - Math.exp(-dt * 9)); swoop = Math.min(1, swoop + dt / 1.5);
     const cam = stage.camera, tall = cam.aspect < 1 ? 1.5 : 1;
-    if (inMenu) { const a = Math.sin(time * 0.35) * 0.16; const wide = cam.aspect > 1.1; camPos.set((wide ? -1.5 : -0.4) + a, 1.5 + Math.sin(time * 0.5) * 0.06, wide ? 5 : 7.6); camAim.set(wide ? -1.7 : 0, wide ? 1.35 : 0.4, 0); }
+    if (inMenu) { const a = Math.sin(time * 0.35) * 0.16; const wide = cam.aspect > 1.1; camPos.set((wide ? -1.5 : -0.4) + a, 1.5 + Math.sin(time * 0.5) * 0.06, wide ? 5 : 7.6); camAim.set(wide ? -1.7 : 0, wide ? 1.35 : 0.95, 0); }
     else {
       const w = stage.rush, b = sim.boss ? 1 : 0; bossCam += (b - bossCam) * (1 - Math.exp(-dt * 1.5));
       const px = sim.x * 0.62, z = 6.3 * tall - kick * 0.7 - w * 0.5; const p = V(px, 4.0 * tall + sim.y * 0.22 + kick * 0.05 - w * 0.4 - bossCam * 0.4, z), t = V(sim.x * 0.5, 1.15 + sim.y * 0.16 + bossCam * 0.85, -8);

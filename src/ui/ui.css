@@ -292,17 +292,23 @@
 .td .hwPanel footer .lbl { flex: 0 0 auto; }
 
 .td .dw { display: contents; }
-.td .menu .bFull { position: fixed; top: max(1em, env(safe-area-inset-top)); right: max(1em, env(safe-area-inset-right)); z-index: 2; min-height: 44px; min-width: 44px; padding-block: .25em; }
+/* top bar: record in the middle, language and full screen on the right */
+.td .menuTop { position: fixed; z-index: 2; top: max(1em, env(safe-area-inset-top)); left: max(1em, env(safe-area-inset-left)); right: max(1em, env(safe-area-inset-right)); display: flex; align-items: center; justify-content: flex-end; gap: .6em; pointer-events: none; }
+.td .menuTop > * { pointer-events: auto; }
+.td .menuTop .best { position: absolute; left: 50%; transform: translateX(-50%); }
+.td .menu .bFull { min-height: 44px; min-width: 44px; padding-block: .25em; }
 .td .menu .bFull[hidden] { display: none; }
 .td .menu .bFull > .ic { font-size: 1.4em; }
-@media (max-width: 700px) { .td .menu .bFull { top: 8px; right: 8px; width: 44px; padding: 0; justify-content: center; } .td .menu .bFull .lbl { display: none; } }
+.td[data-input="camera"] .menu .legend, .td[data-input="keys"] .menu .helpRow, .td[data-input="keys"] .pause .bHow { display: none; }
+@media (max-width: 700px) { .td .menu .bFull { width: 44px; padding: 0; justify-content: center; } .td .menu .bFull .lbl { display: none; } }
+@media (max-aspect-ratio: 1/1) { .td .menuTop { top: 8px; } .td .menuTop .best { position: static; transform: none; margin-right: auto; } .td .menu .col { padding-top: 48px; } }
 .td .playRow { position: relative; display: flex; gap: .7em; }
 .td .playRow .bPlay { flex: 1; min-width: 0; }
 .td .playRow .bMode { flex: none; gap: .5em; padding-inline: .9em; }
 .td .modeName { font-weight: 900; font-size: 1.15em; }
 .td .bMode > .ic:last-child { font-size: 1em; }
 .td .modes { position: absolute; z-index: 3; right: 0; top: calc(100% + .5em); min-width: 13em; padding: .4em; background: var(--ink); border: .2em solid var(--brass); border-radius: 1.2em; box-shadow: var(--drop); }
-.td .modes[hidden], .td .legend[hidden] { display: none; }
+.td .modes[hidden] { display: none; }
 .td .modes button { display: flex; align-items: center; gap: .6em; width: 100%; min-height: max(2.8em, 44px); padding: 0 .8em; color: var(--ivory); background: transparent; border: 0; border-radius: .8em; font-weight: 900; font-size: 1.1em; }
 .td .modes button > .ic { font-size: 1.5em; }
 .td .modes button:hover { background: rgba(255,255,255,.1); }
@@ -457,7 +463,6 @@
   .td .menu .logo { width: min(84%, 34vh); align-self: center; }
   .td .tag { text-align: center; }
   .td .menu .actions { margin-top: auto; }
-  .td .best { align-self: center; }
   .td .whoRow { justify-content: center; }
   .td .legend { font-size: .9em; }
 
