@@ -1,0 +1,456 @@
+import { BEAT_LEN, LANE_W, type Action, type InputSink, type Lane } from '../contracts.ts';
+import { BOSS_LOOP, build, expand, parseRows, type Built, type Kind, type Spawn } from './level.ts';
+import { JUMP_G, JUMP_V, T } from './tuning.ts';
+
+export interface Entity {
+  id: number; kind: Kind; lane: Lane; beat: number;
+  x: number; y: number; d: number;          // d = distance along the track
+  state: 'idle' | 'fly' | 'reflect' | 'dead';
+  t: number;                                 // time in state
+  chain: number; pend: number; judged: boolean; burn: number;
+  src: Entity | 'boss' | null;               // shots: who fired it
+  fired: boolean; deadBy: string; deadT: number;
+}
+export type SimEvent =
+  | { type: 'orb'; e: Entity; streak: number }
+  | { type: 'battery' | 'clear' | 'near' | 'stomp' | 'beam' | 'bruteDie' | 'clang' | 'shot' | 'boom'; e: Entity }
+  | { type: 'smash'; e: Entity; perfect: boolean }
+  | { type: 'chain'; e: Entity; n: number }
+  | { type: 'parry'; e: Entity; perfect: boolean }
+  | { type: 'deflect'; e: Entity }
+  | { type: 'hurt'; hearts: number; e: Entity }
+  | { type: 'jump' | 'land' | 'slam' | 'slide' | 'strike' | 'shield' | 'ultraReady' | 'ultra' | 'ultraEnd' | 'die' | 'respawn' | 'bossIn' | 'bossDie' | 'win' }
+  | { type: 'lane'; dir: number }
+  | { type: 'bossHit'; hp: number; x: number }
+  | { type: 'section'; index: number; checkpoint: boolean }
+  | { type: 'mult'; mult: number; up: boolean }
+  | { type: 'points'; pts: number; e: Entity | null };
+
+const HALF_DEPTH: Partial<Record<Kind, number>> = { hurdle: 0.3, gate: 0.3, pillar: 0.6, brute: 0.75, beetle: 0.6, spitter: 0.55 };
+const SHOT_LEAD = 2.6, SPITTER_AHEAD = 2;
+
+export class Sim {
+  level: Built;
+  beat = 0;                 // music clock
+  world = 0;                // gameplay clock in beats; lags `beat` during hit-stop, then catches up
+  time = 0; bpm = 120; rate = 1;
+  phase: 'run' | 'dead' | 'won' = 'run'; phaseT = 0;
+  /** Extra forgiveness for slow inputs (seconds). Camera mode sets this. */
+  assist = 0;
+
+  lane: Lane = 0; fromLane: Lane = 0; laneT = -9;
+  x = 0; y = 0; vy = 0; airborne = false; slamming = false;
+  slideT = -1; duckHeld = false;
+  strikeT = 9; strikeHand = 1; shieldT = 9; shieldFree = false; invulnT = 0; hurtT = 9;
+  hearts = T.hearts; ultraT = 9; ultraCd = 0; private bossBurned = false;
+
+  score = 0; combo = 0; maxCombo = 0; orbs = 0; orbStreak = 0; lastOrbT = -9; orbTick = 0;
+  smashed = 0; perfects = 0; hits = 0; deaths = 0; orbsTotal = 0; enemiesTotal = 0;
+  boss: { hp: number; max: number; x: number; rel: number; state: 'in' | 'fight' | 'dying'; t: number; hitT: number } | null = null;
+  finishBeat = Infinity;
+
+  entities: Entity[] = [];
+  events: SimEvent[] = [];
+  section = -1;
+  private queue: Spawn[] = []; private qi = 0; private nextId = 1;
+  private warpT = 0; private warpScale = 1;
+  private buf: Partial<Record<Action, number>> = {};
+  private loopBeat = 0; private loopN = 0;
+  private cp = { beat: 0, score: 0, orbs: 0, smashed: 0, perfects: 0 };
+
+  constructor() { this.level = build(); this.reset(); }
+
+  get dist() { return this.world * BEAT_LEN; }
+  get speed() { return (this.bpm * this.rate / 60) * BEAT_LEN; }
+  get sliding() { return this.slideT >= 0; }
+  get striking() { return this.strikeT < T.strikeActive + this.assist * 0.5; }
+  get shielding() { return this.shieldT < T.shieldTime; }
+  get ultraOn() { return this.ultraT < T.ultraCharge + T.ultraBeam; }
+  get beaming() { return this.ultraOn && this.ultraT >= T.ultraCharge; }
+  /** How far the beam currently reaches ahead of the hero. */
+  get beamReach() { return this.beaming ? Math.min(T.ultraRange, (this.ultraT - T.ultraCharge) * T.ultraSpeed) : 0; }
+  get ultraUnlocked() { return this.world >= this.level.ultraBeat; }
+  get ultraReady() { return this.ultraUnlocked && this.ultraCd <= 0 && !this.ultraOn; }
+  get shotIncoming() { return this.entities.some(e => e.kind === 'shot' && e.state === 'idle' && e.fired && !e.judged && e.lane === this.lane && e.beat - this.world < 1.8); }
+  get height() { return this.sliding ? T.slideHeight : T.heroHeight; }
+  get mult() { let m = 1; T.multAt.forEach((a, i) => { if (this.combo >= a) m = i + 1; }); return m; }
+  get comboFrac() {
+    const m = this.mult; if (m >= T.multAt.length) return 1;
+    return (this.combo - T.multAt[m - 1]) / (T.multAt[m] - T.multAt[m - 1]);
+  }
+  get progress() { return Math.min(1, this.world / this.level.bossBeat); }
+
+  reset() {
+    this.score = this.combo = this.maxCombo = this.orbs = this.smashed = this.perfects = this.hits = this.deaths = 0;
+    this.orbsTotal = this.level.spawns.filter(s => s.kind === 'orb').length;
+    this.enemiesTotal = this.level.spawns.filter(s => s.kind === 'beetle' || s.kind === 'spitter' || s.kind === 'brute').length;
+    this.cp = { beat: 0, score: 0, orbs: 0, smashed: 0, perfects: 0 };
+    this.startAt(0);
+  }
+
+  /** Also used by the dev tools to jump anywhere. */
+  startAt(beat: number) {
+    this.beat = this.world = beat; this.phase = 'run'; this.phaseT = 0; this.rate = 1;
+    this.lane = this.fromLane = 0; this.x = this.y = this.vy = 0; this.airborne = this.slamming = false; this.laneT = -9;
+    this.slideT = -1; this.duckHeld = false; this.strikeT = this.shieldT = this.hurtT = 9; this.invulnT = 0.6;
+    this.hearts = T.hearts; this.ultraT = 9; this.ultraCd = 0; this.combo = 0; this.orbStreak = 0; this.warpT = 0; this.buf = {};
+    this.boss = null; this.finishBeat = Infinity; this.loopN = 0; this.loopBeat = 0;
+    this.entities = [];
+    this.queue = this.level.spawns.filter(s => s.beat >= beat - 0.01); this.qi = 0;
+    this.section = -1; this.enterSections();
+  }
+
+  private enterSections() {
+    const S = this.level.sections;
+    while (this.section + 1 < S.length && this.world >= S[this.section + 1].beat - 0.001) {
+      this.section++;
+      const s = S[this.section]; this.bpm = s.bpm;
+      if (s.checkpoint && s.beat > this.cp.beat) {
+        this.cp = { beat: s.beat, score: this.score, orbs: this.orbs, smashed: this.smashed, perfects: this.perfects };
+        if (this.hearts < T.hearts) this.hearts++;
+      }
+      this.events.push({ type: 'section', index: this.section, checkpoint: s.checkpoint });
+    }
+  }
+
+  // ───────────── input
+  action(a: Action) {
+    if (a === 'duckEnd') { this.duckHeld = false; return; }
+    if (a === 'duck') this.duckHeld = true;
+    this.buf[a] = this.time;
+    if (this.phase === 'run') this.consume();
+  }
+  lane_(l: Lane) {
+    if (l === this.lane) return;
+    this.fromLane = this.lane; const dir = Math.sign(l - this.lane); this.lane = l; this.laneT = this.time;
+    this.events.push({ type: 'lane', dir });
+  }
+  // InputSink.lane is a method, while `lane` is state here: adapter keeps both names clean.
+  readonly sink: InputSink = {
+    action: a => this.action(a),
+    lane: l => { if (this.phase === 'run') this.lane_(l); },
+  };
+
+  private consume() {
+    const fresh = (a: Action) => { const t = this.buf[a]; return t !== undefined && this.time - t <= T.inputBuffer; };
+    const use = (a: Action) => { delete this.buf[a]; };
+    if (fresh('left')) { use('left'); if (this.lane > -1) this.lane_((this.lane - 1) as Lane); }
+    if (fresh('right')) { use('right'); if (this.lane < 1) this.lane_((this.lane + 1) as Lane); }
+    if (fresh('jump') && !this.airborne) {
+      use('jump'); this.vy = JUMP_V; this.airborne = true; this.slideT = -1; this.events.push({ type: 'jump' });
+    }
+    if (fresh('duck')) {
+      if (this.airborne) { if (!this.slamming) { this.slamming = true; this.vy = -T.slamSpeed; this.events.push({ type: 'slam' }); } }
+      else { use('duck'); this.slideT = 0; this.events.push({ type: 'slide' }); }
+    }
+    if (fresh('strike') && this.strikeT > T.strikeCooldown) {
+      use('strike'); this.strikeT = 0; this.strikeHand *= -1; this.events.push({ type: 'strike' }); this.tryStrike(true);
+    }
+    if (fresh('shield') && (this.shieldFree || this.shieldT > T.shieldCooldown)) { use('shield'); this.shieldT = 0; this.shieldFree = false; this.events.push({ type: 'shield' }); }
+    if (fresh('ultra') && this.ultraReady) {
+      use('ultra'); this.ultraT = 0; this.ultraCd = T.ultraCooldown; this.bossBurned = false; this.slideT = -1; this.events.push({ type: 'ultra' });
+    }
+  }
+
+  // ───────────── rewards
+  private award(pts: number, combo: number, e: Entity | null) {
+    const before = this.mult;
+    this.combo += combo; this.maxCombo = Math.max(this.maxCombo, this.combo);
+    if (this.mult > before) this.events.push({ type: 'mult', mult: this.mult, up: true });
+    const p = pts * this.mult; this.score += p;
+    if (pts >= 40) this.events.push({ type: 'points', pts: p, e });
+  }
+  private warp(name: string) {
+    const [d, s] = T.stop[name];
+    if (this.warpT > 0 && this.warpScale <= s && this.warpT > d) return;
+    this.warpT = d; this.warpScale = s;
+  }
+  private kill(e: Entity, by: string) { e.state = 'dead'; e.judged = true; e.deadBy = by; e.deadT = this.time; }
+
+  // ───────────── main step
+  update(dt: number) {
+    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
+    for (let i = 0; i < n; i++) this.step(h);
+  }
+
+  private step(real: number) {
+    this.phaseT += real;
+    if (this.phase === 'dead') {
+      this.rate += (0 - this.rate) * (1 - Math.exp(-real * 5));
+      const db = real * this.bpm * this.rate / 60; this.beat += db; this.world += db;
+      if (this.y > 0) this.y = Math.max(0, this.y - real * 9);
+      if (this.phaseT > 1.15) this.respawn();
+      return;
+    }
+    // music clock never stutters; the world may
+    const want = 1;
+    this.rate += (want - this.rate) * (1 - Math.exp(-real * 7));
+    const mb = real * this.bpm * this.rate / 60; this.beat += mb;
+    let scale = 1;
+    if (this.warpT > 0) { this.warpT -= real; scale = this.warpScale; }
+    else if (this.beat - mb > this.world + 1e-4) scale = Math.min(T.catchUp, (this.beat - this.world) / mb);
+    const dt = real * scale; const wb = mb * scale;
+    this.world += wb; this.time += dt;
+
+    this.enterSections();
+    this.spawn();
+    this.movePlayer(dt);
+    this.moveBoss(dt);
+    this.moveEntities(dt);
+    if (this.phase === 'run') { this.burn(dt); this.tryStrike(false); this.collide(dt); }
+    this.entities = this.entities.filter(e => {
+      if (e.state === 'dead') return this.time - e.deadT < 0.05;
+      return e.d - this.dist > -14;
+    });
+    if (this.phase === 'run' && this.world >= this.finishBeat) {
+      this.phase = 'won'; this.phaseT = 0; this.events.push({ type: 'win' });
+    }
+  }
+
+  private spawn() {
+    if (this.boss && this.boss.state === 'fight') {
+      while (this.loopBeat < this.world + 16) {
+        const rows = parseRows(BOSS_LOOP[this.loopN++ % BOSS_LOOP.length]); const out: Spawn[] = [];
+        expand(rows, this.loopBeat, out); out.sort((a, b) => a.beat - b.beat);
+        this.queue.push(...out); this.loopBeat += rows.length;
+      }
+    }
+    while (this.qi < this.queue.length && this.queue[this.qi].beat < this.world + 15) {
+      const s = this.queue[this.qi++];
+      const boss = s.kind === 'spitter' && !!this.boss;
+      const e: Entity = {
+        id: this.nextId++, kind: boss ? 'shot' : s.kind, lane: s.lane, beat: s.beat, x: s.lane * LANE_W, y: s.y ?? 0,
+        d: (s.beat + (s.kind === 'spitter' && !boss ? SPITTER_AHEAD : 0)) * BEAT_LEN,
+        state: 'idle', t: 0, chain: 0, pend: 0, burn: 0, judged: false, src: boss ? 'boss' : null, fired: false, deadBy: '', deadT: 0,
+      };
+      this.entities.push(e);
+    }
+  }
+
+  private movePlayer(dt: number) {
+    this.strikeT += dt; this.shieldT += dt; this.hurtT += dt; this.invulnT = Math.max(0, this.invulnT - dt);
+    this.consume();
+    this.x += (this.lane * LANE_W - this.x) * (1 - Math.exp(-dt * T.laneSharpness));
+    if (this.airborne) {
+      this.vy -= JUMP_G * dt; this.y += this.vy * dt;
+      if (this.y <= 0) {
+        this.y = 0; this.vy = 0; this.airborne = false; this.events.push({ type: 'land' });
+        if (this.slamming || this.duckHeld) { this.slideT = 0; delete this.buf.duck; }
+        this.slamming = false;
+      }
+    }
+    if (this.slideT >= 0) {
+      this.slideT += dt;
+      if (this.slideT > T.slideMax && !this.assist || (this.slideT > T.slideMin && !this.duckHeld)) this.slideT = -1;
+    }
+    const wasOn = this.ultraOn; this.ultraT += dt;
+    if (this.ultraOn) this.invulnT = Math.max(this.invulnT, 0.3); else if (wasOn) this.events.push({ type: 'ultraEnd' });
+    if (this.ultraCd > 0 && !this.ultraOn) { this.ultraCd -= dt; if (this.ultraCd <= 0) { this.ultraCd = 0; this.events.push({ type: 'ultraReady' }); } }
+  }
+
+  private moveBoss(dt: number) {
+    const bossBeat = this.level.bossBeat;
+    if (!this.boss) {
+      if (this.world >= bossBeat && this.finishBeat === Infinity) {
+        this.boss = { hp: T.bossHp, max: T.bossHp, x: 0, rel: 90, state: 'in', t: 0, hitT: 9 };
+        this.loopBeat = bossBeat + 8; this.loopN = 0; this.events.push({ type: 'bossIn' });
+      }
+      return;
+    }
+    const b = this.boss; b.t += dt; b.hitT += dt;
+    if (b.state === 'dying') { b.rel += dt * 4; return; }
+    b.rel += (T.bossRel - b.rel) * (1 - Math.exp(-dt * 2.2));
+    if (b.state === 'in' && b.t > 1.2) b.state = 'fight';
+    // she drifts toward the lane of her next shot, so watching her is a tell
+    const next = this.entities.find(e => e.kind === 'shot' && e.src === 'boss' && e.state === 'idle' && !e.fired);
+    const tx = next ? next.x * 0.8 : Math.sin(b.t * 0.9) * 1.6;
+    b.x += (tx - b.x) * (1 - Math.exp(-dt * 3.5));
+  }
+  private hitBoss(e: Entity | null, dmg = 1) {
+    const b = this.boss; if (!b || b.state === 'dying') return;
+    b.hp -= dmg; b.hitT = 0; this.award(T.pts.bossHit, 2, e);
+    this.events.push({ type: 'bossHit', hp: b.hp, x: b.x });
+    if (b.hp > 0) { this.warp('boss'); return; }
+    b.state = 'dying'; b.t = 0; this.warp('bossDie'); this.award(T.pts.bossDie, 5, null);
+    for (const o of this.entities) if (o.state !== 'dead' && o.kind !== 'orb') { this.kill(o, 'boss'); this.events.push({ type: 'boom', e: o }); }
+    this.queue.length = this.qi; // nothing left but a victory lap
+    const start = Math.ceil(this.world) + 3; const lap: Spawn[] = [];
+    expand(parseRows(`.o. ooo ooo ooo | ooo ooo ... ...`), start, lap); this.queue.push(...lap.sort((p, q) => p.beat - q.beat));
+    this.finishBeat = start + 7; this.events.push({ type: 'bossDie' });
+  }
+
+  private moveEntities(dt: number) {
+    const near: Entity[] = [];
+    for (let i = 0; i < this.entities.length; i++) {
+      const e = this.entities[i]; if (e.state === 'dead') continue;
+      e.t += dt;
+      const rel = e.d - this.dist;
+      if (e.kind === 'spitter' && !e.fired && this.world >= e.beat - SHOT_LEAD) {
+        e.fired = true;
+        const shot: Entity = { ...e, id: this.nextId++, kind: 'shot', state: 'idle', t: 0, src: e, fired: true, judged: false, y: 1.25, pend: 0 };
+        this.entities.push(shot); this.events.push({ type: 'shot', e: shot });
+      }
+      if (e.kind === 'shot' && e.state === 'idle') {
+        const from = e.src === 'boss' ? (this.boss?.rel ?? T.bossRel) : (SPITTER_AHEAD + SHOT_LEAD) * BEAT_LEN;
+        const left = e.beat - this.world; const lead = SHOT_LEAD;
+        if (!e.fired && left <= lead) { e.fired = true; e.x = this.boss?.x ?? e.x; this.events.push({ type: 'shot', e }); }
+        const f = Math.min(1, left / lead);          // 1 at the muzzle, 0 at the hero, <0 past him
+        e.d = this.dist + (left > lead ? from : from * f);
+        const lx = e.lane * LANE_W, u = Math.min(1, (1 - f) * 2.2);
+        if (e.src === 'boss') { const bx = this.boss?.x ?? 0; e.x = left > lead ? bx : bx + (lx - bx) * u; e.y = left > lead ? 3.4 : 3.4 + (1.25 - 3.4) * u; }
+      }
+      if (e.state === 'fly' || e.state === 'reflect') {
+        const sp = this.speed + (e.state === 'fly' ? T.bowlSpeed : 58);
+        e.d += sp * dt; e.y = e.state === 'fly' ? 0.35 + Math.abs(Math.sin(e.t * 9)) * 0.9 * Math.exp(-e.t * 2) : 1.4 + e.t * 1.6;
+        near.push(e);
+        if (this.boss && this.boss.state === 'fight' && e.d - this.dist >= this.boss.rel - 1.5) {
+          this.kill(e, 'boss'); this.events.push({ type: 'boom', e }); this.hitBoss(e); continue;
+        }
+        if (e.t > T.bowlTime) { this.kill(e, 'timeout'); this.events.push({ type: 'boom', e }); }
+      }
+    }
+    // bowling: launched things clear whatever stands in their lane
+    for (const f of near) {
+      if (f.state === 'dead') continue;
+      for (const o of this.entities) {
+        if (o === f || o.state !== 'idle' || o.lane !== f.lane || o.kind === 'orb' || o.kind === 'battery' || o.kind === 'shot') continue;
+        if (Math.abs(o.d - f.d) > 1.7) continue;
+        if (f.state === 'reflect' && o !== f.src && o.kind !== 'beetle' && o.kind !== 'brute') continue;
+        if (o.kind === 'pillar' || o.kind === 'brute') { this.kill(f, 'pillar'); this.events.push({ type: 'boom', e: f }); break; }
+        f.chain++; if (o.kind === 'beetle' || o.kind === 'spitter') this.smashed++;
+        this.kill(o, 'chain'); this.events.push({ type: 'chain', e: o, n: f.chain });
+        this.award(T.pts.chain * f.chain, 1, o); this.warp('chain');
+        if (o === f.src) { this.kill(f, 'src'); break; }
+      }
+    }
+  }
+
+  /** The Raza: everything in the hero's lane goes, and he may sweep it across lanes while it lasts. */
+  private burn(dt: number) {
+    const reach = this.beamReach; if (!reach) return;
+    for (const e of this.entities) {
+      if ((e.state !== 'idle' && e.state !== 'fly') || e.kind === 'orb' || e.kind === 'battery' || (e.kind === 'shot' && !e.fired)) continue;
+      const rel = e.d - this.dist; if (rel < -1 || rel > reach || Math.abs(this.x - e.x) > 1.25) continue;
+      if (e.kind === 'brute') {
+        e.burn += dt; if (e.burn < T.ultraBurn && rel > 1.5) continue;
+        this.kill(e, 'beam'); this.smashed++; this.warp('brute'); this.award(T.pts.brute, 3, e); this.events.push({ type: 'bruteDie', e }); continue;
+      }
+      if (e.kind === 'beetle' || e.kind === 'spitter') this.smashed++;
+      this.kill(e, 'beam'); this.award(T.pts.beam, 1, e); this.events.push({ type: 'beam', e });
+    }
+    if (this.boss?.state === 'fight' && !this.bossBurned && reach >= this.boss.rel) { this.bossBurned = true; this.hitBoss(null, T.ultraBossDmg); }
+  }
+
+  private tryStrike(pressed: boolean) {
+    if (!this.striking) return;
+    const reach = T.strikeReach + this.assist * this.speed * 0.5;
+    let best: Entity | null = null, bestRel = 1e9;
+    for (const e of this.entities) {
+      if (e.state !== 'idle' || (e.kind !== 'beetle' && e.kind !== 'spitter' && e.kind !== 'shot' && e.kind !== 'brute')) continue;
+      const rel = e.d - this.dist;
+      if (rel > reach || rel < -1.4 || (rel < -0.95 && !e.pend) || Math.abs(this.x - e.x) > T.hitHalfWidth + 0.25 || this.y > 2.1) continue;
+      if (rel < bestRel) { best = e; bestRel = rel; }
+    }
+    if (!best) return;
+    const e = best;
+    if (e.kind === 'shot') { this.kill(e, 'deflect'); this.events.push({ type: 'deflect', e }); this.award(T.pts.clear, 1, e); return; }
+    if (e.kind === 'brute') { this.strikeT = T.strikeCooldown; this.events.push({ type: 'clang', e }); return; }
+    const perfect = pressed;
+    e.state = 'fly'; e.t = 0; e.judged = true; e.pend = 0; e.x = e.lane * LANE_W;
+    this.smashed++; if (perfect) this.perfects++;
+    this.events.push({ type: 'smash', e, perfect }); this.warp('smash');
+    this.award(T.pts.smash + (perfect ? T.pts.perfect : 0), 1, e);
+    this.strikeT = Math.max(this.strikeT, T.strikeCooldown - 0.1); // a connecting punch can be followed up at once
+  }
+
+  private collide(dt: number) {
+    const grace = T.grace + this.assist;
+    for (const e of this.entities) {
+      if (e.state !== 'idle') continue;
+      const rel = e.d - this.dist;
+      if (rel > 4 && e.kind !== 'orb') continue;
+      const dx = Math.abs(this.x - e.x);
+
+      if (e.kind === 'orb' || e.kind === 'battery') {
+        if (rel < 0.9 && rel > -0.9 && dx < 1.15 && Math.abs(this.y + this.height * 0.5 - e.y) < 1.25) {
+          this.kill(e, 'got');
+          if (e.kind === 'battery') { if (this.ultraCd > 0) this.events.push({ type: 'ultraReady' }); this.ultraCd = 0; this.award(50, 1, e); this.events.push({ type: 'battery', e }); continue; }
+          this.orbs++; this.orbStreak = this.time - this.lastOrbT < 0.9 ? this.orbStreak + 1 : 0; this.lastOrbT = this.time;
+          this.award(T.pts.orb, ++this.orbTick % 5 === 0 ? 1 : 0, e);
+          this.events.push({ type: 'orb', e, streak: this.orbStreak });
+        }
+        continue;
+      }
+
+      const hz = (HALF_DEPTH[e.kind] ?? 0.4) + T.heroHalfDepth;
+      const inX = dx < T.hitHalfWidth;
+      if (e.kind === 'shot') {
+        if (e.judged) continue;
+        const hitY = this.y < 1.55 && !this.sliding;
+        if (this.shielding && inX && rel < 1.6 && rel > -1.6) {
+          const perfect = this.shieldT < T.shieldPerfect + this.assist;
+          e.state = 'reflect'; e.t = 0; e.judged = true; if (perfect) this.perfects++;
+          this.events.push({ type: 'parry', e, perfect }); this.warp(perfect ? 'perfect' : 'parry');
+          this.award(T.pts.parry + (perfect ? T.pts.perfect : 0), 1, e);
+          this.shieldFree = true; // a parry earns an instant re-raise
+          continue;
+        }
+        if (e.pend > 0 || (rel < 0.5 && inX && hitY)) {
+          if (!inX || !hitY) { e.pend = 0; continue; }
+          e.pend += dt; if (e.pend > grace) this.hurt(e);
+        } else if (rel < -1.2) { e.judged = true; if (inX) this.clear(e); else this.near(e); }
+        continue;
+      }
+
+      const over = e.kind === 'hurdle' ? this.y < 0.5 : e.kind === 'gate' ? this.y + this.height > 1.15 : e.kind === 'pillar' || e.kind === 'brute' ? true : this.y < 1.25;
+      const touching = inX && over;
+      if (!e.judged && (e.pend > 0 || (rel < hz && rel > -hz))) {
+        if ((e.kind === 'beetle' || e.kind === 'spitter') && inX && this.airborne && this.vy < 0 && this.y > 0.35 && this.y < 1.7) {
+          this.kill(e, 'stomp'); this.smashed++; this.vy = JUMP_V * T.stompBounce; this.slamming = false;
+          this.events.push({ type: 'stomp', e }); this.warp('smash'); this.award(T.pts.stomp, 1, e); continue;
+        }
+        if (touching) { e.pend += dt; if (e.pend > grace) { this.hurt(e); continue; } }
+        else e.pend = 0;
+      }
+      if (rel < -hz && !e.judged && e.pend === 0) {
+        e.judged = true;
+        if (inX) this.clear(e); else this.near(e);
+      }
+    }
+  }
+  private clear(e: Entity) { this.award(T.pts.clear, 1, e); this.events.push({ type: 'clear', e }); }
+  private near(e: Entity) {
+    if (e.lane === this.fromLane && this.time - this.laneT < T.nearMiss && this.lane !== e.lane) {
+      this.award(T.pts.near, 1, e); this.events.push({ type: 'near', e });
+    }
+  }
+  private hurt(e: Entity) {
+    e.judged = true; e.pend = 0;
+    if (this.invulnT > 0) return;
+    if (this.mult > 1) this.events.push({ type: 'mult', mult: 1, up: false });
+    this.hearts--; this.hits++; this.combo = 0; this.orbStreak = 0; this.invulnT = T.invuln + this.assist; this.hurtT = 0;
+    this.kill(e, 'hurt'); this.warp('hurt');
+    this.events.push({ type: 'hurt', hearts: this.hearts, e });
+    if (this.hearts <= 0) { this.phase = 'dead'; this.phaseT = 0; this.deaths++; this.events.push({ type: 'die' }); }
+  }
+  private respawn() {
+    const c = this.cp; const hits = this.hits, deaths = this.deaths, max = this.maxCombo;
+    this.startAt(c.beat);
+    this.score = c.score; this.orbs = c.orbs; this.smashed = c.smashed; this.perfects = c.perfects;
+    this.hits = hits; this.deaths = deaths; this.maxCombo = max;
+    this.events.push({ type: 'respawn' });
+  }
+
+  /** What the hero must deal with next in his lane. Drives hints and the bot. */
+  threat(lane: Lane = this.lane, maxRel = 40): { e: Entity; rel: number } | null {
+    let best: { e: Entity; rel: number } | null = null;
+    for (const e of this.entities) {
+      if (e.lane !== lane || e.state !== 'idle' || e.judged || e.kind === 'orb' || e.kind === 'battery') continue;
+      if (e.kind === 'spitter' && !e.fired) continue;
+      const rel = e.kind === 'shot' ? (e.beat - this.world) * BEAT_LEN : e.d - this.dist;
+      if (rel < -0.9 || rel > maxRel || (best && best.rel <= rel)) continue;
+      best = { e, rel };
+    }
+    return best;
+  }
+}

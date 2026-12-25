@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ro">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Banc de probă: control cu corpul</title>
+<style>
+  body { margin: 0; font: 15px/1.45 'Nunito Variable', system-ui, sans-serif; background: #ffe0a3; color: #3b2f45; }
+  main { display: grid; grid-template-columns: 1fr 340px; gap: 20px; padding: 20px; min-height: 100vh; box-sizing: border-box; }
+  #road { position: relative; border-radius: 20px; background: #e9c9a0; overflow: hidden; min-height: 420px; }
+  #road canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .35; }
+  #me { position: absolute; left: 50%; bottom: 60px; width: 70px; height: 120px; margin-left: -35px; border-radius: 20px; background: #7b3fe4; transform-origin: bottom; }
+  #slot { position: fixed; right: 20px; bottom: 20px; width: 240px; z-index: 5; }
+  #slot.big { inset: 0; width: auto; display: grid; place-items: center; background: #3b2f4580; }
+  pre { margin: 0; white-space: pre-wrap; font: 12px/1.5 ui-monospace, monospace; }
+  button { font: inherit; font-weight: 800; padding: 10px 16px; border: 0; border-radius: 12px; background: #ffb52e; color: inherit; margin: 0 6px 10px 0; }
+</style>
+<main>
+  <div id="road"><div id="me"></div></div>
+  <section>
+    <button id="start">Pornește camera</button><button id="stop">Oprește</button>
+    <pre id="stats"></pre><pre id="log"></pre>
+  </section>
+</main>
+<div id="slot"></div>
+<script type="module" src="./body.ts"></script>
+</html>

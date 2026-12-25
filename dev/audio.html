@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8">
+  <title>Turbodor audio bench</title>
+  <style>
+    body { font: 14px system-ui, sans-serif; margin: 24px; background: #2a2236; color: #fff3dc; }
+    div { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; align-items: center; }
+    button { font: inherit; padding: 8px 12px; border: 0; border-radius: 8px; cursor: pointer; }
+    button.on { background: #ffb52e; }
+    b { width: 80px; }
+  </style>
+</head>
+<body>
+  <h2>Turbodor audio bench</h2>
+  <div id="transport"><b>Music</b></div>
+  <div id="sections"><b>Section</b></div>
+  <div id="sfx"><b>SFX</b></div>
+  <div id="ctl"><b>Mix</b></div>
+  <div><span id="info"></span></div>
+  <script type="module" src="./audio.ts"></script>
+</body>
+</html>

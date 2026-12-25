@@ -1,0 +1,180 @@
+import './render/bend.ts';
+import * as THREE from 'three';
+import { LANE_W, type Action, type BodyControl, type ControlMode, type Sfx } from './contracts.ts';
+import { createAudio } from './audio/engine.ts';
+import { createUi } from './ui/ui.ts';
+import { Bot } from './game/bot.ts';
+import { Sim, type Entity } from './game/sim.ts';
+import { T } from './game/tuning.ts';
+import { loadAssets } from './render/assets.ts';
+import { Actors } from './render/actors.ts';
+import { Beam } from './render/beam.ts';
+import { bend } from './render/bend.ts';
+import { Fx } from './render/fx.ts';
+import { Hero } from './render/hero.ts';
+import { Stage } from './render/stage.ts';
+import { World } from './render/world.ts';
+
+const params = new URLSearchParams(location.search), DEV = import.meta.env.DEV;
+const BEST = 'turbodor.best';
+const best = () => { try { return Number(localStorage.getItem(BEST)) || 0; } catch { return 0; } };
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+async function boot() {
+  const audio = createAudio(), sim = new Sim(), stage = new Stage(document.querySelector('canvas')!);
+  type Mode = 'loading' | 'menu' | 'play' | 'pause' | 'calib' | 'results';
+  let mode: Mode = 'loading', control: ControlMode = 'keys', body: BodyControl | null = null, bot: Bot | null = null, swoop = 1, menuDist = 0;
+  const ui = createUi(document.querySelector('#ui')!, {
+    onPlay: m => void begin(m), onResume: () => resume(), onRestart: () => start(), onMenu: () => menu(), onPause: () => pause(),
+    onMute: m => audio.setMuted(m),
+  });
+  ui.showLoading(0);
+  const assets = await loadAssets(f => ui.showLoading(f * 0.95));
+  const world = new World(stage.scene, assets, sim.level.sections.map(s => s.beat), sim.level.bossBeat);
+  const hero = new Hero(stage.scene, assets.hero), actors = new Actors(stage.scene, world.track, assets), fx = new Fx(stage.scene), beam = new Beam(stage.scene);
+
+  // ───────── flow
+  const learned: Record<string, number> = {};
+  function menu() { mode = 'menu'; body?.stop(); body = null; bot = null; control = 'keys'; sim.reset(); sim.events.length = 0; world.showFinish(null); audio.setMuffle(0); audio.setSection('menu'); stage.setMood('day'); ui.showMenu(best()); }
+  function start() {
+    void audio.unlock(); sim.reset(); sim.assist = control === 'camera' ? bodyAssist() : 0; swoop = mode === 'menu' || mode === 'calib' ? 0 : 0.55; mode = 'play'; world.showFinish(null);
+    audio.setMuffle(0); ui.showPlay(); ui.banner('START!'); audio.sfx('count');
+  }
+  const bodyAssist = () => 0.16; // measured: a movement is recognised ~160-260 ms after it starts
+  async function begin(m: ControlMode) {
+    void audio.unlock(); control = m; if (m === 'keys') { body?.stop(); body = null; start(); return; }
+    mode = 'calib'; ui.showPlay();
+    try {
+      const { createBodyControl } = await import('./input/body/index.ts');
+      const b = body = createBodyControl({ action: a => { if (mode === 'play') sim.action(a); }, lane: l => { if (mode === 'play') sim.sink.lane(l); } });
+      await b.start(ui.cameraSlot); if (body === b) start();
+    } catch (e) { body?.stop(); body = null; menu(); ui.banner(''); toast(e instanceof Error ? e.message : 'Camera nu merge acum. Joacă din taste!'); }
+  }
+  function toast(text: string) { const d = document.createElement('div'); d.className = 'td-toast'; d.setAttribute('role', 'alert'); d.textContent = text; document.body.append(d); setTimeout(() => d.remove(), 6500); }
+  function pause() { if (mode !== 'play' || sim.phase === 'won') return; mode = 'pause'; audio.setMuffle(1); ui.showPause(); }
+  function resume() { if (mode !== 'pause') return; mode = 'play'; audio.setMuffle(0); ui.showPlay(); }
+  function results() {
+    mode = 'results'; const b = best(), nb = sim.score > b; if (nb) try { localStorage.setItem(BEST, String(sim.score)); } catch { /* private mode */ }
+    const orbs = Math.min(sim.orbs, sim.orbsTotal), stars = sim.deaths === 0 && sim.hits <= 1 && orbs > sim.orbsTotal * 0.8 ? 3 : sim.deaths <= 1 && sim.hits <= 5 ? 2 : 1;
+    ui.showResults({ won: true, score: sim.score, best: Math.max(b, sim.score), newBest: nb, orbs, orbsTotal: sim.orbsTotal, smashed: Math.min(sim.smashed, sim.enemiesTotal), enemiesTotal: sim.enemiesTotal, maxCombo: sim.maxCombo, perfects: sim.perfects, hits: sim.hits, deaths: sim.deaths, stars });
+  }
+
+  // ───────── keyboard
+  const KEYS: Record<string, Action> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'jump', ArrowDown: 'duck', KeyA: 'left', KeyW: 'jump', KeyS: 'duck', Space: 'strike', KeyF: 'strike', KeyJ: 'strike', KeyD: 'shield', KeyK: 'shield', ShiftLeft: 'shield', ShiftRight: 'shield', KeyE: 'ultra', KeyL: 'ultra' };
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Escape' || e.code === 'KeyP') { if (mode === 'play') pause(); else if (mode === 'pause') resume(); return; }
+    const a = KEYS[e.code]; if (!a || mode !== 'play' || e.metaKey || e.ctrlKey) return; e.preventDefault(); if (!e.repeat) sim.action(a);
+  });
+  window.addEventListener('keyup', e => { if (KEYS[e.code] === 'duck') sim.action('duckEnd'); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); addEventListener('blur', () => { if (!params.has('bot')) pause(); });
+
+  // ───────── feedback
+  let trauma = 0, kick = 0, fov = 0, hurtFx = 0; const tmp = V(0, 0, 0);
+  const at = (e: Entity | null, y = 1): THREE.Vector3 => e ? V(e.x, (e.kind === 'beetle' ? 0 : e.y) + y, -(e.d - sim.dist)) : V(sim.x, 2, -2);
+  const popAt = (kind: Parameters<typeof ui.popup>[0], text: string, p: THREE.Vector3) => { tmp.copy(p).project(stage.camera); ui.popup(kind, text, THREE.MathUtils.clamp(tmp.x * 0.5 + 0.5, 0.12, 0.88), THREE.MathUtils.clamp(0.5 - tmp.y * 0.5, 0.2, 0.75)); };
+  const VIOLET = ['#7b3fe4', '#4a1fa0', '#ff3da5', '#a77bff'], STONE = ['#3b2f45', '#5a4866', '#ff5a1f'], GOLD = ['#ffd23f', '#fff3c0', '#ffb52e'], CYAN = ['#7df3ff', '#ffffff', '#2fa8ff'];
+  const snd = (n: Sfx, o?: { step?: number; pan?: number; gain?: number }) => audio.sfx(n, o);
+  function explode(e: Entity, big = 1) { const p = at(e, 0.8); const bug = e.kind === 'beetle' || e.kind === 'spitter'; if (e.kind !== 'shot') fx.burst(p, bug ? VIOLET : STONE, Math.round(13 * big), 9, bug ? 0.34 : 0.45, 7); fx.spark(p, e.kind === 'shot' ? CYAN : bug ? ['#ff5fb0', '#ffffff', '#b48bff'] : ['#ff7a2e', '#ffd98a'], Math.round(12 * big), 15); fx.ring(p, bug ? '#ff7ad0' : e.kind === 'shot' ? '#7df3ff' : '#ff9a4e', 2.3 * big, 0.35); }
+  function drain() {
+    for (const ev of sim.events) switch (ev.type) {
+      case 'orb': { const p = V(sim.x, sim.y + 1, -0.6); snd('orb', { step: Math.min(ev.streak, 14), pan: sim.lane * 0.25 }); fx.spark(p, GOLD, 5, 7, 0.09, 1.8, 6); break; }
+      case 'battery': snd('perfect'); fx.ring(at(ev.e, 0.3), '#2fe6c8', 5, 0.5); fx.spark(at(ev.e, 0.3), ['#2fe6c8', ...GOLD], 30, 18); break;
+      case 'lane': snd('lane', { pan: ev.dir * 0.4 }); break;
+      case 'jump': snd('jump'); hero.jump(); fx.puff(V(sim.x, 0.1, 0.2), 7); break;
+      case 'land': snd('land'); hero.land(); fx.puff(V(sim.x, 0.1, 0), 9, 3); kick -= 0.12; break;
+      case 'slam': snd('slam'); break;
+      case 'slide': snd('slide'); fx.puff(V(sim.x, 0.1, 0.4), 6, 2); break;
+      case 'strike': snd('strike'); hero.bark(); break;
+      case 'shield': snd('shield'); break;
+      case 'smash': snd('smash', { pan: ev.e.lane * 0.3 }); if (ev.perfect) snd('perfect', { gain: 0.6 }); trauma = Math.max(trauma, 0.42); kick += 0.5; fx.spark(at(ev.e, 0.9), ['#ffffff', '#ffd98a', '#ff5fb0'], 22, 20, 0.14, 2.6, 12); fx.ring(at(ev.e, 0.9), '#ffe0a0', 2.8, 0.3); fx.burst(at(ev.e, 0.8), VIOLET, 6, 7, 0.24, 14); learned.strike = (learned.strike ?? 0) + 1; break;
+      case 'chain': snd('chain', { step: ev.n }); explode(ev.e, 1.3); trauma = Math.max(trauma, 0.35); if (ev.n === 2 || ev.n > 3) popAt('chain', ev.n > 3 ? `Popice ×${ev.n}!` : 'Popice!', at(ev.e, 2.4)); break;
+      case 'boom': explode(ev.e); snd('smash', { gain: 0.45 }); break;
+      case 'stomp': snd('stomp'); explode(ev.e); hero.bounce(); popAt('good', 'Hop!', at(ev.e, 2)); break;
+      case 'shot': snd('shot', { pan: ev.e.lane * 0.4 }); fx.spark(at(ev.e, 0), CYAN, 10, 8); break;
+      case 'parry': snd('parry'); hero.shieldHit(); if (ev.perfect) snd('perfect'); trauma = Math.max(trauma, 0.3); fx.ring(at(ev.e, 0), '#7df3ff', ev.perfect ? 3.4 : 2.6, 0.4); fx.spark(at(ev.e, 0), CYAN, ev.perfect ? 34 : 18, 18, 0.13, 2.6, 8); learned.shield = (learned.shield ?? 0) + 1; break;
+      case 'deflect': snd('parry', { gain: 0.5 }); explode(ev.e); break;
+      case 'near': snd('nearmiss'); popAt('near', 'La fix!', V(sim.x, 2.4, -1)); break;
+      case 'clear': if (ev.e.kind === 'hurdle') learned.jump = (learned.jump ?? 0) + 1; if (ev.e.kind === 'gate') learned.duck = (learned.duck ?? 0) + 1; break;
+      case 'points': if (ev.pts >= 100 && ev.e && ev.e.deadBy !== 'chain' && ev.e.deadBy !== 'beam' && (ev.e.kind !== 'shot' || ev.e.state === 'reflect') && !['hurdle', 'gate', 'pillar'].includes(ev.e.kind)) popAt(ev.e.state === 'reflect' ? 'parry' : 'good', `+${ev.pts}`, at(ev.e, 1.6)); break;
+      case 'mult': if (ev.up) { snd('multUp'); popAt('perfect', `×${ev.mult}!`, V(sim.x, 2.9, 0)); } break;
+      case 'hurt': snd('hurt'); ui.hurt(); trauma = 1; hurtFx = 1; hero.land(); explode(ev.e); break;
+      case 'die': snd('die'); audio.setMuffle(1); fx.burst(V(sim.x, 1, 0), ['#fff3dc', '#ffb52e', '#ff4b3e'], 20, 9, 0.25); ui.banner('Mai încearcă!'); break;
+      case 'respawn': audio.setMuffle(0); world.showFinish(null); snd('checkpoint'); swoop = 0.55; break;
+      case 'section': { stage.setMood(['day', 'day', 'gold', 'gold', 'dusk', 'dusk', 'storm'][ev.index]); if (ev.index > 0 && ev.checkpoint && sim.phaseT > 0.5) { snd('checkpoint'); popAt('info', 'Punct de control', V(0, 5.2, -6)); } break; }
+      case 'ultraReady': snd('ultraReady'); break;
+      case 'ultra': snd('ultra'); if (!learned.ultra) ui.banner('RAZA!', 'ultra'); trauma = 0.45; kick -= 0.8; learned.ultra = (learned.ultra ?? 0) + 1; break;
+      case 'ultraEnd': break;
+      case 'beam': explode(ev.e, 1.2); snd('smash', { pan: ev.e.lane * 0.3, gain: 0.5 }); trauma = Math.max(trauma, 0.4); break;
+      case 'clang': snd('clang'); fx.spark(at(ev.e, 1.2), ['#ffd98a', '#ffffff'], 14, 14); trauma = Math.max(trauma, 0.3); popAt('info', control === 'camera' ? 'Raza! Ambele mâini înainte' : 'Prea tare! Folosește raza', at(ev.e, 3)); break;
+      case 'bruteDie': { snd('bruteDie'); const p = at(ev.e, 1.4); fx.burst(p, ['#3b2f45', '#5a4866', '#ffd23f', '#7b3fe4'], 34, 14, 0.6, 9); fx.spark(p, ['#ffffff', '#ffd23f', '#7df3ff'], 40, 24, 0.18); fx.ring(p, '#ffd23f', 5, 0.5); trauma = 0.8; popAt('ultra', 'Colos zdrobit!', at(ev.e, 3)); break; }
+      case 'bossIn': snd('bossRoar'); ui.banner('REGINA!', 'boss'); trauma = 0.8; break;
+      case 'bossHit': { snd('bossHit'); const p = V(ev.x, 4, -(sim.boss?.rel ?? T.bossRel)); fx.burst(p, VIOLET, 22, 13, 0.6); fx.spark(p, ['#ffffff', '#ff5fb0', '#7df3ff'], 40, 26, 0.2); fx.ring(p, '#ff7ad0', 9, 0.5); trauma = 0.75; break; }
+      case 'bossDie': { snd('bossDie'); const p = V(sim.boss?.x ?? 0, 4.5, -T.bossRel); for (let i = 0; i < 4; i++) setTimeout(() => { fx.burst(p, [...VIOLET, ...GOLD], 34, 17, 0.7); fx.ring(p, i % 2 ? '#ffd23f' : '#ff7ad0', 12 + i * 4, 0.8); fx.spark(p, GOLD, 40, 30, 0.22); }, i * 260); trauma = 1; world.showFinish(sim.finishBeat); stage.setMood('gold'); ui.banner('Ai învins-o!', 'win'); break; }
+      case 'win': snd('win'); ui.banner('VICTORIE!', 'win'); for (let i = 0; i < 5; i++) setTimeout(() => fx.burst(V((i - 2) * 2, 3, -4), ['#ff4b3e', '#ffd23f', '#2fe6c8', '#fff3dc'], 26, 11, 0.24), i * 180); break;
+    }
+    sim.events.length = 0;
+  }
+  const HINTS: Record<string, [Parameters<typeof ui.hint>[0] & object, string]> = {
+    hurdle: [{ text: 'Sari!', key: '↑', icon: 'jump' }, 'jump'], gate: [{ text: 'Alunecă!', key: '↓', icon: 'duck' }, 'duck'], beetle: [{ text: 'Lovește!', key: 'Space', icon: 'strike' }, 'strike'], spitter: [{ text: 'Lovește!', key: 'Space', icon: 'strike' }, 'strike'], shot: [{ text: 'Scut!', key: 'D', icon: 'shield' }, 'shield'],
+  };
+  let hintKey = '';
+  function hints() {
+    let k = ''; const t = sim.threat(sim.lane, 26);
+    if (sim.phase === 'run') { if (sim.ultraReady && !learned.ultra) k = 'ultra'; else if (t?.e.kind === 'brute') k = sim.ultraReady ? 'ultra' : 'lanes'; else if (t && HINTS[t.e.kind] && (learned[HINTS[t.e.kind][1]] ?? 0) < 2) k = t.e.kind; else if (t?.e.kind === 'pillar' && sim.world < 34) k = 'lanes'; }
+    if (k === hintKey) return; hintKey = k; const cam = control === 'camera';
+    const h = k === 'ultra' ? { text: cam ? 'Împinge ambele mâini înainte!' : 'Trage cu raza!', key: 'E', icon: 'ultra' as const } : k === 'lanes' ? { text: cam ? 'Pas lateral!' : 'Schimbă banda!', key: '← →', icon: 'lanes' as const } : k ? HINTS[k][0] : null;
+    ui.hint(h ? { ...h, key: cam ? null : h.key } : null);
+  }
+
+  // ───────── frame
+  const camPos = V(0, 4, 7), camAim = V(0, 1, -8), ease = (t: number) => 1 - (1 - t) ** 3; let last = 0, time = 0, sentSection = '';
+  function tick(dt: number) {
+    const paused = mode === 'pause', vdt = paused ? 0 : dt; time += vdt; const inMenu = mode === 'menu' || mode === 'calib' || mode === 'loading'; const before = sim.dist;
+    if (mode === 'play') {
+      body?.setContext({ ultraReady: sim.ultraReady, shotIncoming: sim.shotIncoming }); bot?.update(dt); sim.update(dt); drain(); hints();
+      ui.hud({ score: sim.score, combo: sim.combo, mult: sim.mult, comboFrac: sim.comboFrac, hearts: Math.max(0, sim.hearts), maxHearts: T.hearts, ultra: sim.ultraUnlocked ? { charge: sim.ultraOn ? 1 - sim.ultraT / (T.ultraCharge + T.ultraBeam) : 1 - sim.ultraCd / T.ultraCooldown, ready: sim.ultraReady, active: sim.ultraOn } : null, progress: sim.progress, checkpoints: cps, boss: sim.boss && sim.boss.state !== 'dying' ? { hp: Math.max(0, sim.boss.hp), max: sim.boss.max } : null });
+      if (sim.phase === 'won' && sim.phaseT > 2.4) results();
+    } else if (inMenu) { menuDist += vdt * 11; sim.world = menuDist / 8 % 8; sim.beat += vdt * 112 / 60; }
+    else if (mode === 'results') { sim.update(vdt); sim.events.length = 0; }
+    const scroll = inMenu ? vdt * 11 : Math.max(0, sim.dist - before), dist = inMenu ? 40 + (menuDist % 64) : sim.dist;
+    // music
+    if (!inMenu) { const S = sim.level.sections; let i = 0; while (i + 1 < S.length && sim.beat + 1.4 >= S[i + 1].beat) i++; const m = sim.phase === 'won' || sim.finishBeat < Infinity ? 'win' : S[i].music; if (m !== sentSection) audio.setSection(m); sentSection = m; } else sentSection = 'menu';
+    audio.sync(sim.beat, inMenu ? 112 : sim.bpm * sim.rate, !paused && mode !== 'loading');
+    // world
+    const speed = inMenu ? 11 : sim.speed; world.update(dist, time, inMenu);
+    bend.value.set(inMenu ? 0 : Math.sin(sim.world * 0.045) * 0.00042, inMenu ? 0.0003 : 0.00055);
+    hero.update(vdt || 1e-4, sim, time, speed, inMenu); if (!inMenu) actors.update(sim, vdt, time); actors.queen.visible &&= !inMenu;
+    if (sim.sliding && !paused && Math.random() < dt * 40) fx.spark(V(sim.x, 0.1, 0.4), ['#ffb52e', '#ff7a2e'], 2, 6, 0.08, 2, -5);
+    beam.update(sim, time, !inMenu); if (sim.beaming && !paused) { trauma = Math.max(trauma, 0.36); if (Math.random() < dt * 60) fx.spark(V(sim.x, sim.y + 1, -2), ['#7df3ff', '#ffd98a'], 2, 9, 0.1, 2, 20); }
+    const tb = sim.beaming && !inMenu ? 0.55 : 0; stage.rush += (tb - stage.rush) * (1 - Math.exp(-dt * 6)); hurtFx = Math.max(0, hurtFx - dt * 2.4); stage.hurt = Math.max(hurtFx, sim.phase === 'dead' ? 0.9 : 0);
+    fx.update(vdt, scroll, inMenu ? 0 : stage.rush * 0.8);
+    // camera
+    trauma = Math.max(0, trauma - dt * 1.9); kick += (0 - kick) * (1 - Math.exp(-dt * 9)); swoop = Math.min(1, swoop + dt / 1.5);
+    const cam = stage.camera, tall = cam.aspect < 1 ? 1.5 : 1;
+    if (inMenu) { const a = Math.sin(time * 0.35) * 0.16; const wide = cam.aspect > 1.1; camPos.set((wide ? 1.35 : 0.5) + a, 1.35 + Math.sin(time * 0.5) * 0.06, wide ? -4.6 : -7.2); camAim.set(wide ? 1.55 : 0, wide ? 1.15 : 0.2, 0); }
+    else {
+      const w = stage.rush, b = sim.boss ? 1 : 0; bossCam += (b - bossCam) * (1 - Math.exp(-dt * 1.5));
+      const px = sim.x * 0.62, z = 6.3 * tall - kick * 0.7 - w * 0.5; const p = V(px, 4.0 * tall + sim.y * 0.22 + kick * 0.05 - w * 0.4 - bossCam * 0.4, z), t = V(sim.x * 0.5, 1.15 + sim.y * 0.16 + bossCam * 0.85, -8);
+      const k = ease(swoop); if (k < 1) { const s = V(3.6, 1.6, -3.2); const mid = V(6.5, 3.2, 3); p.copy(s.multiplyScalar((1 - k) ** 2).add(mid.multiplyScalar(2 * k * (1 - k))).add(p.multiplyScalar(k * k))); t.lerp(V(sim.x, 1.1, 0), 1 - k); }
+      camPos.copy(p); camAim.copy(t);
+      if (mode === 'results' || (sim.phase === 'won' && sim.phaseT > 0.4)) { win = Math.min(1, win + dt / 1.6); const a = 2.6 + Math.sin(time * 0.3) * 0.25, e = ease(win); camPos.lerp(V(Math.sin(a) * 4.6 + sim.x, 1.7, Math.cos(a) * 4.6), e); camAim.lerp(V(sim.x - (cam.aspect > 1.2 && mode === 'results' ? 2.9 : 0), 1.1, 0), e); } else win = 0;
+    }
+    const sh = trauma * trauma; cam.position.copy(camPos).add(tmp.set(Math.sin(time * 71) * 0.28 * sh, Math.sin(time * 83 + 1) * 0.24 * sh, 0)); cam.lookAt(camAim); cam.rotateZ(Math.sin(time * 61) * 0.02 * sh - (inMenu ? 0 : (sim.lane * LANE_W - sim.x) * 0.008));
+    fov += ((stage.rush * 15 + kick * 2) - fov) * (1 - Math.exp(-dt * 10)); const F = (inMenu ? 38 : 59) + fov + (inMenu ? 0 : (cam.aspect < 1 ? 10 : 0)); if (Math.abs(F - cam.fov) > 0.01) { cam.fov = F; cam.updateProjectionMatrix(); }
+    stage.render(dt, time, dist);
+  }
+  let bossCam = 0, win = 0, held = false; const cps = sim.level.sections.filter(s => s.checkpoint && s.beat < sim.level.bossBeat).map(s => s.beat / sim.level.bossBeat);
+
+  menu();
+  // Warm every shader before the first frame the player sees, including things that only appear later.
+  { const hidden: THREE.Object3D[] = []; stage.scene.traverse(o => { if (!o.visible) { hidden.push(o); o.visible = true; } }); stage.camera.position.set(0, 4, 7); stage.camera.lookAt(0, 1, -8); await stage.renderer.compileAsync(stage.scene, stage.camera); for (const o of hidden) o.visible = false; }
+  if (DEV) {
+    const w = window as any; w.game = { sim, stage, start, tick, menu, setBot: (s = 1) => { bot = new Bot(sim, s); }, hold: () => { held = true; }, get mode() { return mode; } };
+    if (params.has('bot')) { start(); bot = new Bot(sim, Number(params.get('bot')) || 1); }
+    if (params.has('at')) { if (!params.has('bot')) start(); sim.startAt(Number(params.get('at'))); swoop = 1; }
+  }
+  const loop = (n: number) => { if (held) { last = n; requestAnimationFrame(loop); return; } frame0(n); };
+  const frame0 = (n: number) => { const dt = Math.min(0.05, Math.max(0.0001, (n - last) / 1000)); last = n; tick(dt); requestAnimationFrame(loop); };
+  last = performance.now(); requestAnimationFrame(loop);
+}
+boot().catch(e => { console.error(e); const d = document.createElement('p'); d.className = 'td-toast'; d.textContent = 'Jocul nu a putut porni. Reîncarcă pagina.'; document.body.append(d); });
