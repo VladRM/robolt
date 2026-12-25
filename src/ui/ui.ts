@@ -3,7 +3,7 @@ import '@fontsource-variable/nunito';
 import './ui.css';
 import { icons } from './icons.ts';
 import { guideCards } from './howto.ts';
-import { formatNumber as num, GAME_NAME, GAME_NAME_PARTS, getLang, HERO_NAME, onLangChange, setLang, t, upper, type Lang, type TextKey } from '../i18n.ts';
+import { formatNumber as num, GAME_NAME, getLang, HERO_NAME, onLangChange, setLang, t, upper, type Lang, type TextKey } from '../i18n.ts';
 import type { ControlMode, HudState, Popup, RunResult, Ui, UiCallbacks } from '../contracts.ts';
 
 type Screen = 'loading' | 'menu' | 'play' | 'pause' | 'results';
@@ -43,25 +43,25 @@ const q = <T extends Element = HTMLElement>(root: Element, sel: string) => root.
 const clamp01 = (n: number) => (n < 0 ? 0 : n > 1 ? 1 : n);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 /** Set once the player has confirmed the "Cum te miști" guide. */
-const HOWTO = 'turbodor.howto.v1';
+const HOWTO = 'robolt.howto.v1';
 const howtoSeen = () => { try { return localStorage.getItem(HOWTO) === '1'; } catch { return false; } };
 
 let logoId = 0;
 // each copy needs its own gradient: a paint server inside a display:none screen does not render
 const logo = (id = `td-gold-${++logoId}`) => `
-<svg class="logo" viewBox="0 0 620 330" role="img" aria-label="${GAME_NAME}">
+<svg class="logo" viewBox="0 48 620 212" role="img" aria-label="${GAME_NAME}">
   <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">
     <stop offset="0" stop-color="#FFFDF6"/><stop offset=".5" stop-color="#F4E6CF"/>
     <stop offset=".54" stop-color="#FFD765"/><stop offset="1" stop-color="#E9A126"/>
   </linearGradient></defs>
   <g class="streaks" stroke="#23263A" stroke-width="6" stroke-linecap="round">
-    <rect x="6" y="66" width="92" height="17" rx="8" fill="#22E3DC"/>
-    <rect x="34" y="99" width="62" height="15" rx="7" fill="#F4E6CF"/>
-    <rect x="12" y="214" width="128" height="19" rx="9" fill="#FF4B3E"/>
-    <rect x="62" y="252" width="86" height="15" rx="7" fill="#22E3DC"/>
+    <rect x="10" y="92" width="92" height="17" rx="8" fill="#22E3DC"/>
+    <rect x="40" y="124" width="52" height="15" rx="7" fill="#F4E6CF"/>
+    <rect x="4" y="158" width="88" height="19" rx="9" fill="#FF4B3E"/>
+    <rect x="34" y="191" width="54" height="15" rx="7" fill="#22E3DC"/>
   </g>
   <g transform="skewX(-10)" font-family="'Lilita One', sans-serif" stroke-linejoin="round">
-    ${[[GAME_NAME_PARTS[0], 128, 140, 162, 440], [GAME_NAME_PARTS[1], 222, 298, 196, 320]].map(([t, x, y, size, len]) => `
+    ${[[GAME_NAME, 152, 204, 176, 450]].map(([t, x, y, size, len]) => `
     <g font-size="${size}">
       <text x="${x}" y="${+y + 13}" textLength="${len}" lengthAdjust="spacingAndGlyphs" fill="#23263A" stroke="#23263A" stroke-width="34">${t}</text>
       <text x="${x}" y="${+y + 7}" textLength="${len}" lengthAdjust="spacingAndGlyphs" fill="#94601C" stroke="#94601C" stroke-width="20">${t}</text>
@@ -69,7 +69,7 @@ const logo = (id = `td-gold-${++logoId}`) => `
       <text x="${x}" y="${y}" textLength="${len}" lengthAdjust="spacingAndGlyphs" fill="url(#${id})" stroke="#23263A" stroke-width="5" paint-order="stroke">${t}</text>
     </g>`).join('')}
   </g>
-  <g transform="translate(514 176) scale(3.9) rotate(10 12 12)">${icons.bolt.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>
+  <g transform="translate(520 178) scale(3.2) rotate(10 12 12)">${icons.bolt.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</g>
 </svg>`;
 
 const kc = (k: string, wide = false) => `<kbd class="kc${wide ? ' wide' : ''}">${k}</kbd>`;

@@ -1,4 +1,4 @@
-"""Robot-city road, obstacles and gameplay props for TURBODOR -> public/models/play.glb
+"""Robot-city road, obstacles and gameplay props for ROBOLT -> public/models/play.glb
 
   blender -b -P blender/play.py
 

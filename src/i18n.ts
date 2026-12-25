@@ -1,10 +1,9 @@
 /** Every player-visible string, in English (the default) and Romanian. */
 
-/** The game's name, in the two lines of the logo. Rename it here; `<title>` in index.html is only the pre-script fallback. */
-export const GAME_NAME_PARTS = ['TURBO', 'DOR'] as const;
-export const GAME_NAME = GAME_NAME_PARTS.join('');
+/** The game's name, also drawn in the logo. Rename it here; `<title>` in index.html is only the pre-script fallback. */
+export const GAME_NAME = 'ROBOLT';
 /** The robot the player runs as. */
-export const HERO_NAME = 'Dor';
+export const HERO_NAME = 'Bolt';
 
 const en = {
   // loading and menu
@@ -325,7 +324,7 @@ const ro: Record<TextKey, string> = {
 export type Lang = 'en' | 'ro';
 const DICT: Record<Lang, Record<TextKey, string>> = { en, ro };
 const LOCALE: Record<Lang, string> = { en: 'en-US', ro: 'ro-RO' };
-const STORE = 'turbodor.lang.v1';
+const STORE = 'robolt.lang.v1';
 
 /** English unless the player chose Romanian; the browser language is deliberately ignored. */
 function stored(): Lang {

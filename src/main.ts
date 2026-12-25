@@ -17,7 +17,7 @@ import { Stage } from './render/stage.ts';
 import { World } from './render/world.ts';
 
 const params = new URLSearchParams(location.search), DEV = import.meta.env.DEV;
-const BEST = 'turbodor.best';
+const BEST = 'robolt.best';
 const best = () => { try { return Number(localStorage.getItem(BEST)) || 0; } catch { return 0; } };
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
@@ -32,7 +32,7 @@ async function boot() {
   ui.showLoading(0);
   const assets = await loadAssets(f => ui.showLoading(f * 0.95));
   const world = new World(stage.scene, assets, sim.level.sections.map(s => s.beat), sim.level.bossBeat);
-  const pivot = new THREE.Group(); stage.scene.add(pivot); // turns Dor toward the camera in the menu and after a win
+  const pivot = new THREE.Group(); stage.scene.add(pivot); // turns Bolt toward the camera in the menu and after a win
   const hero = new Hero(pivot as unknown as THREE.Scene, assets.hero), actors = new Actors(stage.scene, world.track, assets), fx = new Fx(stage.scene), beam = new Beam(stage.scene);
 
   // ───────── flow

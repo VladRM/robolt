@@ -40,7 +40,7 @@ function offer(s: Slot) {
 
 async function loadModel(url: string): Promise<Uint8Array> {
   let cache: Cache | null = null;
-  try { cache = await caches.open('turbodor-pose-v1'); } catch { /* private mode: just download */ }
+  try { cache = await caches.open('robolt-pose-v1'); } catch { /* private mode: just download */ }
   const hit = await cache?.match(url).catch(() => undefined);
   if (hit) return new Uint8Array(await hit.arrayBuffer());
   const ctl = new AbortController();

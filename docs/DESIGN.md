@@ -1,11 +1,11 @@
-# TURBODOR — design brief
+# ROBOLT — design brief
 
 A 3-lane action runner you play with keys or your whole body. Inspired by a home-made POC; the world, names and
 characters here are ORIGINAL (no StarCraft terms or look-alikes). Audience: a kid and his dad. In-game language: **Romanian**.
 
 **Fantasy.** Orașul roboților, a robot city on a frontier planet, is kept alive by round turquoise turbines like the
-ones on Dor's back. The violet swarm (Roiul) and its queen (Regina) choke the turbines, and the city goes dark district
-by district. Dor, a small stubborn robot-knight with huge fists and a turbine backpack, runs through it to stop them.
+ones on Bolt's back. The violet swarm (Roiul) and its queen (Regina) choke the turbines, and the city goes dark district
+by district. Bolt, a small stubborn robot-knight with huge fists and a turbine backpack, runs through it to stop them.
 The further you run, the more is lost.
 
 **Pillars**
@@ -17,7 +17,7 @@ The further you run, the more is lost.
 **Look.** Tactile moulded toys: big rounded shapes, generous bevels, few large parts. Dark road, bright hero, warm
 pools of light against cool indigo/teal shade, a hazier and softer background. Colour roles are exclusive: ivory robots
 and city, turquoise robot energy, amber lamps, violet swarm with magenta for danger, gold collectibles, cyan-white
-shots, and Dor's scarf is the only red. Exact colours, materials and budgets are in [ART.md](ART.md), the art direction.
+shots, and Bolt's scarf is the only red. Exact colours, materials and budgets are in [ART.md](ART.md), the art direction.
 
 **Units.** three.js, Y up, player runs toward **-Z**, lane pitch 2.4, hero ≈ 1.9 tall.
 Tech: Vite + TypeScript + three (see package.json). 60 fps on a laptop. No runtime network needed for keyboard play.

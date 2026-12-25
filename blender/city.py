@@ -1,4 +1,4 @@
-"""TURBODOR robot city and its overtaken twin -> public/models/city.glb
+"""ROBOLT robot city and its overtaken twin -> public/models/city.glb
 
     blender -b -P blender/city.py [-- OUT.glb module module ...]
 

@@ -6,7 +6,7 @@ import { absNow, type PoseMsg } from './protocol';
 import { BodyError, PoseSource, type SourceInfo, type SourceOptions } from './source';
 import { BodyView, type TryKey } from './view';
 
-const STORE = 'turbodor.body.v1';
+const STORE = 'robolt.body.v1';
 /** Extra hooks for the test bench; the game only needs the BodyControl part. */
 export interface BodyDebug {
   onPose?(m: PoseMsg, received: number): void;

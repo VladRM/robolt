@@ -1,6 +1,6 @@
-# TURBODOR
+# ROBOLT
 
-A 3-lane action runner built with three.js. A robot city on a frontier planet lives off round turquoise turbines, and a violet beetle swarm is choking them, so the city goes dark district by district. Dor, a small robot-knight with huge fists and a turbine backpack, runs through it to stop the swarm and its queen. Everything lands on the beat: obstacles sit on beats, and one special attack, the Raza, clears a whole lane. The in-game language is Romanian.
+A 3-lane action runner built with three.js. A robot city on a frontier planet lives off round turquoise turbines, and a violet beetle swarm is choking them, so the city goes dark district by district. Bolt, a small robot-knight with huge fists and a turbine backpack, runs through it to stop the swarm and its queen. Everything lands on the beat: obstacles sit on beats, and one special attack, the Raza, clears a whole lane. The in-game language is Romanian.
 
 The design brief is in `docs/DESIGN.md`, the art direction in `docs/ART.md`.
 
@@ -18,7 +18,7 @@ npm test         # vitest
 The dev server port is fixed. To run a second checkout beside the first, give it its own port and Vite cache:
 
 ```sh
-PORT=5201 VITE_CACHE=/tmp/turbodor-vite npm run dev
+PORT=5201 VITE_CACHE=/tmp/robolt-vite npm run dev
 ```
 
 ## Controls

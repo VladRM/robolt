@@ -3,7 +3,7 @@
 Targets (look at them before any work): `docs/concept/oras-1-inceput.png` (city), `oras-2-mijloc.png` (siege, THE reference
 for the first polished slice), `oras-3-regina.png` (hive). `docs/concept/acum.png` is the old look being replaced.
 
-**Story.** A robot city on a frontier planet, kept alive by round turquoise turbines like the ones on Dor's back. The violet
+**Story.** A robot city on a frontier planet, kept alive by round turquoise turbines like the ones on Bolt's back. The violet
 swarm chokes the turbines and the city goes dark district by district. The further you run, the more is lost.
 
 **Look.** Tactile moulded toys: big rounded shapes, generous bevels, few large parts, tiny detail only where the eye rests.

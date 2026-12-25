@@ -1,4 +1,4 @@
-"""TURBODOR characters: hero, beetle, spitter, queen -> public/models/*.glb
+"""ROBOLT characters: hero, beetle, spitter, queen -> public/models/*.glb
 
     blender -b -P blender/characters.py [-- hero beetle spitter queen]
 
