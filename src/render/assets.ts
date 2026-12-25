@@ -18,11 +18,13 @@ export async function loadAssets(onProgress: (f: number) => void): Promise<Asset
   for (const r of [hero, beetle, spitter, queen, brute]) r.traverse((o: any) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   return { props, hero, beetle, spitter, queen, brute };
 }
+/** Scenery light is softer than anything you must react to: enemies, shots and coins keep their full glow. */
+const CALM: Record<string, THREE.Color> = { glowT: new THREE.Color('#4a9a9c'), bioGlow: new THREE.Color('#94507f') };
 /** Pulls the Swarm from blue-violet to the plum of the concept art. */
-const PLUM = new THREE.Color(1.9, 1, 0.62);
+const PLUM = new THREE.Color(1.55, 1.5, 0.5);
 function tune(m: THREE.MeshStandardMaterial) {
-  const glow: Record<string, number> = { glowT: 0.85, glowA: 1.5, bioGlow: 1.25, orb: 0.9, hazard: 1.2 };
-  if (glow[m.name] && m.emissive.getHex() !== 0) m.emissiveIntensity = glow[m.name];
+  const glow: Record<string, number> = { glowT: 0.4, glowA: 0.9, bioGlow: 0.42, orb: 0.9, hazard: 1.0 };
+  if (glow[m.name] && m.emissive.getHex() !== 0) { m.emissiveIntensity = glow[m.name]; if (CALM[m.name]) { m.emissive.lerp(CALM[m.name], 0.7); m.color.lerp(CALM[m.name], 0.7); } }
   if (m.name === 'bio' || m.name === 'bioDark') m.color.multiply(PLUM);
   if (m.name === 'road') roadPlate(m);
   if (m.name === 'glass') { m.transparent = false; m.roughness = 0.12; }

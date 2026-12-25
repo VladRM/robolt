@@ -84,7 +84,7 @@ def street(n=7):
 
 if not want or "game" in want:
     street()
-    put("pillar", -2.4, 0, -5); put("pillar_b", 2.4, 0, -5.5); put("hurdle", 0, 0, -9)
+    put("pillar", -2.4, 0, -5); put("pillar", 2.4, 0, -5.5); put("hurdle", 0, 0, -9)
     put("gate", -2.4, 0, -17); put("pillar", 2.4, 0, -22); put("hurdle", 2.4, 0, -14)
     put("creep", 4.15, 0, -1.6); put("creep", -4.15, 0, -9, 0, -1); put("arch", 0, 0, -30)
     for i in range(4):
@@ -93,17 +93,17 @@ if not want or "game" in want:
 if not want or "near" in want:
     street(3)
     put("hurdle", -2.4, 0, -1); put("gate", 0, 0, -1); put("pillar", 2.4, 0, -1)
-    put("pillar_b", -2.4, 0, -5); put("orb", 0, .9, 1.2); put("creep", 4.15, 0, -3)
+    put("pillar", -2.4, 0, -5); put("orb", 0, .9, 1.2); put("creep", 4.15, 0, -3)
     shot("near", (0, 3.2, 6), (0, .9, -1.5), 50)
 if not want or "close" in want:
     street(3)
-    put("pillar", -1.15, 0, 0); put("pillar_b", 1.15, 0, 0)
+    put("pillar", -1.15, 0, 0); put("pillar", 1.15, 0, 0)
     shot("close", (0, 2.6, 6), (0, 1.45, 0), 36)
 if not want or "gates" in want:
     street(6)
     put("arch", 0, 0, -6); put("finish_gate", 0, 0, -22)
     shot("gates", (0, 4, 10), (0, 4, -8), 62)
 if not want or "side" in want:
-    put("road_slab"); put("pillar", -1.6, 0, 1, .9); put("pillar_b", 1.2, 0, 1, .9); put("gate", -1.6, 0, -2.6, 2.6); put("hurdle", 1.4, 0, -2, 2.6)
+    put("road_slab"); put("pillar", -1.6, 0, 1, .9); put("pillar", 1.2, 0, 1, .9); put("gate", -1.6, 0, -2.6, 2.6); put("hurdle", 1.4, 0, -2, 2.6)
     put("creep", 4.6, 0, 0); put("road_edge", 4.6, 0, 0); put("finish_gate", 0, 0, -9)
     shot("side", (0, 3.4, 8), (.6, 1.4, 0), 50)

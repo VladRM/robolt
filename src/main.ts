@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { LANE_W, type Action, type BodyControl, type ControlMode, type Sfx } from './contracts.ts';
 import { createAudio } from './audio/engine.ts';
 import { createUi } from './ui/ui.ts';
+import { t as tr, type TextKey } from './i18n.ts';
 import { Bot } from './game/bot.ts';
 import { Sim, type Entity } from './game/sim.ts';
 import { T } from './game/tuning.ts';
@@ -39,7 +40,7 @@ async function boot() {
   function menu() { mode = 'menu'; body?.stop(); body = null; bot = null; control = 'keys'; sim.reset(); sim.events.length = 0; world.showFinish(null); audio.setMuffle(0); audio.setSection('menu'); world.reset(); stage.setMood('city'); fx.ambient('city'); ui.showMenu(best()); }
   function start() {
     void audio.unlock(); sim.reset(); world.reset(); sim.assist = control === 'camera' ? bodyAssist() : 0; swoop = mode === 'menu' || mode === 'calib' ? 0 : 0.55; mode = 'play'; world.showFinish(null);
-    audio.setMuffle(0); ui.showPlay(); ui.banner('START!'); audio.sfx('count');
+    audio.setMuffle(0); ui.showPlay(); ui.banner(tr('banner.start')); audio.sfx('count');
   }
   const bodyAssist = () => 0.16; // measured: a movement is recognised ~160-260 ms after it starts
   async function begin(m: ControlMode) {
@@ -49,7 +50,7 @@ async function boot() {
       const { createBodyControl } = await import('./input/body/index.ts');
       const b = body = createBodyControl({ action: a => { if (mode === 'play') sim.action(a); }, lane: l => { if (mode === 'play') sim.sink.lane(l); } });
       await b.start(ui.cameraSlot); if (body === b) start();
-    } catch (e) { body?.stop(); body = null; menu(); ui.banner(''); toast(e instanceof Error ? e.message : 'Camera nu merge acum. Joacă din taste!'); }
+    } catch (e) { body?.stop(); body = null; menu(); ui.banner(''); toast(e instanceof Error ? e.message : tr('error.camera')); }
   }
   function toast(text: string) { const d = document.createElement('div'); d.className = 'td-toast'; d.setAttribute('role', 'alert'); d.textContent = text; document.body.append(d); setTimeout(() => d.remove(), 6500); }
   function pause() { if (mode !== 'play' || sim.phase === 'won') return; mode = 'pause'; audio.setMuffle(1); ui.showPause(); }
@@ -88,43 +89,43 @@ async function boot() {
       case 'strike': snd('strike'); hero.bark(); fx.punch(sim.x, 0.95, -1.3, sim.strikeHand); break;
       case 'shield': snd('shield'); break;
       case 'smash': snd('smash', { pan: ev.e.lane * 0.3 }); if (ev.perfect) snd('perfect', { gain: 0.6 }); trauma = Math.max(trauma, 0.42); kick += 0.5; fx.impact('bug', at(ev.e, 0.9), 0.8); learned.strike = (learned.strike ?? 0) + 1; break;
-      case 'chain': snd('chain', { step: ev.n }); explode(ev.e, 1.3); trauma = Math.max(trauma, 0.35); if (ev.n === 2 || ev.n > 3) popAt('chain', ev.n > 3 ? `Popice ×${ev.n}!` : 'Popice!', at(ev.e, 2.4)); break;
+      case 'chain': snd('chain', { step: ev.n }); explode(ev.e, 1.3); trauma = Math.max(trauma, 0.35); if (ev.n === 2 || ev.n > 3) popAt('chain', ev.n > 3 ? tr('pop.chainN', { n: ev.n }) : tr('pop.chain'), at(ev.e, 2.4)); break;
       case 'boom': explode(ev.e); snd('smash', { gain: 0.45 }); break;
-      case 'stomp': snd('stomp'); explode(ev.e); hero.bounce(); popAt('good', 'Hop!', at(ev.e, 2)); break;
+      case 'stomp': snd('stomp'); explode(ev.e); hero.bounce(); popAt('good', tr('pop.stomp'), at(ev.e, 2)); break;
       case 'shot': snd('shot', { pan: ev.e.lane * 0.4 }); fx.spark(at(ev.e, 0), CYAN, 10, 8); break;
       case 'parry': snd('parry'); hero.shieldHit(); if (ev.perfect) snd('perfect'); trauma = Math.max(trauma, 0.3); fx.ring(at(ev.e, 0), '#7df3ff', ev.perfect ? 3.4 : 2.6, 0.4); fx.spark(at(ev.e, 0), CYAN, ev.perfect ? 34 : 18, 18, 0.13, 2.6, 8); learned.shield = (learned.shield ?? 0) + 1; break;
       case 'deflect': snd('parry', { gain: 0.5 }); explode(ev.e); break;
-      case 'near': snd('nearmiss'); popAt('near', 'La fix!', V(sim.x, 2.4, -1)); break;
+      case 'near': snd('nearmiss'); popAt('near', tr('pop.near'), V(sim.x, 2.4, -1)); break;
       case 'clear': if (ev.e.kind === 'hurdle') learned.jump = (learned.jump ?? 0) + 1; if (ev.e.kind === 'gate') learned.duck = (learned.duck ?? 0) + 1; break;
       case 'points': if (ev.pts >= 100 && ev.e && ev.e.deadBy !== 'chain' && ev.e.deadBy !== 'beam' && (ev.e.kind !== 'shot' || ev.e.state === 'reflect') && !['hurdle', 'gate', 'pillar'].includes(ev.e.kind)) popAt(ev.e.state === 'reflect' ? 'parry' : 'good', `+${ev.pts}`, at(ev.e, 1.6)); break;
       case 'mult': if (ev.up) { snd('multUp'); popAt('perfect', `×${ev.mult}!`, V(sim.x, 2.9, 0)); } break;
       case 'hurt': snd('hurt'); ui.hurt(); trauma = 1; hurtFx = 1; hero.land(); explode(ev.e); break;
-      case 'die': snd('die'); audio.setMuffle(1); fx.burst(V(sim.x, 1, 0), ['#fff3dc', '#ffb52e', '#ff4b3e'], 20, 9, 0.25); ui.banner('Mai încearcă!'); break;
+      case 'die': snd('die'); audio.setMuffle(1); fx.burst(V(sim.x, 1, 0), ['#fff3dc', '#ffb52e', '#ff4b3e'], 20, 9, 0.25); ui.banner(tr('tryAgain')); break;
       case 'respawn': audio.setMuffle(0); world.showFinish(null); snd('checkpoint'); swoop = 0.55; break;
-      case 'section': { fx.ambient((['city', 'city', 'city', 'siege', 'siege', 'siege', 'hive'] as const)[ev.index]); stage.setMood(['city', 'city', 'city', 'siege', 'siege', 'siege', 'hive'][ev.index]); if (ev.index > 0 && ev.checkpoint && sim.phaseT > 0.5) { snd('checkpoint'); popAt('info', 'Punct de control', V(0, 5.2, -6)); } break; }
+      case 'section': { fx.ambient((['city', 'city', 'city', 'siege', 'siege', 'siege', 'hive'] as const)[ev.index]); stage.setMood(['city', 'city', 'city', 'siege', 'siege', 'siege', 'hive'][ev.index]); if (ev.index > 0 && ev.checkpoint && sim.phaseT > 0.5) { snd('checkpoint'); popAt('info', tr('pop.checkpoint'), V(0, 5.2, -6)); } break; }
       case 'ultraReady': snd('ultraReady'); break;
-      case 'ultra': snd('ultra'); if (!learned.ultra) ui.banner('RAZA!', 'ultra'); trauma = 0.45; kick -= 0.8; learned.ultra = (learned.ultra ?? 0) + 1; break;
-      case 'ultraEmpty': popAt('info', `Raza se încarcă: ${Math.ceil(sim.ultraCd)} s`, V(sim.x, 2.9, -1)); break;
+      case 'ultra': snd('ultra'); if (!learned.ultra) ui.banner(tr('banner.ultra'), 'ultra'); trauma = 0.45; kick -= 0.8; learned.ultra = (learned.ultra ?? 0) + 1; break;
+      case 'ultraEmpty': popAt('info', tr('pop.ultraWait', { s: Math.ceil(sim.ultraCd) }), V(sim.x, 2.9, -1)); break;
       case 'ultraEnd': break;
       case 'beam': explode(ev.e, 1.2); snd('smash', { pan: ev.e.lane * 0.3, gain: 0.5 }); trauma = Math.max(trauma, 0.4); break;
-      case 'clang': snd('clang'); fx.spark(at(ev.e, 1.2), ['#ffd98a', '#ffffff'], 14, 14); trauma = Math.max(trauma, 0.3); popAt('info', control === 'camera' ? 'Raza! Ambele mâini înainte' : 'Prea tare! Folosește raza', at(ev.e, 3)); break;
-      case 'bruteDie': { snd('bruteDie'); const p = at(ev.e, 1.4); fx.impact('machine', p, 2); trauma = 0.8; popAt('ultra', 'Colos zdrobit!', at(ev.e, 3)); const t = world.revive(sim.dist); if (t) { snd('revive'); fx.ring(t, '#22e3dc', 9, 0.9); fx.spark(t, ['#22e3dc', '#ffffff', '#ffc52e'], 40, 16, 0.2); setTimeout(() => popAt('info', 'Turbina pornește!', t), 650); } break; }
-      case 'bossIn': snd('bossRoar'); ui.banner('REGINA!', 'boss'); trauma = 0.8; break;
+      case 'clang': snd('clang'); fx.spark(at(ev.e, 1.2), ['#ffd98a', '#ffffff'], 14, 14); trauma = Math.max(trauma, 0.3); popAt('info', tr(control === 'camera' ? 'pop.clangBody' : 'pop.clangKeys'), at(ev.e, 3)); break;
+      case 'bruteDie': { snd('bruteDie'); const p = at(ev.e, 1.4); fx.impact('machine', p, 2); trauma = 0.8; popAt('ultra', tr('pop.brute'), at(ev.e, 3)); const t = world.revive(sim.dist); if (t) { snd('revive'); fx.ring(t, '#22e3dc', 9, 0.9); fx.spark(t, ['#22e3dc', '#ffffff', '#ffc52e'], 40, 16, 0.2); setTimeout(() => popAt('info', tr('pop.turbine'), t), 650); } break; }
+      case 'bossIn': snd('bossRoar'); ui.banner(tr('banner.queen'), 'boss'); trauma = 0.8; break;
       case 'bossHit': { snd('bossHit'); const p = V(ev.x, 7, -(sim.boss?.rel ?? T.bossRel) + 1.5); fx.impact('boss', p); trauma = 0.75; break; }
-      case 'bossDie': { snd('bossDie'); const p = V(sim.boss?.x ?? 0, 7, -T.bossRel); for (let i = 0; i < 4; i++) setTimeout(() => { fx.burst(p, [...VIOLET, ...GOLD], 34, 17, 0.7); fx.ring(p, i % 2 ? '#ffd23f' : '#ff7ad0', 12 + i * 4, 0.8); fx.spark(p, GOLD, 40, 30, 0.22); }, i * 260); trauma = 1; world.showFinish(sim.finishBeat); stage.setMood('victory'); ui.banner('Ai învins-o!', 'win'); break; }
-      case 'win': snd('win'); ui.banner('VICTORIE!', 'win'); for (let i = 0; i < 5; i++) setTimeout(() => fx.burst(V((i - 2) * 2, 3, -4), ['#ff4b3e', '#ffd23f', '#2fe6c8', '#fff3dc'], 26, 11, 0.24), i * 180); break;
+      case 'bossDie': { snd('bossDie'); const p = V(sim.boss?.x ?? 0, 7, -T.bossRel); for (let i = 0; i < 4; i++) setTimeout(() => { fx.burst(p, [...VIOLET, ...GOLD], 34, 17, 0.7); fx.ring(p, i % 2 ? '#ffd23f' : '#ff7ad0', 12 + i * 4, 0.8); fx.spark(p, GOLD, 40, 30, 0.22); }, i * 260); trauma = 1; world.showFinish(sim.finishBeat); stage.setMood('victory'); ui.banner(tr('banner.beaten'), 'win'); break; }
+      case 'win': snd('win'); ui.banner(tr('banner.victory'), 'win'); for (let i = 0; i < 5; i++) setTimeout(() => fx.burst(V((i - 2) * 2, 3, -4), ['#ff4b3e', '#ffd23f', '#2fe6c8', '#fff3dc'], 26, 11, 0.24), i * 180); break;
     }
     sim.events.length = 0;
   }
-  const HINTS: Record<string, [Parameters<typeof ui.hint>[0] & object, string]> = {
-    hurdle: [{ text: 'Sari!', key: '↑', icon: 'jump' }, 'jump'], gate: [{ text: 'Alunecă!', key: '↓', icon: 'duck' }, 'duck'], beetle: [{ text: 'Lovește!', key: 'Space', icon: 'strike' }, 'strike'], spitter: [{ text: 'Lovește!', key: 'Space', icon: 'strike' }, 'strike'], shot: [{ text: 'Scut!', key: 'D', icon: 'shield' }, 'shield'],
+  const HINTS: Record<string, [{ text: TextKey; key: string; icon: 'jump' | 'duck' | 'strike' | 'shield' }, string]> = {
+    hurdle: [{ text: 'hint.jump', key: '↑', icon: 'jump' }, 'jump'], gate: [{ text: 'hint.duck', key: '↓', icon: 'duck' }, 'duck'], beetle: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], spitter: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], shot: [{ text: 'hint.shield', key: 'D', icon: 'shield' }, 'shield'],
   };
   let hintKey = '';
   function hints() {
     let k = ''; const t = sim.threat(sim.lane, 26);
-    if (sim.phase === 'run') { if (t?.e.kind === 'brute') k = sim.ultraReady ? 'ultra' : 'lanes'; else if (t && HINTS[t.e.kind] && (learned[HINTS[t.e.kind][1]] ?? 0) < 2) k = t.e.kind; else if (t?.e.kind === 'pillar' && sim.world < 34) k = 'lanes'; else if (!t && sim.ultraReady && !learned.ultra && (sim.world < 11 || sim.section >= 4)) k = 'ultra'; }
+    if (sim.phase === 'run') { if (sim.ultraReady && sim.wallAhead()) k = 'wall'; else if (t?.e.kind === 'brute') k = sim.ultraReady ? 'ultra' : 'lanes'; else if (t && HINTS[t.e.kind] && (learned[HINTS[t.e.kind][1]] ?? 0) < 2) k = t.e.kind; else if (t?.e.kind === 'pillar' && sim.world < 34) k = 'lanes'; else if (!t && sim.ultraReady && !learned.ultra && (sim.world < 11 || sim.section >= 4)) k = 'ultra'; }
     if (k === hintKey) return; hintKey = k; const cam = control === 'camera';
-    const h = k === 'ultra' ? { text: cam ? 'Împinge ambele mâini înainte!' : 'Trage cu raza!', key: 'E', icon: 'ultra' as const } : k === 'lanes' ? { text: cam ? 'Pas lateral!' : 'Schimbă banda!', key: '← →', icon: 'lanes' as const } : k ? HINTS[k][0] : null;
+    const h = k === 'wall' ? { text: tr(cam ? 'hint.wallBody' : 'hint.wallKeys'), key: 'E', icon: 'ultra' as const } : k === 'ultra' ? { text: tr(cam ? 'hint.ultraBody' : 'hint.ultraKeys'), key: 'E', icon: 'ultra' as const } : k === 'lanes' ? { text: tr(cam ? 'hint.lanesBody' : 'hint.lanesKeys'), key: '← →', icon: 'lanes' as const } : k ? { ...HINTS[k][0], text: tr(HINTS[k][0].text) } : null;
     ui.hint(h ? { ...h, key: cam ? null : h.key } : null);
   }
 
@@ -179,4 +180,4 @@ async function boot() {
   const frame0 = (n: number) => { const dt = Math.min(0.05, Math.max(0.0001, (n - last) / 1000)); last = n; tick(dt); requestAnimationFrame(loop); };
   last = performance.now(); requestAnimationFrame(loop);
 }
-boot().catch(e => { console.error(e); const d = document.createElement('p'); d.className = 'td-toast'; d.textContent = 'Jocul nu a putut porni. Reîncarcă pagina.'; document.body.append(d); });
+boot().catch(e => { console.error(e); const d = document.createElement('p'); d.className = 'td-toast'; d.textContent = tr('error.boot'); document.body.append(d); });

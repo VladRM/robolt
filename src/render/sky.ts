@@ -22,22 +22,22 @@ export const MOODS: Record<'city' | 'siege' | 'hive' | 'victory', Mood> = {
   city: {
     zenith: '#1c4c62', mid: '#3a7686', low: '#c98a80', horizon: '#ffae5c', haze: '#a98489', fogNear: 34, fogFar: 235,
     cloud: '#ffc096', mistLit: '#5a9496', mistDark: '#20505a', sun: '#ffcf9c', sunI: 2.8, disc: 1, fill: '#a9c6ea', fillI: 1.25, hemi: 0.95, env: 0.62,
-    threat: 0.15, stars: 0.25, aura: 0, embers: 0, shadows: '#7a8494', lights: '#867f74', contrast: 0.3,
+    threat: 0.15, stars: 0.25, aura: 0, embers: 0, shadows: '#7a8494', lights: '#867f74', contrast: 0.2,
   },
   siege: {
     zenith: '#1b3558', mid: '#375a7c', low: '#9a6684', horizon: '#ff9440', haze: '#7d5f86', fogNear: 30, fogFar: 215,
     cloud: '#e08a86', mistLit: '#49828c', mistDark: '#1a4252', sun: '#ffbd88', sunI: 2.6, disc: 0, fill: '#8fb0ee', fillI: 1.3, hemi: 0.9, env: 0.6,
-    threat: 0.55, stars: 0.7, aura: 0, embers: 0, shadows: '#787f98', lights: '#887e74', contrast: 0.34,
+    threat: 0.55, stars: 0.7, aura: 0, embers: 0, shadows: '#787f98', lights: '#887e74', contrast: 0.22,
   },
   hive: {
     zenith: '#0a1c38', mid: '#0f3a52', low: '#1d5a68', horizon: '#3f8f92', haze: '#3a4a72', fogNear: 26, fogFar: 190,
     cloud: '#2f7280', mistLit: '#7a5490', mistDark: '#2a2450', sun: '#ffc09a', sunI: 2.0, disc: 0, fill: '#7fb4e6', fillI: 1.35, hemi: 0.9, env: 0.6,
-    threat: 1, stars: 1, aura: 1, embers: 1, shadows: '#747e98', lights: '#857f78', contrast: 0.36,
+    threat: 1, stars: 1, aura: 1, embers: 1, shadows: '#747e98', lights: '#857f78', contrast: 0.24,
   },
   victory: {
     zenith: '#125a78', mid: '#3f8c9c', low: '#eda284', horizon: '#ffc468', haze: '#b9969a', fogNear: 38, fogFar: 245,
     cloud: '#ffd4ac', mistLit: '#62b2b2', mistDark: '#1a5f6c', sun: '#ffd8a8', sunI: 3.1, disc: 1, fill: '#b4cdea', fillI: 1.3, hemi: 1.0, env: 0.66,
-    threat: 0, stars: 0.15, aura: 0, embers: 0, shadows: '#7c8492', lights: '#867f75', contrast: 0.28,
+    threat: 0, stars: 0.15, aura: 0, embers: 0, shadows: '#7c8492', lights: '#867f75', contrast: 0.2,
   },
 };
 

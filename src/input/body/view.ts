@@ -1,13 +1,11 @@
 /** Calibration screen and the small in-game preview, rendered into the slot given by the UI. */
 import './body.css';
+import { t } from '../../i18n';
 import { figure } from '../../ui/howto.ts';
 import type { PoseMsg } from './protocol';
 
-export const TRY = [
-  ['left', 'Stânga'], ['right', 'Dreapta'], ['jump', 'Sari'],
-  ['duck', 'Ghemuiește-te'], ['strike', 'Lovește'], ['shield', 'Scut'], ['ultra', 'Rază'],
-] as const;
-export type TryKey = (typeof TRY)[number][0];
+export const TRY = ['left', 'right', 'jump', 'duck', 'strike', 'shield', 'ultra'] as const;
+export type TryKey = (typeof TRY)[number];
 
 const BONES = [[11, 12], [11, 23], [12, 24], [23, 24], [11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28]];
 
@@ -27,7 +25,7 @@ export class BodyView {
   private bar = el('div', 'bc-bar');
   private fill = el('i', '');
   private list = el('ul', 'bc-list');
-  private go = el('button', 'bc-go', 'Gata, jucăm!');
+  private go = el('button', 'bc-go', t('cam.go'));
   private back = el('button', 'bc-back', '←');
   private label = el('b', '');
   private ms = el('span', '');
@@ -43,13 +41,13 @@ export class BodyView {
     this.go.type = 'button';
     this.go.onclick = () => this.onSkip();
     this.back.type = 'button';
-    this.back.setAttribute('aria-label', 'Înapoi');
+    this.back.setAttribute('aria-label', t('back'));
     this.back.onclick = () => this.onCancel();
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    for (const [k, text] of TRY) {
+    for (const k of TRY) {
       const li = el('li', '');
       li.innerHTML = figure(k, still);
-      li.append(el('span', '', text));
+      li.append(el('span', '', t(`cam.try.${k}`)));
       this.items.set(k, li); this.list.append(li);
     }
     const chip = el('div', 'bc-chip');
@@ -72,8 +70,8 @@ export class BodyView {
 
   phase(p: 'load' | 'cal' | 'try' | 'play') {
     this.root.dataset.phase = p;
-    if (p === 'load') this.say('Pornim camera', 'Permite accesul la cameră. Imaginea rămâne pe calculatorul tău; detectorul MediaPipe trimite la Google doar statistici tehnice de folosire.');
-    if (p === 'try') { this.say('Încearcă mișcările', 'Fă mișcările ca în desene. Scut: brațe încrucișate. Rază: ambele palme înainte. Enter ca să începi.'); }
+    if (p === 'load') this.say(t('cam.starting'), t('cam.allow'));
+    if (p === 'try') { this.say(t('cam.tryTitle'), t('cam.trySub')); }
     if (p === 'play') { this.slot.classList.remove('big'); this.setLabel(''); }
   }
   say(title: string, sub: string) {

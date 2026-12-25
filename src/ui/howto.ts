@@ -4,6 +4,8 @@
  * The figure faces the player like a mirror image, so screen right is the player's right.
  * No DOM beyond strings and no CSS import: the calibration panel uses the figures too.
  */
+import { t } from '../i18n.ts';
+
 export type FigureKey = 'prep' | 'lanes' | 'left' | 'right' | 'jump' | 'duck' | 'strike' | 'shield' | 'ultra';
 
 const INK = '#23263A', IVORY = '#F4E6CF', TURQ = '#22E3DC', BRASS = '#D9962E', GOLD = '#FFC52E', CORAL = '#FF4B3E';
@@ -176,26 +178,24 @@ export function figure(key: FigureKey, still = false): string {
   return svg(140, floor + (key === 'shield' ? fx + body : body + fx) + (m.always ?? ''));
 }
 
-interface Card { key: FigureKey; title: string; text: string; game?: string }
-const CARDS: Card[] = [
-  { key: 'prep', title: 'Pregătire', text: 'Stai în mijloc, să te vezi de la cap până la genunchi, nemișcat o clipă.' },
-  { key: 'lanes', title: 'Pas în lateral', text: 'Fă un pas într-o parte și rămâi acolo. La mijloc revii pe banda din mijloc.', game: 'Ocolești stâlpii și strângi monede.' },
-  { key: 'jump', title: 'Sari sus', text: 'Sari pe loc. O săritură mică ajunge.', game: 'Treci peste bariere.' },
-  { key: 'duck', title: 'Ghemuiește-te bine', text: 'Îndoaie genunchii, stai jos cât treci, apoi ridică-te.', game: 'Aluneci pe sub bare.' },
-  { key: 'strike', title: 'Pumn rapid', text: 'Lovește repede cu o singură mână, apoi trage-o înapoi.', game: 'Dobori gândacii din fața ta.' },
-  { key: 'shield', title: 'Scut în cruce', text: 'Încrucișează brațele la piept când focul e aproape, apoi lasă-le jos.', game: 'Trimiți focul înapoi.' },
-  { key: 'ultra', title: 'Raza cu palmele', text: 'Când RAZA strălucește, împinge ambele palme drept spre cameră și ține o clipă.', game: 'Spargi Colosul și mături banda ta.' },
-];
-const ROOM = ['Lumină din față', 'Loc liber în jur', 'Nimic fragil aproape', 'Un singur jucător în cadru'];
+const CARDS: FigureKey[] = ['prep', 'lanes', 'jump', 'duck', 'strike', 'shield', 'ultra'];
+const ROOM = ['light', 'space', 'fragile', 'one'] as const;
 
 export function guideCards(still: boolean): string {
-  return CARDS.map((c) => `<li class="hw hw-${c.key}">
-    <div class="hwArt">${figure(c.key, still)}</div>
-    <div class="hwText"><h3>${c.title}</h3><p>${c.text}</p>${c.game ? `<p class="hwGame">${c.game}</p>` : `<ul>${ROOM.map((t) => `<li>${t}</li>`).join('')}</ul>`}</div>
-  </li>`).join('') + `<li class="hw hwTip">
-    <h3>Nu le încurca!</h3>
-    <p><b>Scut</b> = brațele încrucișate.</p>
-    <p><b>Raza</b> = ambele mâini împinse înainte, odată.</p>
-    <p class="hwSmall">Dacă vine un foc sau Raza nu e gata, împingerea face scut.</p>
+  return CARDS.map((key) => {
+    // the first card is about the room, so it lists things instead of saying what the move does in the game
+    const extra = key === 'prep'
+      ? `<ul>${ROOM.map((r) => `<li>${t(`how.room.${r}`)}</li>`).join('')}</ul>`
+      : `<p class="hwGame">${t(`how.${key as Exclude<FigureKey, 'prep' | 'left' | 'right'>}.game`)}</p>`;
+    const k = key as Exclude<FigureKey, 'left' | 'right'>;
+    return `<li class="hw hw-${key}">
+    <div class="hwArt">${figure(key, still)}</div>
+    <div class="hwText"><h3>${t(`how.${k}.title`)}</h3><p>${t(`how.${k}.text`)}</p>${extra}</div>
+  </li>`;
+  }).join('') + `<li class="hw hwTip">
+    <h3>${t('how.tip.title')}</h3>
+    <p>${t('how.tip.shield')}</p>
+    <p>${t('how.tip.ultra')}</p>
+    <p class="hwSmall">${t('how.tip.small')}</p>
   </li>`;
 }

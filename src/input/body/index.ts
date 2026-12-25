@@ -1,22 +1,12 @@
 /** Body control: webcam -> pose worker -> gestures -> InputSink. */
 import type { BodyControl, InputSink, Lane } from '../../contracts';
+import { t } from '../../i18n';
 import { Calibrator, GestureEngine, measure, type CalHint, type Calibration, type GestureContext, type GestureEvent, type PoseFrame } from './gestures';
 import { absNow, type PoseMsg } from './protocol';
 import { BodyError, PoseSource, type SourceInfo, type SourceOptions } from './source';
 import { BodyView, type TryKey } from './view';
 
 const STORE = 'turbodor.body.v1';
-const HINTS: Record<CalHint, string> = {
-  nobody: 'Nu te văd încă. Vino în fața camerei.',
-  center: 'Vino în mijlocul imaginii.',
-  closer: 'Vino puțin mai aproape.',
-  back: 'Fă un pas în spate.',
-  knees: 'Fă un pas în spate, să ți se vadă genunchii.',
-  still: 'Stai nemișcat o clipă.',
-  ok: 'Perfect, rămâi așa.',
-};
-const LABELS = { jump: 'SARI', duck: 'GHEMUIT', duckEnd: '', strike: 'LOVEȘTE', shield: 'SCUT', ultra: 'RAZĂ' } as const;
-
 /** Extra hooks for the test bench; the game only needs the BodyControl part. */
 export interface BodyDebug {
   onPose?(m: PoseMsg, received: number): void;
@@ -59,12 +49,12 @@ export function createBodyControl(sink: InputSink, opts: SourceOptions = {}, deb
     const s = src = new PoseSource(opts);
     const v = view = new BodyView(slot, s.video);
     v.onCancel = () => { if (src === s) stop(); };
-    s.onProgress = (f) => { v.progress(f); if (f < 1) v.say('Pornim camera', 'Se descarcă detectorul de mișcare (o singură dată).'); };
+    s.onProgress = (f) => { v.progress(f); if (f < 1) v.say(t('cam.starting'), t('cam.download')); };
     try {
       await s.start();
-      if (src !== s) throw new BodyError('Camera a fost oprită.');
+      if (src !== s) throw new BodyError(t('cam.err.stopped'));
       await calibrate(s, v);
-      if (src !== s) throw new BodyError('Camera a fost oprită.');
+      if (src !== s) throw new BodyError(t('cam.err.stopped'));
       active = true;
       v.phase('play');
       if (lane !== 0) sink.lane(lane);
@@ -72,14 +62,14 @@ export function createBodyControl(sink: InputSink, opts: SourceOptions = {}, deb
       if (src === s) stop();
       if (e instanceof BodyError) throw e;
       console.error('[body]', e);
-      throw new BodyError('Camera nu a pornit. Încearcă din nou sau joacă din taste.');
+      throw new BodyError(t('cam.err.start'));
     }
   }
 
   /** Resolves when the player is ready; keeps running afterwards as the frame loop. */
   function calibrate(s: PoseSource, v: BodyView): Promise<void> {
     return new Promise((resolve, reject) => {
-      cancel = () => reject(new BodyError('Camera a fost oprită.'));
+      cancel = () => reject(new BodyError(t('cam.err.stopped')));
       // A returning player in the same spot only needs a glance; everybody else holds still for 1.2 s.
       const known = load();
       let cal: Calibrator | null = new Calibrator(1200);
@@ -87,7 +77,7 @@ export function createBodyControl(sink: InputSink, opts: SourceOptions = {}, deb
       let finishing = false, lastPose = 0, lastFresh = 0, lastShown = 0;
       const finish = () => { finishing = true; if (engine) { save(engine.calibration); resolve(); } };
       v.phase('cal'); v.progress(0);
-      v.say('Stai în mijloc, cu genunchii în cadru', HINTS.nobody);
+      v.say(t('cam.calTitle'), t('cam.hint.nobody'));
       v.onSkip = finish;
 
       s.onLost = (msg) => {
@@ -108,7 +98,7 @@ export function createBodyControl(sink: InputSink, opts: SourceOptions = {}, deb
         if (cal) {
           const r = cal.push(f);
           v.draw(m); v.progress(r.progress);
-          v.say('Stai în mijloc, cu genunchii în cadru', HINTS[r.hint]);
+          v.say(t('cam.calTitle'), t(`cam.hint.${r.hint}`));
           if (known && r.progress > 0.35 && r.result === null) {
             const q = quick(known, f);
             if (q) { cal = null; engine = new GestureEngine(q); finish(); return; }
@@ -128,7 +118,7 @@ export function createBodyControl(sink: InputSink, opts: SourceOptions = {}, deb
         if (events.length) debug.onEvents?.(events, m, absNow(), e);
         // Everything below is cosmetic and runs after the action has been delivered.
         for (const ev of events) show(ev);
-        if (e.lost) v.warn('Revino în cadru'); else if (lastFresh === 1) v.flash('');
+        if (e.lost) v.warn(t('cam.comeBack')); else if (lastFresh === 1) v.flash('');
         lastFresh = e.lost ? 1 : 0;
         if (received - lastShown > 30) { lastShown = received; v.draw(m); v.latency(latencyMs); }
       };
@@ -136,13 +126,13 @@ export function createBodyControl(sink: InputSink, opts: SourceOptions = {}, deb
       function show(ev: GestureEvent) {
         let key: TryKey | null = null, text = '';
         if (ev.kind === 'lane') {
-          if (ev.lane) { key = ev.lane < 0 ? 'left' : 'right'; text = ev.lane < 0 ? 'STÂNGA' : 'DREAPTA'; }
+          if (ev.lane) { key = ev.lane < 0 ? 'left' : 'right'; text = t(ev.lane < 0 ? 'cam.move.left' : 'cam.move.right'); }
         } else {
-          text = LABELS[ev.action];
+          text = ev.action === 'duckEnd' ? '' : t(`cam.move.${ev.action}`);
           if (ev.action !== 'duckEnd') key = ev.action;
         }
         if (text) v.flash(text);
-        if (key && !finishing && v.tick(key)) { finishing = true; v.say('Bravo!', 'Revino în mijloc.'); setTimeout(finish, 900); }
+        if (key && !finishing && v.tick(key)) { finishing = true; v.say(t('cam.nice'), t('cam.toMiddle')); setTimeout(finish, 900); }
       }
     });
   }

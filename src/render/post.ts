@@ -9,7 +9,7 @@ const LEVELS = 5;
  */
 export class Post {
   readonly scene: THREE.WebGLRenderTarget; private mips: THREE.WebGLRenderTarget[] = []; private quad: FullScreenQuad;
-  private pre: THREE.ShaderMaterial; private down: THREE.ShaderMaterial; private up: THREE.ShaderMaterial; bloom = true; strength = 0.5;
+  private pre: THREE.ShaderMaterial; private down: THREE.ShaderMaterial; private up: THREE.ShaderMaterial; bloom = true; strength = 0.34;
   constructor(private r: THREE.WebGLRenderer, private final: THREE.ShaderMaterial) {
     const small = { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } as const; // 4 bytes a pixel instead of 8
     this.scene = new THREE.WebGLRenderTarget(4, 4, { ...small, samples: 4 });

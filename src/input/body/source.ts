@@ -1,6 +1,7 @@
 /** Webcam + pose worker. Emits timestamped landmarks; knows nothing about gestures. */
 import loaderUrl from '@mediapipe/tasks-vision/wasm/vision_wasm_module_internal.js?url';
 import wasmUrl from '@mediapipe/tasks-vision/wasm/vision_wasm_module_internal.wasm?url';
+import { t } from '../../i18n';
 import { absNow, type Delegate, type FromWorker, type PoseMsg, type ToWorker } from './protocol';
 
 export const MODEL_URL =
@@ -24,12 +25,12 @@ export class BodyError extends Error { override name = 'BodyError'; }
 function cameraError(e: unknown): BodyError {
   const n = (e as DOMException)?.name;
   if (n === 'NotAllowedError' || n === 'SecurityError')
-    return new BodyError('Nu am voie să folosesc camera. Permite accesul la cameră în browser și încearcă din nou.');
+    return new BodyError(t('cam.err.denied'));
   if (n === 'NotFoundError' || n === 'OverconstrainedError')
-    return new BodyError('Nu găsesc nicio cameră. Conectează una sau joacă din taste.');
+    return new BodyError(t('cam.err.none'));
   if (n === 'NotReadableError' || n === 'AbortError')
-    return new BodyError('Camera e folosită de alt program. Închide-l și încearcă din nou.');
-  return new BodyError('Camera nu a pornit. Încearcă din nou sau joacă din taste.');
+    return new BodyError(t('cam.err.busy'));
+  return new BodyError(t('cam.err.start'));
 }
 
 type ProcessorCtor = new (o: { track: MediaStreamTrack; maxBufferSize?: number }) => { readable: ReadableStream<VideoFrame> };
@@ -60,7 +61,7 @@ export class PoseSource {
     model.catch(() => undefined);
     await Promise.race([this.openCamera(), aborted]);
     const ready = await Promise.race([model, aborted]);
-    if (this.dead) throw new BodyError('Camera a fost oprită.');
+    if (this.dead) throw new BodyError(t('cam.err.stopped'));
     const track = this.stream!.getVideoTracks()[0];
     const st = track.getSettings();
     const path = this.feed(track);
@@ -75,7 +76,7 @@ export class PoseSource {
     return new Promise((resolve, reject) => {
       let up = false, runErrors = 0;
       const fail = (msg: string) => { if (up) this.onLost(msg); else reject(new BodyError(msg)); };
-      w.onerror = (e) => { console.error('[body] worker', e.message); fail('Detectorul de mișcare nu a pornit. Încearcă din nou sau joacă din taste.'); };
+      w.onerror = (e) => { console.error('[body] worker', e.message); fail(t('cam.err.worker')); };
       w.onmessage = (ev: MessageEvent<FromWorker>) => {
         if (this.dead) return;
         const m = ev.data;
@@ -86,8 +87,8 @@ export class PoseSource {
           console.error('[body]', m.stage, m.message);
           if (m.stage === 'run') { this.inFlight = false; if (++runErrors < 10) return; }
           fail(m.stage === 'model'
-            ? 'Nu am putut descărca detectorul de mișcare. Verifică internetul și încearcă din nou.'
-            : 'Detectorul de mișcare nu merge în acest browser. Încearcă în Chrome sau joacă din taste.');
+            ? t('cam.err.model')
+            : t('cam.err.browser'));
         }
       };
       this.send({
@@ -98,7 +99,7 @@ export class PoseSource {
   }
 
   private async openCamera() {
-    if (!navigator.mediaDevices?.getUserMedia) throw new BodyError('Browserul nu dă acces la cameră aici. Deschide jocul în Chrome.');
+    if (!navigator.mediaDevices?.getUserMedia) throw new BodyError(t('cam.err.noAccess'));
     let s: MediaStream;
     try {
       s = await navigator.mediaDevices.getUserMedia({
@@ -110,11 +111,11 @@ export class PoseSource {
         },
       });
     } catch (e) { throw cameraError(e); }
-    if (this.dead) { s.getTracks().forEach((t) => t.stop()); throw new BodyError('Camera a fost oprită.'); }
+    if (this.dead) { s.getTracks().forEach((t) => t.stop()); throw new BodyError(t('cam.err.stopped')); }
     this.stream = s;
     const track = s.getVideoTracks()[0];
     track.contentHint = 'motion';
-    track.onended = () => { if (!this.dead) this.onLost('Camera s-a deconectat.'); };
+    track.onended = () => { if (!this.dead) this.onLost(t('cam.err.disconnected')); };
     // Anything the driver adds on top (blur, face framing) costs milliseconds and moves the picture under us.
     const caps = (track.getCapabilities?.() ?? {}) as Record<string, unknown>;
     const off: Record<string, unknown> = {};
@@ -223,7 +224,7 @@ export class PoseSource {
   stop() {
     if (this.dead) return;
     this.dead = true;
-    this.abort(new BodyError('Camera a fost oprită.'));
+    this.abort(new BodyError(t('cam.err.stopped')));
     this.stream?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
     this.video.srcObject = null; this.video.remove();
     const w = this.worker; this.worker = null;

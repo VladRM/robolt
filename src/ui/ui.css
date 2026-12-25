@@ -262,7 +262,7 @@
 .td .actions.row .bMenu { flex: 0 1 auto; }
 
 /* ───────── "Cum te miști" */
-.td .helpRow { display: flex; align-items: center; gap: .9em; flex-wrap: wrap; }
+.td .helpRow { display: flex; align-items: center; gap: .55em; flex-wrap: wrap; }
 .td .helpRow .btn { min-height: max(2.7em, 44px); padding-block: .25em; }
 .td .helpRow .btn .lbl { font-size: 1.2em; }
 .td .helpRow .btn > .ic { font-size: 1.5em; }
@@ -290,6 +290,12 @@
 .td .hwPanel footer { display: flex; justify-content: center; padding: .5em .8em .9em; }
 .td .hwPanel footer .btn { min-height: max(2.8em, 44px); justify-content: center; min-width: 14em; }
 .td .hwPanel footer .lbl { flex: 0 0 auto; }
+
+.td .dw { display: contents; }
+.td .langs { display: flex; gap: .2em; padding: .2em; background: var(--glass); border: .14em solid var(--brass); border-radius: 2em; box-shadow: var(--inset), 0 0 0 .1em var(--ink), 0 .22em 0 .1em var(--ink); }
+.td .langs button { min-width: max(2.3em, 36px); min-height: max(2em, 36px); padding: 0 .4em; color: var(--ivory); background: transparent; border: 0; border-radius: 2em; }
+.td .langs button[aria-pressed="true"] { color: var(--ink); background: linear-gradient(#FFE89A, var(--gold)); }
+.td .langs button:focus-visible { outline-offset: 2px; box-shadow: none; }
 
 /* narrow or short screens: picture beside the words, the list scrolls */
 @media (max-width: 700px), (max-height: 560px) {

@@ -29,7 +29,7 @@ export const DEMO: Section[] = [
     o.. .o. PPs ... | ..o .o. .s. .s. | .o. hHh ... ... | s.s ... .s. ...` },
   { name: 'Raza', music: 'mix', bpm: 128, checkpoint: true, rows: `
     ... ... .o. .o. | TTT ... ... ... | ... PBP ... ... | .o. .o. o.. o.. | ... TTT ... ...
-    PbP ... PPP ... | PBP ... .o. .o. | .o. ... ... ... ` },
+    PbP TTT PPP ... | PBP ... .o. .o. | .o. ... ... ... ` },
   { name: 'Furtuna', music: 'mix', bpm: 130, checkpoint: true, rows: `
     ... ... .o. .o. | hHh ... ... .o. | PbP ... ... .o. | .o. gGg ... ... | PsP ... .o. .o.
     HPP ... ... bPP | b.. ... .o. .o. | PbP ... ... hHh | ... ..o ..o ... | PB. ... ..o .o.

@@ -442,6 +442,11 @@ export class Sim {
   }
 
   /** What the hero must deal with next in his lane. Drives hints and the bot. */
+  /** All three lanes closed ahead: only the laser opens a way. Returns the distance, or 0. */
+  wallAhead(maxRel = 44): number {
+    const at = ([-1, 0, 1] as Lane[]).map(l => this.entities.find(e => (e.kind === 'pillar' || e.kind === 'brute') && e.lane === l && e.state === 'idle' && e.d - this.dist > 0 && e.d - this.dist < maxRel && [-1, 0, 1].every(q => this.entities.some(o => (o.kind === 'pillar' || o.kind === 'brute') && o.lane === q && o.state === 'idle' && Math.abs(o.d - e.d) < 1))));
+    return at[1] ? at[1].d - this.dist : 0;
+  }
   threat(lane: Lane = this.lane, maxRel = 40): { e: Entity; rel: number } | null {
     let best: { e: Entity; rel: number } | null = null;
     for (const e of this.entities) {

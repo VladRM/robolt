@@ -35,8 +35,9 @@ export const TUNE = {
   jumpV: 2.4, jumpPred: 0.22, jumpLook: 0.10, jumpRefractory: 450,
   duckIn: 0.86, duckMin: 0.33, duckHard: 0.66, duckLanding: 0.78, duckOut: 0.40, duckLook: 0.08,
   strikeV: 5.0, strikeZone: -0.95, zWeight: 0.6,
-  shieldLook: 0.05, bent: -0.5, chestWait: 120,
-  reachIn: 0.8, reachGap: 1.6, reachLevel: 0.3, reachZ: 0.42, reachLow: -1.4, reachHigh: 0.5, reachHold: 45, reachSpeed: 5, oneMove: 300, strikeWait: 65,
+  shieldLook: 0.05, bent: -0.5,
+/** Push at the camera: hands level with the elbows (`rise`), a cue that needs no depth. Guard and folded arms are far above, hanging arms far below. */
+  pushRise: 0.27, pushRiseLow: -0.55, pushTrust: 0.03, crossed: -0.28, reachGap: 1.35, reachLevel: 0.42, reachLow: -1.24, reachHigh: 0.5, reachHold: 110, reachSpeed: 7, blind: 160, oneMove: 300, strikeWait: 65,
   /** true = no wait while the laser is empty and no shot is coming: punches ~65 ms faster, but two-handed moves may add a strike. */
   fastStrikeWhenIdle: false,
   lostMs: 300,
@@ -118,9 +119,11 @@ class Arm {
   ext = new Signal();
   /** Arm straight at the camera (> 1.2) or folded (< -0.5); see reachScore. */
   reach = new Signal();
+  /** Wrist above elbow in the picture, in u. */
+  rise = new Signal(); lastT = -1e9;
   speed = 0; seen = false; elbowBelow = false;
   armed = true; firedAt = -1e9; peakExt = 0; pendingT = -1e9; candT = NaN; candOnset = 0; prev = 0;
-  reset() { this.x.reset(); this.y.reset(); this.z.reset(); this.ext.reset(); this.reach.reset(); this.speed = 0; this.seen = false; }
+  reset() { this.x.reset(); this.y.reset(); this.z.reset(); this.ext.reset(); this.reach.reset(); this.rise.reset(); this.speed = 0; this.seen = false; }
 }
 
 /**
@@ -155,9 +158,9 @@ export class GestureEngine {
   /** Where the torso last rested; a push-off is measured from here. */
   private restX = 0;
   private duckT = 0; private duckArmed = true; private duckEndT = -1e9;
-  private shieldArmed = true; private shieldFrames = 0;
-  private ultraArmed = true; private emptyArmed = true; private ultraSince = NaN; private ultraT = -1e9;
-  private shieldT = -1e9; private strikeT = -1e9; private chestSince = NaN;
+  private shieldArmed = true; private shieldFrames = 0; private shieldSince = 0;
+  private ultraArmed = true; private emptyArmed = true; private reachMs = 0; private reachT = -1e9; private ultraT = -1e9;
+  private shieldT = -1e9; private strikeT = -1e9;
   private moveT = 0; private calmT = 0;
   /** Set by the game every frame. */
   context: GestureContext = { ultraReady: false, shotIncoming: false };
@@ -267,11 +270,12 @@ export class GestureEngine {
     const mx = (1 - (l[LM.lSh * 4] + l[LM.rSh * 4]) / 2) * f.aspect;
     for (let i = 0; i < 2; i++) {
       const a = this.arms[i], wr = LM.lWr + i, el = LM.lEl + i, sh = LM.lSh + i;
-      if (l[wr * 4 + 3] < 0.35) { if (a.seen) { const { armed, firedAt } = a; a.reset(); a.armed = armed; a.firedAt = firedAt; } continue; }
-      a.seen = true;
+      if (l[wr * 4 + 3] < 0.35) { if (a.seen && t - a.lastT < TUNE.blind) continue; /* a blink of the tracker: keep the last position */ if (a.seen) { const { armed, firedAt } = a; a.reset(); a.armed = armed; a.firedAt = firedAt; } continue; }
+      a.seen = true; a.lastT = t;
       const yw = 1 - l[wr * 4 + 1];
       a.x.push(((1 - l[wr * 4]) * f.aspect - mx) / u, t);
       a.y.push((yw - b.ys) / u, t);
+      a.rise.push((yw - (1 - l[el * 4 + 1])) / u, t);
       a.elbowBelow = 1 - l[el * 4 + 1] < yw + 0.1 * u;
       if (w) {
         const o = wr * 3, s = sh * 3;
@@ -297,7 +301,7 @@ export class GestureEngine {
     const age = () => Math.min(400, t - this.moveT);
 
     // Two-handed gestures. Folded arms = shield; both arms straight at the camera = ultra.
-    let shielding = false, reaching = false;
+    let shielding = false, reaching = false, guarding = false;
     if (both) {
       const k = T.shieldLook;
       // R is the player's right hand, on the +x side; negative gap = crossed.
@@ -307,24 +311,26 @@ export class GestureEngine {
         return Math.abs(x) < 0.85 && y > -0.95 && y < 0.6 && a.y.at(0.1) < 0.9 && a.elbowBelow;
       };
       const straight = Math.min(L.reach.x, R.reach.x), bent = (L.reach.at(k) + R.reach.at(k)) / 2 < T.bent;
-      reaching = straight > T.reachIn && gap > -0.35 && gap < T.reachGap && low > T.reachLow && top < T.reachHigh && top - low < T.reachLevel
-        && Math.min(L.z.x, R.z.x) > T.reachZ;
-      const held = reaching && Math.max(L.speed, R.speed) < T.reachSpeed;
-      if (!held) this.ultraSince = NaN; else if (Number.isNaN(this.ultraSince)) this.ultraSince = t;
-      const ultra = held && t - this.ultraSince >= T.reachHold;
+      const rise = Math.max((L.rise.x + R.rise.x) / 2, (L.rise.at(0.07) + R.rise.at(0.07)) / 2), trust = Math.max(-4, Math.min(4, (L.reach.x + R.reach.x) / 2));
+      reaching = rise < T.pushRise + T.pushTrust * trust && rise > T.pushRiseLow && gap > T.crossed && gap < T.reachGap - 1.5 * (top - low) // the further apart, the more level they must be: a punch is neither
+               && low > T.reachLow && top < T.reachHigh && top - low < T.reachLevel;
+      // Evidence builds up while the pose holds and drains slower than it came, so one bad frame does not undo it.
+      const step = Math.min(50, t - this.reachT); this.reachT = t;
+      this.reachMs = reaching && Math.max(L.speed, R.speed) < T.reachSpeed ? Math.min(200, this.reachMs + step) : Math.max(0, this.reachMs - step * 0.7);
+      const ultra = reaching && this.reachMs >= T.reachHold;
 
       // Level hands: in a punch the other fist stays clearly lower.
       const boxed = inBox(L) && inBox(R) && gap < 0.75 && Math.abs(L.y.at(k) - R.y.at(k)) < 0.25;
       // The laser is only possible when charged and when nothing needs blocking; otherwise two hands always mean shield.
       const laser = ultraReady && !shotIncoming;
-      shielding = laser ? boxed && bent : boxed || ultra;
+      // With no shot to block, open hands in front are a push on its way; the shield can wait until there is something to block.
+      const crossed = gap < -0.2 && rise > T.pushRise;
+      shielding = laser ? boxed && crossed : boxed || ultra;
       this.shieldFrames = shielding ? this.shieldFrames + 1 : 0;
-      // Open hands gathered low on the chest may be the wind-up of a push. With no shot coming, a short wait is free.
-      const windUp = laser && gap > -0.1 && top < -0.25;
-      if (!shielding || !windUp) this.chestSince = NaN; else if (Number.isNaN(this.chestSince)) this.chestSince = t;
-      const waiting = windUp && t - this.chestSince < T.chestWait;
-
-      if (this.shieldFrames >= 2 && this.shieldArmed && !waiting && t - this.strikeT > T.oneMove) {
+      if (!shielding) this.shieldSince = t;
+      guarding = boxed;
+      const sure = !laser || t - this.shieldSince >= 90; // hands also cross for a moment on their way into a push
+      if (this.shieldFrames >= 2 && sure && this.shieldArmed && t - this.strikeT > T.oneMove) {
         this.shieldArmed = false; this.shieldT = t;
         if (!bent) this.ultraArmed = false; // this very push has been spent as a shield
         out.push({ kind: 'action', action: 'shield', onsetMs: Math.max(L.y.onset(t), R.y.onset(t)) });
@@ -363,7 +369,7 @@ export class GestureEngine {
         if (since > 180 && a.speed < 2.5 && (back || since > 700)) a.armed = true;
         continue;
       }
-      const blocked = shielding || reaching || t - Math.max(this.shieldT, this.ultraT) < T.oneMove;
+      const blocked = shielding || guarding || reaching || t - Math.max(this.shieldT, this.ultraT) < T.oneMove;
       if (blocked) { a.candT = NaN; a.pendingT = -1e9; continue; }
       // Is the other hand joining in? Then it is a shield, a push or a jump. People never start both at the same instant.
       const along = o.x.v * a.x.v + o.y.v * a.y.v + o.z.v * a.z.v * T.zWeight ** 2;

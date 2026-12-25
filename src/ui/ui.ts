@@ -3,6 +3,7 @@ import '@fontsource-variable/nunito';
 import './ui.css';
 import { icons } from './icons.ts';
 import { guideCards } from './howto.ts';
+import { formatNumber as num, GAME_NAME, GAME_NAME_PARTS, getLang, HERO_NAME, onLangChange, setLang, t, upper, type Lang, type TextKey } from '../i18n.ts';
 import type { ControlMode, HudState, Popup, RunResult, Ui, UiCallbacks } from '../contracts.ts';
 
 type Screen = 'loading' | 'menu' | 'play' | 'pause' | 'results';
@@ -39,7 +40,6 @@ function make<T extends HTMLElement = HTMLDivElement>(cls: string, html = '', ta
   return e;
 }
 const q = <T extends Element = HTMLElement>(root: Element, sel: string) => root.querySelector(sel) as unknown as T;
-const num = (n: number) => Math.round(n).toLocaleString('ro-RO');
 const clamp01 = (n: number) => (n < 0 ? 0 : n > 1 ? 1 : n);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 /** Set once the player has confirmed the "Cum te miști" guide. */
@@ -49,7 +49,7 @@ const howtoSeen = () => { try { return localStorage.getItem(HOWTO) === '1'; } ca
 let logoId = 0;
 // each copy needs its own gradient: a paint server inside a display:none screen does not render
 const logo = (id = `td-gold-${++logoId}`) => `
-<svg class="logo" viewBox="0 0 620 330" role="img" aria-label="TURBODOR">
+<svg class="logo" viewBox="0 0 620 330" role="img" aria-label="${GAME_NAME}">
   <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">
     <stop offset="0" stop-color="#FFFDF6"/><stop offset=".5" stop-color="#F4E6CF"/>
     <stop offset=".54" stop-color="#FFD765"/><stop offset="1" stop-color="#E9A126"/>
@@ -61,7 +61,7 @@ const logo = (id = `td-gold-${++logoId}`) => `
     <rect x="62" y="252" width="86" height="15" rx="7" fill="#22E3DC"/>
   </g>
   <g transform="skewX(-10)" font-family="'Lilita One', sans-serif" stroke-linejoin="round">
-    ${[['TURBO', 128, 140, 162, 440], ['DOR', 222, 298, 196, 320]].map(([t, x, y, size, len]) => `
+    ${[[GAME_NAME_PARTS[0], 128, 140, 162, 440], [GAME_NAME_PARTS[1], 222, 298, 196, 320]].map(([t, x, y, size, len]) => `
     <g font-size="${size}">
       <text x="${x}" y="${+y + 13}" textLength="${len}" lengthAdjust="spacingAndGlyphs" fill="#23263A" stroke="#23263A" stroke-width="34">${t}</text>
       <text x="${x}" y="${+y + 7}" textLength="${len}" lengthAdjust="spacingAndGlyphs" fill="#94601C" stroke="#94601C" stroke-width="20">${t}</text>
@@ -77,7 +77,6 @@ const kc = (k: string, wide = false) => `<kbd class="kc${wide ? ' wide' : ''}">$
 export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   const el = make('td');
   el.dataset.screen = 'none';
-  el.lang = 'ro';
 
   // ───────────── HUD
   const hud = make('hud', `
@@ -89,7 +88,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
           <b class="mult">×1</b>
         </div>
       </div>
-      <div class="hearts" role="img" aria-label="Vieți"></div>
+      <div class="hearts" role="img" data-aria="hud.lives"></div>
     </div>
     <div class="top">
       <div class="road">
@@ -99,21 +98,21 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
         <div class="goal">${icons.flag}</div>
       </div>
       <div class="boss" hidden>
-        <div class="bossName">${icons.crown}<span>${disp('Regina')}</span></div>
+        <div class="bossName">${icons.crown}<span data-td="hud.boss"></span></div>
         <div class="bossBar"><div class="ghost"></div><div class="hp"></div></div>
       </div>
     </div>
     <div class="tr">
-      <button class="round bPause" aria-label="Pauză" title="Pauză">${icons.pause}</button>
-      <button class="round bMute" aria-label="Oprește sunetul" aria-pressed="false" title="Sunet">${icons.sound}</button>
+      <button class="round bPause" data-aria="hud.pause" data-title="hud.pause">${icons.pause}</button>
+      <button class="round bMute" data-aria="sound.off" aria-pressed="false" data-title="sound.title">${icons.sound}</button>
     </div>
-    <div class="ultra" role="img" aria-label="Raza" hidden>
+    <div class="ultra" role="img" data-aria="ultra.name" hidden>
       <div class="uBtn">
         <div class="uGlow"></div>
         <svg class="uRing" viewBox="0 0 40 40"><circle class="back" cx="20" cy="20" r="17.500"/><circle class="ring" cx="20" cy="20" r="17.500" pathLength="100" transform="rotate(-90 20 20)"/></svg>
         <div class="uIcon">${icons.ultra}</div>
       </div>
-      <span class="uLabel">RAZA</span>
+      <span class="uLabel" data-t="ultra.label"></span>
       ${kc('E')}
     </div>`);
 
@@ -154,68 +153,72 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   const loading = make('screen loading', `
     ${logo()}
     <div class="loadBar" role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="loadFill"></div></div>
-    <p class="loadText">Se aprind turbinele… <b>0%</b></p>`);
+    <p class="loadText"><span data-t="loading"></span> <b>0%</b></p>`);
 
   const menu = make('screen menu', `
     <div class="col">
       ${logo()}
-      <p class="tag">Salvează Orașul roboților de Roi!</p>
+      <p class="tag" data-t="menu.tag"></p>
       <div class="actions">
-        <button class="btn primary bPlay">${icons.keys}<span class="lbl">${disp('Joacă')}<small>cu tastele</small></span>${kc('Enter', true)}</button>
-        <button class="btn secondary bBody">${icons.camera}<span class="lbl">${disp('Joacă cu corpul')}<small>cu camera web</small></span></button>
+        <button class="btn primary bPlay">${icons.keys}<span class="lbl"><span class="dw" data-td="menu.play"></span><small data-t="menu.playSub"></small></span>${kc('Enter', true)}</button>
+        <button class="btn secondary bBody">${icons.camera}<span class="lbl"><span class="dw" data-td="menu.body"></span><small data-t="menu.bodySub"></small></span></button>
       </div>
       <div class="helpRow">
-        <button class="btn plain bHow">${icons.body}<span class="lbl">${disp('Cum te miști')}</span></button>
-        <div class="best">${icons.star}<span>Record</span><b>0</b></div>
+        <button class="btn plain bHow">${icons.body}<span class="lbl"><span class="dw" data-td="how.title"></span></span></button>
+        <div class="langs" role="group" data-aria="lang.label">
+          <button type="button" class="bLang" data-lang="en" lang="en" aria-label="English">EN</button>
+          <button type="button" class="bLang" data-lang="ro" lang="ro" aria-label="Română">RO</button>
+        </div>
+        <div class="best">${icons.star}<span data-t="menu.best"></span><b>0</b></div>
       </div>
-      <ul class="legend" aria-label="Comenzi">
-        <li><span class="ks">${kc('←')}${kc('→')}</span>schimbă banda</li>
-        <li><span class="ks">${kc('↑')}</span>sari</li>
-        <li><span class="ks">${kc('↓')}</span>alunecă</li>
-        <li><span class="ks">${kc('Space', true)}${kc('F')}</span>lovește</li>
-        <li><span class="ks">${kc('D')}</span>scut</li>
-        <li><span class="ks">${kc('E')}</span>raza</li>
+      <ul class="legend" data-aria="menu.controls">
+        <li><span class="ks">${kc('←')}${kc('→')}</span><span data-t="legend.lanes"></span></li>
+        <li><span class="ks">${kc('↑')}</span><span data-t="legend.jump"></span></li>
+        <li><span class="ks">${kc('↓')}</span><span data-t="legend.duck"></span></li>
+        <li><span class="ks">${kc('Space', true)}${kc('F')}</span><span data-t="legend.strike"></span></li>
+        <li><span class="ks">${kc('D')}</span><span data-t="legend.shield"></span></li>
+        <li><span class="ks">${kc('E')}</span><span data-t="legend.ultra"></span></li>
       </ul>
     </div>`);
 
   const pause = make('screen pause dim', `
-    <div class="card" role="dialog" aria-label="Pauză">
-      <h2>${disp('Pauză')}</h2>
-      <p class="sub">Trage aer în piept, Dor te așteaptă.</p>
+    <div class="card" role="dialog" data-aria="pause.title">
+      <h2 data-td="pause.title"></h2>
+      <p class="sub" data-t="pause.sub"></p>
       <div class="actions">
-        <button class="btn primary bResume">${icons.play}<span class="lbl">${disp('Continuă')}</span></button>
-        <button class="btn secondary bRestart">${icons.restart}<span class="lbl">${disp('De la capăt')}</span></button>
-        <button class="btn plain bHow">${icons.body}<span class="lbl">${disp('Cum te miști')}</span></button>
+        <button class="btn primary bResume">${icons.play}<span class="lbl"><span class="dw" data-td="pause.resume"></span></span></button>
+        <button class="btn secondary bRestart">${icons.restart}<span class="lbl"><span class="dw" data-td="pause.restart"></span></span></button>
+        <button class="btn plain bHow">${icons.body}<span class="lbl"><span class="dw" data-td="how.title"></span></span></button>
         <div class="pair">
-          <button class="btn plain bMenu">${icons.home}<span class="lbl">${disp('Meniu')}</span></button>
-          <button class="round bMute" aria-label="Oprește sunetul" aria-pressed="false" title="Sunet">${icons.sound}</button>
+          <button class="btn plain bMenu">${icons.home}<span class="lbl"><span class="dw" data-td="menu"></span></span></button>
+          <button class="round bMute" data-aria="sound.off" aria-pressed="false" data-title="sound.title">${icons.sound}</button>
         </div>
       </div>
     </div>`);
 
   const results = make('screen results dim', `
-    <div class="card" role="dialog" aria-label="Rezultat">
+    <div class="card" role="dialog" data-aria="results.title">
       <h2></h2>
       <div class="stars" role="img"></div>
       <div class="total"><span class="totalNum">0</span></div>
       <div class="record"></div>
       <dl class="stats"></dl>
       <div class="actions row">
-        <button class="btn primary bAgain">${icons.restart}<span class="lbl">${disp('Încă o dată')}</span>${kc('Enter', true)}</button>
-        <button class="btn plain bMenu">${icons.home}<span class="lbl">${disp('Meniu')}</span></button>
+        <button class="btn primary bAgain">${icons.restart}<span class="lbl"><span class="dw" data-td="results.again"></span></span>${kc('Enter', true)}</button>
+        <button class="btn plain bMenu">${icons.home}<span class="lbl"><span class="dw" data-td="menu"></span></span></button>
       </div>
     </div>`);
 
   const cameraSlot = make('cameraSlot');
 
   const guide = make('howto', `
-    <div class="hwPanel" role="dialog" aria-modal="true" aria-label="Cum te miști">
+    <div class="hwPanel" role="dialog" aria-modal="true" data-aria="how.title">
       <header>
-        <button class="round bBack" aria-label="Înapoi" title="Înapoi (Esc)">${icons.back}</button>
-        <div><h2>${disp('Cum te miști')}</h2><p>Te vezi ca în oglindă: dreapta ta e în dreapta.</p></div>
+        <button class="round bBack" data-aria="back" data-title="back.esc">${icons.back}</button>
+        <div><h2 data-td="how.title"></h2><p data-t="how.mirror"></p></div>
       </header>
-      <ul class="hwGrid" tabindex="0" aria-label="Mișcările"></ul>
-      <footer><button class="btn primary bGot">${icons.play}<span class="lbl">${disp('Am înțeles')}</span></button></footer>
+      <ul class="hwGrid" tabindex="0" data-aria="how.moves"></ul>
+      <footer><button class="btn primary bGot">${icons.play}<span class="lbl"><span class="dw" data-td="how.got"></span></span></button></footer>
     </div>`);
   guide.hidden = true;
   const guideList = q(guide, '.hwGrid');
@@ -229,6 +232,25 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   let countRaf = 0;
   let focusTimer = 0;
   let muted = false;
+
+  // ───────────── language: static markup names its text with data-* keys
+  let bestShown = 0, hMax = 0, hNow = 0;
+  const aria = (e: Element, key: TextKey) => { e.setAttribute('data-aria', key); e.setAttribute('aria-label', t(key)); };
+  function applyLang() {
+    el.lang = getLang();
+    const each = (attr: string, fn: (e: HTMLElement, key: TextKey) => void) => {
+      for (const e of el.querySelectorAll<HTMLElement>(`[data-${attr}]`)) fn(e, e.getAttribute(`data-${attr}`) as TextKey);
+    };
+    each('t', (e, k) => { e.textContent = t(k, { hero: HERO_NAME }); });
+    each('td', (e, k) => { e.innerHTML = disp(t(k)); });
+    each('aria', (e, k) => e.setAttribute('aria-label', t(k)));
+    each('title', (e, k) => { e.title = t(k); });
+    for (const b of el.querySelectorAll<HTMLElement>('.bLang')) b.setAttribute('aria-pressed', String(b.dataset.lang === getLang()));
+    q(menu, '.best b').textContent = num(bestShown);
+    scoreNum.textContent = sScore = num(shown);
+    if (hMax) hearts.setAttribute('aria-label', t('hud.livesCount', { n: hNow, max: hMax }));
+    if (!guide.hidden) drawGuide();
+  }
 
   // ───────────── "Cum te miști" guide, on top of the menu or the pause screen
   let guideThen: (() => void) | null = null;
@@ -311,6 +333,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     closeGuide(!then);
     then?.();
   });
+  for (const l of ['en', 'ro'] satisfies Lang[]) click(`.bLang[data-lang="${l}"]`, () => setLang(l));
   click('.bPause', () => cb.onPause());
   click('.bResume', () => cb.onResume());
   click('.bRestart', () => cb.onRestart());
@@ -321,7 +344,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     for (const b of el.querySelectorAll('.bMute')) {
       b.innerHTML = muted ? icons.muted : icons.sound;
       b.setAttribute('aria-pressed', String(muted));
-      b.setAttribute('aria-label', muted ? 'Pornește sunetul' : 'Oprește sunetul');
+      aria(b, muted ? 'sound.on' : 'sound.off');
     }
     cb.onMute(muted);
   });
@@ -360,7 +383,8 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
       h.classList.toggle('breaking', lost && sHearts >= 0);
       if (!lost && sHearts >= 0) restartAnim(h, [{ transform: 'scale(.3)' }, { transform: 'scale(1)' }], 420);
     }
-    hearts.setAttribute('aria-label', `Vieți: ${n} din ${max}`);
+    hNow = n; hMax = max;
+    hearts.setAttribute('aria-label', t('hud.livesCount', { n, max }));
     sHearts = n;
   }
 
@@ -399,7 +423,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
         el.classList.toggle('hasUltra', !!u);
         ultra.classList.toggle('ready', state === 'ready');
         ultra.classList.toggle('active', state === 'active');
-        ultra.setAttribute('aria-label', state === 'ready' ? 'Raza e gata' : state === 'active' ? 'Raza trage' : 'Raza se încarcă');
+        aria(ultra, state === 'ready' ? 'ultra.ready' : state === 'active' ? 'ultra.active' : 'ultra.charging');
         // translate: -50% lives in its own CSS property, so these transforms only move and scale
         if (was === 'hidden') restartAnim(ultra, [{ transform: 'translateY(160%) scale(.4)' }, { transform: 'none' }], 620);
         else if (state === 'ready') restartAnim(uBtn, [{ transform: 'scale(1)' }, { transform: 'scale(1.38) rotate(-10deg)', offset: 0.35 }, { transform: 'scale(1)' }], 520);
@@ -478,13 +502,13 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
       if (!h) return;
       hintEl.dataset.icon = h.icon;
       hintEl.innerHTML = `${h.key ? kc(esc(h.key), h.key.length > 1) : ''}<span class="hIcon">${icons[h.icon]}</span><span class="hText">${esc(h.text)}</span>`;
-      restartAnim(hintEl, [{ transform: 'translateX(-50%) scale(.5)', opacity: 0 }, { transform: 'translateX(-50%) scale(1)', opacity: 1 }], 360);
+      restartAnim(hintEl, [{ scale: '.5', opacity: 0 }, { scale: '1', opacity: 1 }], 360);
     },
 
     banner(text: string, tone: Tone = 'normal') {
       for (const a of bannerAnims) a.cancel();
       bannerEl.className = `banner on t-${tone}`;
-      const up = text.toLocaleUpperCase('ro-RO');
+      const up = upper(text);
       const side = tone === 'boss' ? icons.warning : tone === 'win' ? icons.star : '';
       bannerWord.innerHTML = `${side}<span>${disp(up)}</span>${side}`;
       // long words shrink to fit
@@ -521,6 +545,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     },
 
     showMenu(best: number) {
+      bestShown = best;
       q(menu, '.best b').textContent = num(best);
       q(menu, '.best').hidden = best <= 0;
       setScreen('menu', '.menu .bPlay');
@@ -538,21 +563,21 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
       // focus late, so a Space/Enter still held from the run cannot restart it by accident
       setScreen('results', '.results .bAgain', 900);
       results.classList.toggle('won', r.won);
-      q(results, 'h2').innerHTML = disp(r.won ? 'Ai reușit!' : 'Mai încearcă!');
+      q(results, 'h2').innerHTML = disp(t(r.won ? 'results.won' : 'tryAgain'));
       const stars = q(results, '.stars');
-      stars.setAttribute('aria-label', `${r.stars} din 3 stele`);
+      stars.setAttribute('aria-label', t('results.stars', { n: r.stars }));
       stars.innerHTML = [0, 1, 2].map((i) => `<span class="star" style="--i:${i}">${icons.starEmpty}${i < r.stars ? `<span class="got">${icons.star}</span>` : ''}</span>`).join('');
       const rec = q(results, '.record');
       rec.classList.toggle('new', r.newBest);
-      rec.innerHTML = r.newBest ? `${icons.crown}${disp('Record nou!')}` : `Record: <b>${num(r.best)}</b>`;
+      rec.innerHTML = r.newBest ? `${icons.crown}${disp(t('results.newBest'))}` : `${t('menu.best')}: <b>${num(r.best)}</b>`;
       const stat = (label: string, value: string) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
       q(results, '.stats').innerHTML =
-        stat('Monede', `${r.orbs}<small>/${r.orbsTotal}</small>`) +
-        stat('Gândaci', `${r.smashed}<small>/${r.enemiesTotal}</small>`) +
-        stat('Combo maxim', num(r.maxCombo)) +
-        stat('Perfecte', num(r.perfects)) +
-        stat('Lovituri luate', num(r.hits)) +
-        stat('Reveniri', num(r.deaths));
+        stat(t('results.coins'), `${r.orbs}<small>/${r.orbsTotal}</small>`) +
+        stat(t('results.bugs'), `${r.smashed}<small>/${r.enemiesTotal}</small>`) +
+        stat(t('results.combo'), num(r.maxCombo)) +
+        stat(t('results.perfects'), num(r.perfects)) +
+        stat(t('results.hits'), num(r.hits)) +
+        stat(t('results.deaths'), num(r.deaths));
       const out = q(results, '.totalNum');
       out.textContent = '0';
       const t0 = performance.now() + 250;
@@ -564,5 +589,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
       countRaf = requestAnimationFrame(step);
     },
   };
+  applyLang();
+  onLangChange(applyLang);
   return api;
 }

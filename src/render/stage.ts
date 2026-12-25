@@ -59,7 +59,7 @@ export class Stage {
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           c=clamp(gl_FragColor.rgb,0.,1.); float g=dot(c,vec3(.3,.59,.11));
-          c*=mix(lo,hi,smoothstep(.12,.78,g)); c=mix(c,c*c*(3.-2.*c),contrast); g=dot(c,vec3(.3,.59,.11)); c=mix(vec3(g),c,1.02);
+          c*=mix(lo,hi,smoothstep(.12,.78,g)); c=mix(c,c*c*(3.-2.*c),contrast); g=dot(c,vec3(.3,.59,.11)); c=mix(vec3(g),c,.93);
           c=mix(c,g*vec3(1.15,.8,.8),hurt*.5);
           c+=(fract(52.9829189*fract(dot(gl_FragCoord.xy+mod(time*60.,8.)*5.588,vec2(.06711056,.00583715))))-.5)/255.;
           gl_FragColor=vec4(c,1.); }`,
