@@ -34,14 +34,16 @@ MATS = {  # name: (colour, metallic, roughness, emissive strength, alpha)
     "joint": ("#51443E", .25, .55, 0, 1),
     "coral": ("#FF4B3E", 0, .7, 0, 1),
     "visor": ("#182033", .2, .12, 0, 1),
-    "teal": ("#2FE6C8", 0, .4, 2.2, 1),
-    "shell": ("#8A4BF2", .1, .24, 0, 1),
+    "teal": ("#22E3DC", 0, .4, 2.2, 1),
+    "shell": ("#9638E2", .1, .24, 0, 1),
     "soft": ("#FBEBFF", 0, .42, 0, 1),
-    "eye": ("#FF3DA5", 0, .15, .55, 1),
+    "eye": ("#FF3DA5", 0, .15, 1.1, 1),
     "ink": ("#22102F", 0, .2, 0, 1),
     "shot": ("#7DF3FF", 0, .4, 2.6, 1),
     "basalt": ("#3B2F45", .25, .42, 0, 1),
     "core": ("#FFD23F", 0, .4, 1.5, 1),
+    "hide": ("#FFFFFF", .05, .22, 0, 1),        # colour comes entirely from the vertices (see paint/htube)
+    "bioGlow": ("#FF2EC0", 0, .3, .95, 1),
     "wing": ("#C9A6FF", 0, .2, .12, .55),
 }
 
@@ -73,6 +75,7 @@ class Part:
     def __init__(s, v, f, mat, tint=(1, 1, 1), ref=None):
         s.v, s.f, s.mat = [V(p) for p in v], f, mat
         s.tint = (tint,) * 3 if isinstance(tint, (int, float)) else tint
+        s.vt = None            # optional per-vertex tints, see paint()
         ref = ref if ref is not None else sum(s.v, V()) / len(s.v)
         vol = 0
         for q in f:  # signed volume around ref decides the orientation
@@ -87,10 +90,22 @@ class Part:
 
     def map(s, fn, flip=False):
         p = Part.__new__(Part)
-        p.v, p.f, p.mat, p.tint = [fn(q) for q in s.v], list(s.f), s.mat, s.tint
+        p.v, p.f, p.mat, p.tint, p.vt = [fn(q) for q in s.v], list(s.f), s.mat, s.tint, s.vt and list(s.vt)
         if flip:
             p.flip()
         return p
+
+
+def ramp(stops, t):
+    t = min(1, max(0, t)) * (len(stops) - 1)
+    i = min(int(t), len(stops) - 2)
+    return tuple(a + (b - a) * (t - i) for a, b in zip(stops[i], stops[i + 1]))
+
+
+def paint(p, stops, fn):
+    """colour gradient on a "hide" part; fn(position) -> 0..1 along stops"""
+    p.vt = [ramp(stops, fn(q)) for q in p.v]
+    return p
 
 
 def mirror(parts):
@@ -321,6 +336,34 @@ def tube(pts, rad, mat, tint=1, n=12, seg=10, sq=1, up=None, k=2):
     return rings(rows, mat, tint, tip0=t0, tip1=t1)
 
 
+def htube(pts, rad, stops, n=12, seg=12, sq=1, up=None, k=2, mat="hide"):
+    """tube with a colour gradient from root to tip"""
+    p = tube(pts, rad, mat, 1, n, seg, sq, up, k)
+    m = seg_(n, 6)
+    rows = (len(p.v) - 2) // m
+    p.vt = [ramp(stops, (i // m) / (rows - 1)) for i in range(rows * m)] + [stops[0], stops[-1]]
+    return p
+
+
+def drape(top, drop, th, stops, cols=26, n=6, scallop=4, depth=.12, back=.25):
+    """Cloth hung from a curve; drop(t) = length, the hem is cut into scallops with pointed ends."""
+    cols = seg_(cols)
+    c = resample(chaikin(top, 2), cols)
+    rows = []
+    for i, p in enumerate(c):
+        t = i / (cols - 1)
+        w = abs(math.sin(PI * scallop * t))
+        L = drop(t) * (1 - .30 * w)
+        fold = depth * math.cos(2 * PI * scallop * t)
+        f = [p + V((0, back * u + fold * u, -L * u)) for u in (j / (n - 1) for j in range(n))]
+        rows.append([q - Y * th / 2 for q in f] + [q + Y * th / 2 for q in reversed(f)])
+    m = 2 * n
+    p = rings(rows, "hide", 1, tip0=sum(rows[0], V()) / m, tip1=sum(rows[-1], V()) / m)
+    g = [j / (n - 1) for j in range(n)]
+    p.vt = [ramp(stops, u) for _ in rows for u in g + g[::-1]] + [stops[0]] * 2
+    return p
+
+
 def plate(out, o, ex, ey, th, mat, tint=1, bev=.12, puff=0, nr=3, bend=None):
     """Free-standing pillow plate from a 2D outline; bend(p2d) -> extra offset along the plate normal."""
     if LOD < 1:
@@ -374,9 +417,9 @@ class Rig:
     def build(s, ao_dist, floor=False, ao_tint=(.42, .30, .36), grad=.82):
         random.seed(3)
         av, af = [], []
-        for _, _, _, parts in s.nodes:
+        for nm, _, _, parts in s.nodes:
             for p in parts or []:
-                if p.mat == "wing":
+                if p.mat == "wing" or nm.startswith("palm"):   # palms replace the fists: they must not shade each other
                     continue
                 b = len(av)
                 av += p.v
@@ -386,7 +429,7 @@ class Rig:
             b = len(av)
             av += [V((-9, -9, 0)), V((9, -9, 0)), V((9, 9, 0)), V((-9, 9, 0))]
             af.append((b, b + 1, b + 2, b + 3))
-        tree = BVHTree.FromPolygons(av, af)
+        full = BVHTree.FromPolygons(av, af)
         rays = []
         for i in range(28):  # cosine hemisphere, golden spiral
             u, a = (i + .5) / 28, i * 2.39996
@@ -423,12 +466,21 @@ class Rig:
                 p.f = [q for q in p.f if not gone(q)]
                 used = sorted({i for q in p.f for i in q})
                 m = {i: k for k, i in enumerate(used)}
+                p.vt = p.vt and [p.vt[i] for i in used]
                 p.v, p.f = [p.v[i] for i in used], [tuple(m[i] for i in q) for q in p.f]
             return [p for p in parts if p.f]
         objs, piv, tris = {}, {}, 0
         for name, parent, pivot, parts in s.nodes:
             if parts:
                 parts = cull(parts)
+                tree = full
+                if name.startswith("palm"):
+                    pv, pf = [], []
+                    for p in parts:
+                        b = len(pv)
+                        pv += p.v
+                        pf += [tuple(i + b for i in q) for q in p.f]
+                    tree = BVHTree.FromPolygons(pv, pf)
                 me = bpy.data.meshes.new(name)
                 v, f, mi, tint, mats = [], [], [], [], []
                 for p in parts:
@@ -436,7 +488,7 @@ class Rig:
                         mats.append(p.mat)
                     b = len(v)
                     v += [q - pivot for q in p.v]
-                    tint += [p.tint] * len(p.v)
+                    tint += p.vt or [p.tint] * len(p.v)
                     f += [tuple(i + b for i in q) for q in p.f]
                     mi += [mats.index(p.mat)] * len(p.f)
                 me.from_pydata(v, [], f)
@@ -633,6 +685,20 @@ def hero():
              lathe((.772, .02, .537), (1, 0, .3), [(0, 0), (.032, 0), (.032, .032), (0, .038)], "teal", n=14),
              panel(fs, (.1, -1, .25), ell(.44, .30, 3.4, 24), .013, "ivory", SAND, bev=.15, nr=2)]
     r.pair("fist*", "fore*", wr, fist)
+    # open hand, shown instead of the fist while pushing (Raza, shield): palm faces along the forearm, fingers to the front
+    hc = wr + ad * .10
+    ps = Surf(hc, (.165, .165, .07), .8, .85)
+    palm = [ball(wr, .10, "joint", 5), blob(ps, "ivory", 8),
+            torus(wr + ad * .03, ad, .105, .026, "gold", n=22, m=7),
+            lathe(hc + ad * .045, ad, [(0, 0), (.095, 0), (.095, .03), (0, .035)], "teal", n=20),
+            lathe(hc - ad * .05 + V((0, .05, 0)), -ad, [(0, 0), (.055, 0), (.055, .022), (0, .028)], "gold", n=16)]
+    for i, a in enumerate((-32, -4, 24)):
+        d = V((math.sin(math.radians(a)), math.cos(math.radians(a)), 0))
+        palm += [tube([hc + d * .13, hc + d * .24 + ad * -.012, hc + d * .335 + ad * .02], [.054, .053, .046], "ivory", n=10, seg=6),
+                 ball(hc + d * .15 - ad * .01, .058, "joint", 4), ball(hc + d * .35 + ad * .022, (.05, .05, .046), "gold", 4)]
+    d = V((-.94, .34, 0))
+    palm += [tube([hc + d * .11, hc + d * .21, hc + d * .29 + ad * .03], [.056, .054, .044], "ivory", SAND, n=10, seg=6)]
+    r.pair("palm*", "fore*", wr, palm)
 
     # legs
     hp, kn, an = V((.135, 0, .54)), V((.155, .012, .36)), V((.17, -.01, .185))
@@ -658,6 +724,7 @@ def hero():
 
 # ---------------------------------------------------------------- ENEMY helpers
 DEEP, NIGHT = (.34, .22, .50), (.16, .10, .30)       # tints on shell violet
+VI_K, VI_D, VI, VI_L, MG, PK = (tuple(lin(h)) for h in ("#260A4A", "#4A1488", "#6F20B4", "#9A34DC", "#FF3DC8", "#FF9BE6"))   # on "hide"
 HORN, PINK, LILAC = (.93, .78, 1.0), (1.0, .60, .86), (.62, .36, .95)     # tints on soft
 
 
@@ -680,51 +747,53 @@ def dshell(front, side, back, gap=.016):
 
 # ---------------------------------------------------------------- BEETLE
 def beetle():
-    r = Rig("beetle", .59)
+    """low, wide and cross: dome shell, two bull horns, glowing angry eyes that carry the read at 25 m"""
+    r = Rig("beetle", .60)
     r.node("root", None, (0, 0, 0))
-    bs = Surf((0, -.06, .62), (.64, .66, .47), .92, .92)
-    body = [blob(bs, "shell", 12, DEEP)]
-    # segmented belly + the "punch me" spot
-    body += [panel(bs, (0, -1, -.28), ell(.95, .62, 2.6, 36), .03, "shell", (.62, .50, .74), bev=.12, nr=3),
-             panel(bs, (0, -1, -.30), ell(.43, .40, 2, 36), .055, "shell", NIGHT, bev=.10, nr=1),
-             panel(bs, (0, -1, -.30), ell(.375, .348, 2, 34), .075, "soft", bev=.14, nr=3, dome=.02),
-             panel(bs, (0, -1, -.30), ell(.255, .235, 2, 28), .098, "soft", (1.0, .32, .62), bev=.2, nr=2, dome=.012),
-             panel(bs, (0, -1, -.30), ell(.12, .11, 2, 20), .118, "soft", bev=.3, nr=1, dome=.01)]
-    r.node("body", "root", (0, 0, .60), body)
+    bs = Surf((0, .02, .50), (.80, .68, .34), .9, .9)
+    r.node("body", "root", (0, 0, .60), [
+        blob(bs, "shell", 10, DEEP),
+        panel(bs, (0, -1, -.35), ell(.80, .40, 2.6, 34), .03, "shell", NIGHT, bev=.12, nr=2),
+        panel(bs, (0, -1, -.42), ell(.36, .22, 2, 26), .055, "soft", (1.0, .32, .62), bev=.2, nr=2, dome=.012)])
 
-    hs = Surf((0, -.40, .985), (.50, .36, .315), .88, .9, lambda p: (p.x * (1 - .28 * p.z), p.y, p.z))
+    hs = Surf((0, -.44, .56), (.64, .38, .37), .86, .88, lambda p: (p.x * (1 + .18 * p.z), p.y, p.z))
     head = [blob(hs, "shell", 12),
-            # forehead plate and horn
-            panel(hs, (0, -.55, 1), poly([(-.42, .40), (.42, .40), (.30, -.18), (0, -.48), (-.30, -.18)], 30), .03, "shell", (.62, .55, .78), bev=.16),
-            tube([(0, -.50, 1.22), (0, -.62, 1.36), (0, -.78, 1.42), (0, -.88, 1.52)], [.115, .085, .055, .018], "soft", HORN, n=14, seg=10),
-            torus((0, -.525, 1.265), (0, -.45, 1), .108, .028, "shell", DEEP, n=22, m=8),
-            # grumpy mouth
-            panel(hs, (0, -1, -.44), poly([(-.36, -.10), (-.22, .07), (0, .11), (.22, .07), (.36, -.10), (.2, -.05), (0, -.01), (-.2, -.05)], 32, 2), .022, "ink", bev=.3, nr=1)]
+            panel(hs, (0, -.62, 1), poly([(-.50, .34), (.50, .34), (.34, -.16), (0, -.50), (-.34, -.16)], 30), .035, "shell", (.62, .50, .74), bev=.16),
+            panel(hs, (0, -1, -.52), poly([(-.34, -.12), (-.20, .06), (0, .10), (.20, .06), (.34, -.12), (.2, -.03), (0, .02), (-.2, -.03)], 32, 2), .022, "ink", bev=.3, nr=1)]
     for sx in (1, -1):
-        d = (sx * .47, -1, .10)
-        head += eye(hs, d, .34, .36, look=(-sx * .07, -.05), h=.045)
-        # heavy angry brow: slanted inwards and down
-        head.append(panel(hs, (sx * .50, -1, .47), ell(.42, .125, 2.8, 28, rot=sx * 24), .105, "shell", NIGHT, bev=.30, nr=2))
-        f0 = hs.at(V((sx * .27, -1, -.44)).normalized(), .015)
-        head.append(tube([f0 + V((0, .01, -.02)), f0 + V((0, -.03, .03)), f0 + V((sx * .012, -.02, .12))], [.040, .038, .010], "soft", n=11, seg=8))
-        head += [tube([(sx * .27, -.42, 1.22), (sx * .36, -.50, 1.36), (sx * .50, -.60, 1.40)], [.024, .020, .02], "shell", NIGHT, n=8, seg=7),
-                 ball((sx * .52, -.61, 1.40), .056, "eye", 5)]
-    r.node("head", "body", (0, -.22, .92), head)
+        d = (sx * .46, -1, -.02)
+        head.append(panel(hs, d, ell(.42, .36, 2.2, 28, rot=sx * 12), .02, "ink", bev=.12, nr=2))
+        head.append(panel(hs, d, ell(.35, .29, 2.2, 28, rot=sx * 12), .034, "eye", bev=.18, nr=3, dome=.036))
+        head.append(panel(hs, d, ell(.10, .16, 2, 18, -sx * .07, -.02), .078, "ink", bev=.25, nr=2, dome=.008))
+        head.append(panel(hs, d, ell(.05, .05, 2, 12, -sx * .02 - .05, .09), .092, "soft", bev=.4, nr=1))
+        # heavy brow slanting to the nose
+        head.append(panel(hs, (sx * .46, -1, .42), ell(.50, .135, 2.8, 28, rot=sx * 27), .125, "shell", NIGHT, bev=.30, nr=2))
+        f0 = hs.at(V((sx * .24, -1, -.52)).normalized(), .015)
+        head.append(tube([f0 + V((0, .01, -.02)), f0 + V((0, -.03, .03)), f0 + V((sx * .012, -.02, .11))], [.040, .038, .010], "soft", n=9, seg=6))
+        h0 = V((sx * .42, -.42, .84))
+        head += [htube([h0, h0 + V((sx * .26, -.02, .12)), h0 + V((sx * .38, -.06, .40)), h0 + V((sx * .20, -.10, .66))], [.135, .125, .09, .012],
+                       [VI_D, VI, VI_L, MG], n=18, seg=18),
+                 torus(h0 + V((sx * .07, 0, .03)), (sx, 0, .45), .135, .032, "shell", NIGHT, n=20, m=7)]
+    r.node("head", "body", (0, -.22, .62), head)
 
-    ds = Surf((0, .10, .72), (.80, .68, .62), .95, .95)
-    tilt = V((0, .22, 1)).normalized()
-    out = dshell(.72, 1.60, 1.72)
-    w = [panel(ds, tilt, out, .03, "shell", DEEP, bev=.06, nr=6, up=Y, back=.03),
-         panel(ds, tilt, [V((.80, .30)) + (p - V((.80, .30))) * .925 for p in out], .062, "shell", bev=.09, nr=7, up=Y)]
-    for a, b, rr in ((.55, -.18, .21), (1.10, .28, .25), (.52, .78, .22)):
-        w.append(panel(ds, tilt, ell(rr, rr, 2, 24, a, b), .078, "soft", LILAC, bev=.2, nr=2, up=Y))
-    r.pair("wing*", "body", (.10, .62, 1.05), w, side=1)
+    ds = Surf((0, .10, .52), (.96, .80, .66), .95, .95)
+    tilt = V((0, .16, 1)).normalized()
+    out = dshell(.92, 1.62, 1.66)
+    c = V((.80, .22))
+    w = [panel(ds, tilt, out, .03, "shell", DEEP, bev=.06, nr=5, up=Y, back=.03),
+         panel(ds, tilt, [c + (p - c) * .925 for p in out], .065, "shell", bev=.09, nr=6, up=Y),
+         panel(ds, tilt, poly([(.03, -.72), (.03, -.72), (.26, -.32), (.03, .16), (.03, .16)], 24, 2), .085, "bioGlow", bev=.2, nr=2, up=Y)]
+    for a, b, rr in ((.92, -.10, .20), (.88, .62, .24)):
+        w.append(panel(ds, tilt, ell(rr, rr * 1.1, 2, 22, a, b), .082, "shell", (.45, .30, .62), bev=.2, nr=2, up=Y))
+    r.pair("wing*", "body", (.10, .62, .95), w, side=1)
 
-    for i, (yy, sw) in enumerate(((-.30, -.10), (.06, 0), (.40, .12)), 1):
-        p0 = V((.40, yy, .36))
+    for i, (yy, sw) in enumerate(((-.36, -.20), (.06, 0), (.46, .18)), 1):
+        p0 = V((.58, yy, .40))
+        k = V((.90, yy + sw * .6, .50))
         r.pair(f"leg*{i}", "body", p0, [
-            tube([p0, (.60, yy + sw * .6, .36), (.67, yy + sw, .22), (.68, yy + sw, .10)], [.10, .095, .085, .09], "shell", DEEP, n=10, seg=7),
-            blob(Surf((.70, yy + sw - .03, .075), (.115, .135, .075), .8, .9), "shell", 5, NIGHT)], side=1)
+            tube([p0, (.80, yy + sw * .3, .50), k], [.12, .125, .115], "shell", (.45, .30, .62), n=10, seg=5),
+            ball(k, .13, "shell", 5, DEEP),
+            htube([k, k + V((.10, sw * .3, -.18)), k + V((.06, sw * .5, -.44))], [.12, .10, .035], [VI, VI_L, PK], n=9, seg=6)], side=1)
     r.build(.28, floor=True, ao_tint=(.40, .30, .46))
 
 
@@ -777,132 +846,126 @@ def spitter():
 
 # ---------------------------------------------------------------- QUEEN
 def queen():
+    """14 m of crown, mantle and talons at scale 1.3; nothing hangs lower than z = -2.8 so the lanes stay clear."""
     r = Rig("queen", .66)
     r.node("root", None, (0, 0, 0))
-    bs = Surf((0, 0, 0), (1.12, .90, .92), .9, .9)
-    body = [blob(bs, "shell", 13, DEEP),
-            panel(bs, (0, -1, -.35), ell(.80, .78, 2.4, 40), .06, "soft", LILAC, bev=.12, nr=3),
-            panel(bs, (0, -1, -.50), ell(.52, .15, 2.6, 28), .10, "soft", HORN, bev=.25, nr=2),
-            panel(bs, (0, -1, -.95), ell(.44, .14, 2.6, 28), .10, "soft", HORN, bev=.25, nr=2)]
-    # royal ruff: layered petals around the neck
-    for i in range(11):
-        t = (i / 10 - .5) * 2
-        a = t * math.radians(128)
-        L = 1.50 - .38 * abs(t)
-        ex = V((math.cos(a), 0, -math.sin(a)))
-        ey = V((math.sin(a) * .97, .34, math.cos(a) * .97)).normalized()
-        o = V((math.sin(a) * .62, -.30 + .03 * (i % 2), .55 + math.cos(a) * .55))
-        leaf = poly([(-.15, 0), (-.31, L * .5), (-.21, L * .82), (0, L), (.21, L * .82), (.31, L * .5), (.15, 0)], 24)
-        body += [plate(leaf, o, ex, ey, .09, "shell", (.62, .55, .78) if i % 2 else (1, 1, 1), bev=.2, nr=2, puff=.02),
-                 plate([p * .60 + V((0, L * .30)) for p in leaf], o - ex.cross(ey) * 0 + V((0, -.055, .02)), ex, ey, .05, "soft", LILAC, bev=.25, nr=2, puff=.02)]
+    up_ = lambda a, b: (lambda q: (q.z - a) / (b - a))
+    grow = lambda q: V((0, -.6, 1.6)) + (V(q) - V((0, -.6, 1.6))) * 1.16    # the face has to read at 29 m
+    big = lambda parts: [p.map(grow) for p in parts]
+
+    # torso: dark core, layered chevron plates with light leaking between them
+    bs = Surf((0, 0, .10), (1.22, .82, 1.15), .9, .9, lambda p: (p.x * (1 + .22 * p.z), p.y, p.z))
+    body = [paint(blob(bs, "hide", 11), [VI_K, VI_D, VI], up_(-1.1, 1.2)),
+            tube([(0, -.05, .7), (0, -.55, 1.5)], [.62, .55], "shell", NIGHT, n=16, seg=4)]
+    for z, w, h in ((.42, .92, .10), (-.02, .74, .085), (-.46, .56, .07)):
+        p = panel(bs, (0, -1, z), poly([(-w, .30), (0, .10), (w, .30), (w * .92, .02), (0, -.30), (-w * .92, .02)], 38, 2), h, "hide", bev=.14, nr=3)
+        body.append(paint(p, [VI_L, VI, VI_D], lambda q: abs(q.x) / 1.1))
+        for sx in (1, -1):   # glowing seams under each plate
+            d = [V((sx * u * w * 1.02, -1, z - .30 + .34 * u)).normalized() for u in (0, .35, .7, 1)]
+            body.append(tube([bs.at(q, .02) for q in d], [.055, .05, .035, .01], "bioGlow", n=7, seg=9))
     for sx in (1, -1):
-        body.append(ball((sx * 1.02, -.15, .12), (.40, .42, .40), "shell", 8, NIGHT))
+        body += [ball((sx * 1.10, -.05, .62), (.58, .52, .50), "shell", 8, DEEP),
+                 # collar blades framing the head
+                 htube([(sx * .75, .15, .55), (sx * 1.65, .22, 1.35), (sx * 2.05, .16, 2.25), (sx * 1.80, .05, 3.0)], [.46, .46, .28, .02], [VI_D, VI, VI_L, MG], n=14, seg=14, sq=.5),
+                 htube([(sx * .85, -.10, .60), (sx * 1.75, -.12, .95), (sx * 2.25, -.22, 1.55), (sx * 2.28, -.28, 2.0)], [.34, .34, .20, .02], [VI_D, VI, MG, PK], n=12, seg=12, sq=.6)]
     r.node("body", "root", (0, 0, 0), body)
 
-    # head
-    hs = Surf((0, -1.0, 1.0), (1.16, .84, .92), .88, .9, lambda p: (p.x * (1 - .10 * p.z), p.y, p.z))
-    head = [blob(hs, "shell", 15),
-            panel(hs, (0, -.42, 1), poly([(-.62, .5), (.62, .5), (.36, -.22), (0, -.62), (-.36, -.22)], 36), .06, "shell", (.62, .55, .78), bev=.12),
-            panel(hs, (0, -1, .62), ell(.11, .16, 1.5, 20), .10, "eye", bev=.35, nr=2, dome=.03),
-            # mouth cavity with the glowing throat
-            panel(hs, (0, -1, -.66), ell(.56, .30, 2.5, 36), .035, "ink", bev=.12, nr=2),
-            panel(hs, (0, -1, -.66), ell(.42, .20, 2.2, 32), .05, "shot", bev=.2, nr=3, dome=.05),
-            tube([(0, -.8, .4), (0, -.35, .1)], [.55, .6], "shell", NIGHT, n=16, seg=4)]
-    # crown: gem-tipped horns on a band
-    for i in range(5):
-        t = i / 2 - 1
-        base = V((t * .74, -1.02 + .16 * abs(t), 1.80 - .22 * t * t))
-        H = .78 - .20 * abs(t)
-        tip = base + V((t * .42, -.05, H))
-        mid = base + V((t * .36, -.16, H * .5))
-        head += [tube([base - V((0, 0, .1)), mid, tip], [.185, .135, .025], "soft", HORN, n=14, seg=10),
-                 torus(base + V((t * .06, -.03, .09)), (t * .45, -.15, 1), .175, .048, "shell", NIGHT, n=22, m=8)]
+    # head: inverted-triangle mask, chin pointing down like a beak
+    hs = Surf((0, -1.0, 1.85), (1.16, .92, 1.25), .92, .92, lambda p: (p.x * (1 + (.16 if p.z > 0 else .50) * p.z), p.y * (1 + (0 if p.z > 0 else .12) * p.z), p.z))
+    head = [paint(blob(hs, "hide", 15), [MG, VI_L, VI, VI_D], up_(.55, 2.7)),
+            # nose ridge running up into the crown
+            htube([hs.at(V((0, -1, z)).normalized(), .02) for z in (-.62, -.25, .25, .9)] + [V((0, -1.15, 3.05))], [.05, .15, .20, .27, .20], [PK, MG, VI_L, VI, VI_D], n=12, seg=14),
+            # mouth: glowing throat behind the beak
+            panel(hs, (0, -1, -.92), ell(.50, .15, 2.4, 30), .03, "ink", bev=.12, nr=2),
+            panel(hs, (0, -1, -.92), ell(.40, .09, 2.2, 26), .045, "bioGlow", bev=.2, nr=2, dome=.03)]
     for sx in (1, -1):
-        d = (sx * .52, -1, .17)
-        head += eye(hs, d, .36, .40, look=(-sx * .05, -.05), h=.10, rim=1.13)
-        # sleek lid with two lashes
-        head.append(panel(hs, (sx * .56, -1, .60), ell(.47, .11, 2.6, 32, rot=sx * 21), .22, "shell", NIGHT, bev=.30, nr=2))
-        for k, (ax_, el_, ln) in enumerate(((1.10, .50, .42), (1.20, .26, .34))):
-            p = hs.at(V((sx * ax_, -1, el_)).normalized(), .02)
-            head.append(tube([p, p + V((sx * ln * .6, -.12, ln * .22)), p + V((sx * ln, -.06, ln * .8))], [.075, .055, .012], "shell", NIGHT, n=8, seg=7))
-        # cheek blush + upper fangs
-        head.append(panel(hs, (sx * .90, -1, -.32), ell(.17, .11, 2, 20), .025, "soft", PINK, bev=.35, nr=2))
-        f0 = hs.at(V((sx * .30, -1, -.38)).normalized(), .06)
-        head.append(tube([f0 + V((0, 0, .05)), f0 + V((0, -.03, -.10)), f0 + V((-sx * .03, 0, -.24))], [.085, .07, .012], "soft", n=10, seg=7))
-        # antennae
-        head += [tube([(sx * .62, -1.0, 1.70), (sx * 1.15, -1.1, 2.12), (sx * 1.60, -1.3, 1.90)], [.05, .04, .035], "shell", NIGHT, n=8, seg=10),
-                 ball((sx * 1.64, -1.32, 1.88), .115, "eye", 6)]
-    r.node("head", "body", (0, -.45, .70), head)
-    js = hs.grow(.03)
-    jaw = [panel(js, (0, -1, -1.0), poly([(-.74, .24), (-.45, .10), (0, .04), (.45, .10), (.74, .24), (.62, -.25), (.3, -.50), (-.3, -.50), (-.62, -.25)], 44, 2),
-                 .09, "shell", (.62, .55, .78), bev=.16, nr=3, back=.05)]
+        d = (sx * .50, -1, -.02)
+        lens = lambda k: poly([(-sx * .40 * k, -.17 * k), (-sx * .06 * k, .10 * k), (sx * .46 * k, .30 * k), (sx * .36 * k, -.02 * k), (sx * .02 * k, -.21 * k)], 32, 2)
+        head += [panel(hs, d, lens(1.42), .03, "ink", bev=.12, nr=2),
+                 panel(hs, d, lens(1.18), .07, "bioGlow", bev=.18, nr=3, dome=.05),
+                 panel(hs, d, ell(.085, .20, 1.7, 20, -sx * .03, -.01, rot=-sx * 14), .135, "ink", bev=.3, nr=2, dome=.01),
+                 panel(hs, d, ell(.045, .045, 2, 12, -sx * .03 + .10, .10), .15, "soft", bev=.4, nr=1),
+                 # brow: one sweeping blade from the nose to beyond the temple
+                 htube([hs.at(V((sx * .10, -1, .06)).normalized(), .10), hs.at(V((sx * .42, -1, .30)).normalized(), .15), hs.at(V((sx * .95, -1, .56)).normalized(), .12), V((sx * 1.72, -1.05, 2.95))],
+                       [.12, .20, .19, .02], [VI_D, VI_D, VI, MG], n=12, seg=13),
+                 # cheek plates and mandible spikes
+                 htube([hs.at(V((sx * 1.0, -.7, -.05)).normalized(), 0), V((sx * 1.36, -1.35, 1.35)), V((sx * 1.26, -1.60, .70))], [.26, .20, .02], [VI, VI_L, MG], n=11, seg=10)]
+    # crystal in its setting
+    cr, v, f = V((0, -1.22, 2.80)), [], []
+    for z, w in ((.0, .16), (.62, .36), (1.02, .30)):
+        v += [cr + V((math.cos(a) * w, math.sin(a) * w * .8, z)) for a in (2 * PI * i / 5 - PI / 2 for i in range(5))]
+    v += [cr + V((0, 0, -.12)), cr + V((0, 0, 1.95))]
+    f = [(i * 5 + j, i * 5 + (j + 1) % 5, i * 5 + 5 + (j + 1) % 5, i * 5 + 5 + j) for i in (0, 1) for j in range(5)]
+    f += [(15, (j + 1) % 5, j) for j in range(5)] + [(16, 10 + j, 10 + (j + 1) % 5) for j in range(5)]
+    head.append(Part(v, f, "bioGlow"))
     for sx in (1, -1):
-        f0 = js.at(V((sx * .58, -1, -.80)).normalized(), .08)
-        jaw.append(tube([f0 - V((0, 0, .10)), f0 + V((sx * .08, -.08, .06)), f0 + V((sx * .03, -.05, .30))], [.10, .085, .012], "soft", n=10, seg=7))
-    r.node("jaw", "head", (0, -.80, .50), jaw)
-    r.node("muzzle", "head", hs.at(V((0, -1, -.66)).normalized(), .15))
+        head += [htube([(sx * .20, -1.12, 2.62), (sx * .62, -1.12, 3.15), (sx * .60, -1.10, 3.85), (sx * .28, -1.10, 4.42)], [.24, .22, .14, .015], [VI_D, VI, VI_L, MG], n=12, seg=12),
+                 htube([(sx * .40, -1.0, 2.6), (sx * 1.02, -1.0, 3.05), (sx * 1.20, -.98, 3.70), (sx * 1.02, -.96, 4.15)], [.24, .21, .12, .015], [VI_D, VI, VI_L, MG], n=11, seg=11)]
+    head.append(ball((0, -1.10, 2.72), (.62, .42, .26), "shell", 7, NIGHT))
+    r.node("head", "body", (0, -.45, 1.10), big(head))
+    # the two great crown horns are nodes of their own: one goes dark and sags when she is losing
+    h0 = V((.62, -.95, 2.62))
+    H = [htube([h0, h0 + V((1.15, 0, .02)), h0 + V((1.95, 0, .80)), h0 + V((1.80, 0, 1.80)), h0 + V((1.02, 0, 2.55))], [.42, .46, .40, .25, .02], [VI_D, VI, VI_L, VI_L, MG], n=15, seg=20, sq=.8),
+         htube([h0 + V((1.50, 0, .32)), h0 + V((2.22, 0, .30)), h0 + V((2.60, 0, .78))], [.28, .20, .02], [VI, VI_L, MG], n=11, seg=8, sq=.8),
+         htube([h0 + V((1.80, 0, 1.15)), h0 + V((2.32, 0, 1.45)), h0 + V((2.44, 0, 2.0))], [.24, .16, .02], [VI_L, VI_L, MG], n=10, seg=8, sq=.8),
+         torus(h0 + V((.22, 0, .02)), (1, 0, .05), .42, .09, "shell", NIGHT, n=26, m=8)]
+    for q in ((.75, -.36, .06), (1.36, -.32, .42), (1.66, -.27, 1.02)):
+        H.append(ball(h0 + V(q), (.15, .09, .15), "bioGlow", 5))
+    r.pair("horn*", "head", grow(h0), big(H), side=1)
 
-    # abdomen: fat segmented drop, slightly curled forward
-    ab = Surf((0, .55, -1.02), (1.08, 1.12, 1.10), .95, .95, lambda p: (p.x * (1 + .16 * p.z), p.y, p.z))
-    axis = V((0, .35, 1)).normalized()
-    abd = [blob(ab, "shell", 12, DEEP)]
-    for lo, hi, t in ((52, 74, 1), (28, 48, 1), (2, 24, .92), (-24, -2, .82), (-48, -28, .72)):
-        abd.append(band(ab, lo, hi, .075, "shell", t, n=44, axis=axis))
-    abd += [panel(ab, (0, -1, z), ell(w, .125, 2.8, 28), .125, "soft", HORN if i % 2 else PINK, bev=.25, nr=2)
-            for i, (z, w) in enumerate(((-.12, .42), (-.62, .36), (-1.45, .30)))]
-    abd.append(tube([(0, .72, -1.9), (0, .55, -2.12), (0, .18, -2.16)], [.26, .17, .02], "soft", HORN, n=12, seg=8))
+    # pointed beak, hinged at the back of the skull
+    r.node("jaw", "head", grow((0, -1.05, .92)), big([
+        htube([(0, -1.02, .98), (0, -1.48, .84), (0, -1.86, .58), (0, -1.98, .14)], [.34, .42, .29, .02], [VI, VI_L, MG, PK], n=14, seg=12),
+        htube([(0, -1.50, 1.02), (0, -1.90, .74), (0, -2.06, .30)], [.07, .08, .01], [MG, PK, PK], n=8, seg=8)]))
+    r.node("muzzle", "head", grow((0, -2.0, .98)))
+
+    # abdomen: armoured drop with a lit brood window, wrapped by hanging cloak points
+    ab = Surf((0, .30, -1.18), (.95, .80, 1.18), .95, .95, lambda p: (p.x * (1 + .34 * p.z), p.y * (1 + .25 * p.z), p.z))
+    abd = [paint(blob(ab, "hide", 10), [VI, VI_D, VI_K], up_(-2.3, -.2))]
+    for z, w in ((.28, .60), (-.32, .52), (-1.0, .46)):
+        abd.append(panel(ab, (0, -1, z), ell(w, .16, 2.6, 28), .06, "bioGlow", bev=.25, nr=2))
+        abd.append(panel(ab, (0, -1, z + .24), ell(w * 1.35, .13, 2.8, 30), .12, "shell", DEEP, bev=.25, nr=2))
+    abd.append(htube([(0, .35, -2.0), (0, .20, -2.40), (0, -.12, -2.62)], [.30, .18, .02], [VI, MG, PK], n=11, seg=7))
+    for sx in (1, -1):
+        for x, L, y in ((.55, 1.95, -.15), (1.05, 1.55, .10)):
+            abd.append(htube([(sx * x, y, -.05), (sx * (x + .32), y, -.05 - L * .45), (sx * (x + .05), y - .10, -.05 - L)], [.36, .32, .02], [VI_D, VI, MG], n=11, seg=10, sq=.45))
     r.node("abdomen", "body", (0, .25, -.45), abd)
 
-    # wings: two layered shell plates + two translucent membranes
+    # mantle: a great arched limb with sickles on top and torn cloth below
     wo = V((.70, .45, .42))
-    def fr(ang, sweep):
-        a = math.radians(ang)
-        ex = V((math.cos(a), sweep, math.sin(a))).normalized()
-        return ex, V((-math.sin(a), 0, math.cos(a)))
-    def leaf(L, W, n=44):
-        return poly([(-.05, .10), (L * .25, W * .52), (L * .62, W * .62), (L * .93, W * .36), (L, 0), (L * .88, -W * .28), (L * .5, -W * .42), (L * .18, -W * .30), (-.05, -.10)], n)
-    def add(L, W, ang, sweep, off, th, mat, tint, puff=0, curve=.10):
-        ex, ey = fr(ang, sweep)
-        return plate(leaf(L, W), wo + V(off), ex, ey, th, mat, tint, bev=.07, puff=puff, nr=4, bend=lambda q: curve * (q.x / L) ** 2 * L)
-    w = []
-    ex, ey = fr(34, .10)
-    big = leaf(2.45, 1.50)
-    bnd = lambda q: .12 * (q.x / 2.45) ** 2 * 2.45
-    w.append(plate(big, wo, ex, ey, .15, "shell", NIGHT, bev=.07, nr=4, puff=.05, bend=bnd))
-    c = V((1.18, .12))
-    w.append(plate([c + (p - c) * .90 for p in big], wo + V((0, -.09, 0)), ex, ey, .12, "shell", 1, bev=.10, nr=4, puff=.09, bend=bnd))
-    for px, py, rr in ((.72, .22, .20), (1.35, .30, .29), (1.95, .16, .20)):
-        w.append(plate(ell(rr * 1.15, rr, 2, 24, px, py), wo + V((0, -.20, 0)), ex, ey, .10, "soft", LILAC, bev=.25, nr=2, puff=.02, bend=bnd))
-    w.append(add(2.70, 1.15, 12, .16, (0, .14, -.05), .035, "wing", 1))
-    w.append(add(2.25, .95, -14, .20, (0, .24, -.12), .035, "wing", 1))
-    for ang, sw, off, L in ((12, .16, (0, .14, -.05), 2.70), (-14, .20, (0, .24, -.12), 2.25)):
-        e, u = fr(ang, sw)
-        o = wo + V(off)
-        nn = e.cross(u).normalized()
-        P = lambda x, y: o + e * x * L + u * y + nn * (.10 * x * x * L)
-        w += [tube([P(0, 0), P(.45, .16), P(.92, .10)], [.075, .05, .02], "shell", DEEP, n=8, seg=9),
-              tube([P(.30, .10), P(.55, -.06), P(.78, -.20)], [.04, .03, .012], "shell", DEEP, n=6, seg=7)]
-    w.append(ball(wo, (.26, .24, .26), "shell", 6, NIGHT))
+    arch = [V((.60, .45, .60)), V((1.6, .62, 1.75)), V((2.9, .62, 2.25)), V((4.2, .40, 1.75)), V((5.0, .10, .55)), V((5.32, -.15, -.65))]
+    rib = [V((.75, .30, .05)), V((2.0, .50, .85)), V((3.1, .36, .55)), V((3.8, .10, -.35)), V((3.95, -.10, -1.25))]
+    w = [htube(arch, [.50, .56, .52, .40, .24, .02], [VI_D, VI, VI_L, VI_L, MG], n=14, seg=22, sq=.6),
+         htube([(2.1, .60, 1.90), (2.95, .58, 2.75), (3.05, .50, 3.60), (2.55, .45, 4.25)], [.46, .40, .24, .02], [VI, VI_L, VI_L, MG], n=13, seg=14, sq=.55),
+         htube([(3.7, .48, 1.90), (4.55, .38, 2.30), (4.95, .28, 2.95), (4.85, .20, 3.45)], [.36, .30, .17, .02], [VI_L, VI_L, MG, PK], n=12, seg=11, sq=.55),
+         htube(rib, [.40, .42, .34, .20, .02], [VI_D, VI, VI_L, MG], n=12, seg=16, sq=.6),
+         htube([(2.8, .42, .62), (3.7, .34, .95), (4.3, .22, .80)], [.26, .20, .02], [VI, VI_L, MG], n=10, seg=8, sq=.6),
+         drape(arch, lambda t: 2.5 * (1 - t) ** .7 + .25, .07, [VI_K, VI_D, VI, MG], cols=40, scallop=4),
+         ball(wo, (.42, .36, .42), "shell", 6, NIGHT)]
     r.pair("wing*", "body", wo, w, side=1)
 
-    # claws: upper arm, forearm, giant pincer
-    so, e_, w_ = V((1.15, -.20, .05)), V((1.98, -.50, -.95)), V((2.30, -.95, -.72))
-    pc = V((2.38, -1.12, -.30))
-    ps = Surf(pc, (.52, .42, .50), .88, .9)
-    cf = (-.10, -1, .25)
-    claw = [tube([so, (1.62, -.30, -.15), e_], [.26, .21, .21], "shell", DEEP, n=12, seg=8),
-            ball(so, .34, "shell", 7), ball(e_, .30, "shell", 7, NIGHT),
-            tube([e_, w_], [.22, .24], "shell", DEEP, n=12, seg=4),
-            torus(w_ + V((.03, -.08, .06)), (.12, -.25, 1), .29, .10, "soft", HORN, n=26, m=8),
-            blob(ps, "shell", 10),
-            panel(ps, cf, ell(.70, .62, 2.6, 30), .05, "shell", (.62, .55, .78), bev=.14),
-            panel(ps, cf, ell(.30, .28, 2, 22), .085, "soft", LILAC, bev=.25, nr=2),
-            # crab pincer raised like a boxer's guard: heavy outer finger, slimmer hinged inner one
-            tube([pc + V((.24, 0, .10)), pc + V((.66, -.04, .55)), pc + V((.52, -.12, 1.15)), pc + V((-.02, -.16, 1.38))], [.32, .33, .23, .03], "shell", n=14, seg=13, k=3),
-            tube([pc + V((-.26, 0, .12)), pc + V((-.50, -.04, .48)), pc + V((-.44, -.10, .88)), pc + V((-.12, -.14, 1.10))], [.25, .23, .16, .025], "shell", (.62, .55, .78), n=14, seg=11, k=3)]
-    for q, rr in (((.24, -.06, .60), .10), ((.26, -.09, .84), .085), ((-.24, -.05, .56), .08)):
-        claw.append(ball(pc + V(q), rr, "soft", 5))
+    # claws: long forearm, broad hand, three hinged talons and a thumb
+    so, el, pc = V((1.15, -.20, .05)), V((2.75, -.35, -.10)), V((3.25, -1.75, -.42))
+    K = 1.28
+    at = lambda x, y, z: pc + V((x, y, z)) * K
+    ps = Surf(pc, (.66, .56, .52), .9, .9)
+    claw = [htube([so, (1.95, -.20, .12), el], [.34, .27, .27], [VI_K, VI_D, VI], n=12, seg=8), ball(el, .36, "shell", 6, DEEP),
+            htube([el, (3.15, -.85, -.32), pc], [.28, .34, .40], [VI_D, VI, VI_L], n=13, seg=8),
+            torus((3.18, -1.10, -.35), (.1, -1, -.12), .43, .11, "shell", NIGHT, n=26, m=8),
+            paint(blob(ps, "hide", 9), [VI_D, VI, VI_L], up_(-.95, .1)),
+            panel(ps, (0, -.5, 1), ell(.62, .62, 2.6, 26), .06, "shell", (.62, .50, .74), bev=.16),
+            panel(ps, (0, -.6, 1), ell(.24, .24, 2, 20), .10, "bioGlow", bev=.25, nr=2)]
     r.pair("claw*", "body", so, claw, side=1)
+    T = [VI, VI_L, MG, PK]
+    F = []
+    for a, b, c, d in (((-.20, -.20, .20), (-.72, -.42, .50), (-1.16, -.62, .16), (-1.22, -.66, -.46)),
+                       ((.12, -.30, .14), (-.10, -.80, .32), (-.42, -1.06, -.16), (-.62, -1.02, -.86)),
+                       ((.40, -.18, .02), (.52, -.70, .02), (.30, -.98, -.52), (.02, -.96, -1.14))):
+        F += [htube([at(*a), at(*b), at(*c), at(*d)], [.30, .33, .24, .015], T, n=13, seg=14), ball(at(*[u * .45 + v * .55 for u, v in zip(a, b)]), .355, "shell", 6, (.45, .30, .62))]
+    r.pair("fing*", "claw*", at(0, -.15, .10), F, side=1)
+    r.pair("thumb*", "claw*", at(.25, 0, -.20), [
+        htube([at(.22, 0, -.15), at(.62, -.20, -.52), at(.50, -.42, -1.05), at(.12, -.50, -1.40)], [.29, .30, .21, .015], T, n=12, seg=12),
+        ball(at(.45, -.10, -.36), .33, "shell", 6, (.45, .30, .62))], side=1)
     r.build(.85, ao_tint=(.40, .30, .46), grad=.85)
 
 

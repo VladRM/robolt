@@ -14,8 +14,8 @@ SHOTS = {
                 "back": ((-2, 5, 2), (0, 0, 0), 25), "far": ((0, -15, 4), (0, 0, 0), 24)},
     "brute": {"front": ((0, -7.5, 2.4), (0, 0, 1.35), 26), "q34": ((4.2, -6.2, 3.0), (0, 0, 1.35), 26),
               "back": ((-3, 7, 3.6), (0, 0, 1.35), 26), "far": ((0, -20, 6), (0, 0, 1.2), 24)},
-    "queen": {"front": ((0, -17, 2.2), (0, 0, 0), 26), "q34": ((9, -14, 4), (0, 0, 0), 26),
-              "back": ((-7, 15, 5), (0, 0, 0), 26), "far": ((0, -34, 6), (0, 0, 0), 26)},
+    "queen": {"front": ((0, -26, -1.5), (0, 0, 1.0), 26), "q34": ((13, -21, 3), (0, 0, 1.0), 26),
+              "back": ((-10, 23, 6), (0, 0, 1.0), 26), "far": ((0, -34, 6), (0, 0, 0), 26)},
 }
 for nm in names:
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -48,7 +48,7 @@ for nm in names:
         o = bpy.data.objects.new("s", l); sc.collection.objects.link(o)
         o.rotation_euler = V(d).to_track_quat("-Z", "Y").to_euler()
     sun((.5, .55, -.9), 3.2, (1, .87, .68)); sun((-.6, -.7, -.5), 1.5, (.75, .8, 1)); 
-    me = bpy.data.meshes.new("g"); z = 0 if nm in ("hero", "beetle", "brute") else (-1.0 if nm == "spitter" else -2.6)
+    me = bpy.data.meshes.new("g"); z = 0 if nm in ("hero", "beetle", "brute") else (-1.0 if nm == "spitter" else -3.0)
     me.from_pydata([(-60, -60, z), (60, -60, z), (60, 60, z), (-60, 60, z)], [], [(0, 1, 2, 3)])
     gm = bpy.data.materials.new("g"); gm.use_nodes = True
     next(n for n in gm.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (.62, .40, .25, 1)
