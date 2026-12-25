@@ -694,6 +694,34 @@ def spike(b, d, L, r, bend, tint=1.0):
     tube("bioDark", pts, [r, r * .93, r * .72, r * .42, .012], 9, 2, tint, wear=0)
 
 
+def hive_wall():
+    """One lane of the Swarm's barrier. Strands leave both sides at the same points, so three in a row grow into one wall."""
+    global rng
+    rng = random.Random(41)
+    W = 1.24
+    def strand(y0, pts, r):  # starts and ends at height y0 on the seams
+        return ([(-W, y0, 0)] + pts + [(W, y0, 0)], [r] + [r * k for k in (1.15, .95, 1.1)][:len(pts)] + [r])
+    flesh("bio", [
+        strand(.3, [(-.6, .2, .16), (0, .3, .1), (.6, .18, .18)], .3),
+        strand(1.12, [(-.72, 1.0, .2), (0, .62, .1), (.72, 1.0, .2)], .19),
+        strand(1.95, [(-.6, 2.1, .1), (0, 2.28, .04), (.6, 2.1, .1)], .21),
+        ([(-.98, 0, .25), (-.86, .7, .22), (-.78, 1.4, .24), (-.5, 2.1, .08)], [.3, .2, .17, .15]),
+        ([(.98, 0, .25), (.86, .7, .22), (.78, 1.4, .24), (.5, 2.1, .08)], [.3, .2, .17, .15]),
+        ([(-1.1, 2.0, 0), (-.8, 1.55, .22), (-.86, .9, .26), (-1.15, .4, .1)], [.1, .12, .11, .12]),
+        ([(1.1, 2.0, 0), (.8, 1.55, .22), (.86, .9, .26), (1.15, .4, .1)], [.1, .12, .11, .12]),
+        ([(-.6, .05, .62), (-.3, .3, .42), (0, .36, .36)], [.08, .15, .16]),
+        ([(.6, .05, .62), (.3, .3, .42), (0, .36, .36)], [.08, .15, .16]),
+    ], voxel=.05, tris=1900, smooth=4, clip=lambda c: (setattr(c, "y", max(0, c.y)), setattr(c, "z", min(.74, c.z))))
+    # dark membrane between the strands: no way through
+    flesh("bioDark", [], [((0, 1.15, -.12), (1.3, 1.12, .14))], voxel=.09, tris=260, smooth=2)
+    egg((0, 1.3, .16), (.56, .66, .36), sub=2)          # the heart: aim here
+    egg((-1.0, 1.55, .12), (.17, .2, .14), sub=1)
+    egg((1.02, .72, .14), (.15, .18, .13), sub=1)
+    for x, L, b in ((-.95, .75, -.2), (-.45, 1.0, -.12), (.08, 1.15, .1), (.55, .95, .14), (1.0, .7, .2)):
+        spike((x, 1.95, -.02), (x * .25, 1, .12), L, .17, (b, .05, .25))
+    done("hive_wall", True, .62, (0, 2.5))
+
+
 def orb():
     ico("orb", (0, 0, 0), (.21, .21, .21), 3)
     M = rot(.32, 0, .3)
@@ -816,6 +844,7 @@ beacon()
 hurdle()
 gate()
 pillar()
+hive_wall()
 orb()
 arch()
 finish_gate()

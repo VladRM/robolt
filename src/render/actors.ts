@@ -3,6 +3,7 @@ import { LANE_W } from '../contracts.ts';
 import type { Entity, Sim } from '../game/sim.ts';
 import { T } from '../game/tuning.ts';
 import { meshesOf, type Assets } from './assets.ts';
+import { build } from '../game/level.ts';
 import { contactShadow, patch, rim, softBlob } from './materials.ts';
 
 type Parts = Record<string, THREE.Object3D | undefined>;
@@ -14,7 +15,8 @@ const PARTS = ['body', 'head', 'snout', 'wingL', 'wingR', 'ring', 'tail', 'legL1
 const QUEEN = ['body', 'head', 'jaw', 'wingL', 'wingR', 'clawL', 'clawR', 'abdomen', 'muzzle', 'hornL', 'hornR', 'fingL', 'fingR', 'thumbL', 'thumbR'];
 const WHITE = new THREE.Color('#ffffff'), PINK_RIM = '#FF5FC0', TEAL_RIM = '#35E6E0', QUEEN_Y = 7, QUEEN_S = 1.3;
 /** contact patch [width, depth, opacity] */
-const CONTACT: Record<string, [number, number, number]> = { hurdle: [2.7, 1.3, 0.6], gate: [2.8, 1.2, 0.5], pillar: [3.0, 2.6, 0.72], beetle: [2.5, 2.0, 0.7], spitter: [1.5, 1.3, 0.42], brute: [2.9, 2.2, 0.75], shot: [1.3, 1.3, 0.4] };
+const CLOSED = build().closed;
+const CONTACT: Record<string, [number, number, number]> = { hurdle: [2.7, 1.3, 0.6], gate: [2.8, 1.2, 0.5], pillar: [3.0, 2.6, 0.72], hive_wall: [3.2, 2.2, 0.72], beetle: [2.5, 2.0, 0.7], spitter: [1.5, 1.3, 0.42], brute: [2.9, 2.2, 0.75], shot: [1.3, 1.3, 0.4] };
 const DEATH: Record<string, number> = { beetle: 0.6, spitter: 0.65, brute: 0.85 };
 const rot = (o: THREE.Object3D | undefined, x: number, y: number, z: number) => { if (o) o.rotation.set(x, y, z); };
 const materialsOf = (o: THREE.Object3D) => { const r = new Set<THREE.Material>(); o.traverse((m: any) => { if (m.isMesh) for (const x of [m.material].flat()) r.add(x); }); return r; };
@@ -26,6 +28,7 @@ export class Actors {
   private target: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private beams: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
   queen: THREE.Object3D; private qp: Record<string, THREE.Object3D | undefined> = {}; private qMats: { m: THREE.MeshStandardMaterial; c: THREE.Color; e: number; horn: boolean; base: THREE.Color }[] = []; private heat = { value: 0.3 }; private fire = 0; private wound = 0; muzzle = new THREE.Vector3();
   constructor(private scene: THREE.Scene, private track: THREE.Object3D, a: Assets) {
+    const barrier = a.props.get('hive_wall'); if (barrier) this.src.hive_wall = barrier;
     for (const k of ['hurdle', 'gate', 'pillar']) this.src[k] = a.props.get(k) ?? this.standIn(k);
     this.src.beetle = a.beetle; this.src.spitter = a.spitter; this.src.brute = a.brute; this.src.shot = this.makeShot(); this.src.battery = this.makeBattery();
     // each creature's GLB owns its materials, so the edge light is set once here and shared by every copy
@@ -70,7 +73,7 @@ export class Actors {
   }
   private get(e: Entity): View {
     let v = this.live.get(e.id); if (v) return v;
-    const key = e.kind;
+    const key = e.kind === 'pillar' && this.src.hive_wall && CLOSED.has(e.beat) ? 'hive_wall' : e.kind;
     v = this.pool[key]?.pop() ?? this.make(key);
     v.o.visible = true; v.o.rotation.set(0, 0, 0); v.o.scale.setScalar(1);
     for (const n in v.parts) { const p = v.parts[n]!; p.position.copy(v.base[n]); p.rotation.set(0, 0, 0); p.scale.setScalar(1); }

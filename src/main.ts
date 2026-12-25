@@ -76,7 +76,7 @@ async function boot() {
   const popAt = (kind: Parameters<typeof ui.popup>[0], text: string, p: THREE.Vector3) => { tmp.copy(p).project(stage.camera); ui.popup(kind, text, THREE.MathUtils.clamp(tmp.x * 0.5 + 0.5, 0.12, 0.88), THREE.MathUtils.clamp(0.5 - tmp.y * 0.5, 0.2, 0.75)); };
   const VIOLET = ['#7b3fe4', '#4a1fa0', '#ff3da5', '#a77bff'], STONE = ['#3b2f45', '#5a4866', '#ff5a1f'], GOLD = ['#ffd23f', '#fff3c0', '#ffb52e'], CYAN = ['#7df3ff', '#ffffff', '#2fa8ff'];
   const snd = (n: Sfx, o?: { step?: number; pan?: number; gain?: number }) => audio.sfx(n, o);
-  function explode(e: Entity, big = 1) { fx.impact(e.kind === 'shot' ? 'shot' : e.kind === 'beetle' || e.kind === 'spitter' ? 'bug' : 'machine', at(e, 0.8), big); }
+  function explode(e: Entity, big = 1) { fx.impact(e.kind === 'shot' ? 'shot' : e.kind === 'beetle' || e.kind === 'spitter' || (e.kind === 'pillar' && sim.level.closed.has(e.beat)) ? 'bug' : 'machine', at(e, 0.8), big); }
   function drain() {
     for (const ev of sim.events) switch (ev.type) {
       case 'orb': { const p = at(ev.e, 0); snd('orb', { step: Math.min(ev.streak, 14), pan: sim.lane * 0.25 }); fx.pickup(p); break; }

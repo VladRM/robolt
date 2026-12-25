@@ -76,7 +76,7 @@ export function expand(rows: string[], startBeat: number, out: Spawn[]): void {
 }
 
 export interface Built {
-  spawns: Spawn[]; bossBeat: number;
+  spawns: Spawn[]; bossBeat: number; /** Beats where walls close all three lanes: the Swarm's barrier, only the laser opens it. */ closed: Set<number>;
   sections: { name: string; music: MusicSection; bpm: number; beat: number; checkpoint: boolean }[];
 }
 export function build(sections = DEMO): Built {
@@ -91,6 +91,7 @@ export function build(sections = DEMO): Built {
     beat += rows.length;
   }
   spawns.sort((a, b) => a.beat - b.beat);
-  return { spawns, bossBeat: bossBeat === Infinity ? beat : beat - parseRows(sections.at(-1)!.rows).length, sections: meta };
+  const walls = spawns.filter(s => s.kind === 'pillar'), closed = new Set(walls.filter(s => walls.filter(o => o.beat === s.beat).length === 3).map(s => s.beat));
+  return { spawns, closed, bossBeat: bossBeat === Infinity ? beat : beat - parseRows(sections.at(-1)!.rows).length, sections: meta };
 }
 export const beatToDist = (b: number) => b * BEAT_LEN;
