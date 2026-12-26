@@ -49,7 +49,7 @@ async function boot() {
 
   // ───────── flow
   const learned: Record<string, number> = {};
-  function menu() { mode = 'menu'; menuT = 0; body?.stop(); body = null; bot = null; control = 'keys'; loadLevel(); sim.reset(); sim.events.length = 0; world.showFinish(null); audio.setMuffle(0); audio.setSection('menu'); world.reset(); setting(0, true); ui.showMenu(record(players.active)); }
+  function menu() { mode = 'menu'; menuT = 0; body?.stop(); body = null; bot = null; control = 'keys'; loadLevel(); sim.reset(); sim.events.length = 0; actors.update(sim, 0, 0); world.showFinish(null); audio.setMuffle(0); audio.setSection('menu'); world.reset(); setting(0, true); ui.showMenu(record(players.active)); }
   function start() {
     void audio.unlock(); loadLevel(); sim.tempo = TEMPO[players.active.difficulty]; sim.worth = POINTS[players.active.difficulty]; sim.reset(); world.reset(); sim.assist = control === 'camera' ? bodyAssist() : 0; swoop = mode === 'menu' || mode === 'calib' ? 0 : 0.55; mode = 'play'; showGate(); setting(0, true);
     audio.setMuffle(0); ui.showPlay(); ui.banner(tr('banner.start')); audio.sfx('count');
@@ -134,7 +134,7 @@ async function boot() {
       case 'clang': snd('clang'); fx.spark(at(ev.e, 1.2), ['#ffd98a', '#ffffff'], 14, 14); trauma = Math.max(trauma, 0.3); popAt('info', tr(control === 'camera' ? 'pop.clangBody' : 'pop.clangKeys'), at(ev.e, 3)); break;
       case 'bruteDie': { snd('bruteDie'); const p = at(ev.e, 1.4); fx.impact('machine', p, 2); trauma = 0.8; popAt('ultra', tr('pop.brute'), at(ev.e, 3)); const t = world.revive(sim.dist); if (t) { snd('revive'); fx.ring(t, '#22e3dc', 9, 0.9); fx.spark(t, ['#22e3dc', '#ffffff', '#ffc52e'], 40, 16, 0.2); setTimeout(() => popAt('info', tr('pop.turbine'), t), 650); } break; }
       case 'bossIn': snd('bossRoar'); trauma = 0.8; setTimeout(() => { if (sim.boss && sim.boss.state !== 'dying' && mode === 'play') ui.banner(tr(`banner.${sim.boss.kind}`), 'boss'); }, 1300); /* first she arrives, then her name */ break;
-      case 'bossHit': { snd('bossHit'); const p = actors.bossAt.clone(); p.z += 1.5; fx.impact('boss', p); trauma = 0.75; break; }
+      case 'bossHit': { snd('bossHit'); const p = actors.bossAt.clone(); p.z += sim.boss?.kind === 'hornet' ? 0.4 : 1.5; fx.impact('boss', p); trauma = 0.75; break; }
       case 'bossDie': { snd('bossDie'); const p = actors.bossAt.clone(); for (let i = 0; i < 4; i++) setTimeout(() => { fx.burst(p, [...VIOLET, ...GOLD], 34, 17, 0.7); fx.ring(p, i % 2 ? '#ffd23f' : '#ff7ad0', 12 + i * 4, 0.8); fx.spark(p, GOLD, 40, 30, 0.22); }, i * 260); trauma = 1; showGate(); stage.setMood('victory'); setTimeout(() => { if (mode === 'play' && sim.boss?.state === 'dying') ui.banner(tr('banner.beaten'), 'win'); }, sim.boss?.kind === 'queen' ? 3000 : 1500); /* let her fall first */ break; }
       case 'win': snd('win'); ui.banner(tr('banner.victory'), 'win'); for (let i = 0; i < 5; i++) setTimeout(() => fx.burst(V((i - 2) * 2, 3, -4), ['#ff4b3e', '#ffd23f', '#2fe6c8', '#fff3dc'], 26, 11, 0.24), i * 180); break;
     }
@@ -166,13 +166,13 @@ async function boot() {
     const scroll = inMenu ? vdt * 11 : Math.max(0, sim.dist - before), dist = inMenu ? 40 + (menuDist % 480) : sim.dist;
     // music
     if (!inMenu) { const S = sim.level.sections; let i = 0; while (i + 1 < S.length && sim.beat + 1.4 >= S[i + 1].beat) i++; const m = sim.phase === 'won' || sim.boss?.state === 'dying' ? 'win' : S[i].music; if (m !== sentSection) audio.setSection(m); sentSection = m; } else sentSection = 'menu';
-    audio.sync(sim.beat, inMenu ? 112 : sim.bpm * sim.rate, !paused && mode !== 'loading');
+    audio.sync(sim.beat, inMenu ? 112 : sim.bpm * sim.rate, !paused && mode !== 'loading', inMenu ? undefined : sim.boss?.phase);
     // world
     const speed = inMenu ? 11 : sim.speed; world.update(dist, time, vdt);
     bend.value.set(inMenu ? 0 : Math.sin(sim.world * 0.045) * 0.00042, 0.00055);
     // in the menu he runs at the queen, and every now and then turns round to wave us along
     { const c = (menuT + 7.5) % 10, s = (a: number) => THREE.MathUtils.smoothstep(c, a, a + 0.6); hero.greet = inMenu ? s(0) * (1 - s(3)) : 0; }
-    hero.update(vdt || 1e-4, sim, time, speed, inMenu); { const turned = inMenu ? hero.greet : ease(win) * (mode === 'results' || sim.phase === 'won' ? 1 : 0), a = turned * (Math.PI + 0.35); pivot.rotation.y = a; pivot.position.set(sim.x * (1 - Math.cos(a)), 0, sim.x * Math.sin(a)); } if (!inMenu) actors.update(sim, vdt, time); actors.queen.visible &&= !inMenu;
+    hero.update(vdt || 1e-4, sim, time, speed, inMenu); { const turned = inMenu ? hero.greet : ease(win) * (mode === 'results' || sim.phase === 'won' ? 1 : 0), a = turned * (Math.PI + 0.35); pivot.rotation.y = a; pivot.position.set(sim.x * (1 - Math.cos(a)), 0, sim.x * Math.sin(a)); } if (!inMenu) actors.update(sim, vdt, time);
     if (sim.sliding && !paused && Math.random() < dt * 40) fx.spark(V(sim.x, 0.1, 0.4), ['#ffb52e', '#ff7a2e'], 2, 6, 0.08, 2, -5);
     beam.update(sim, time, !inMenu); if (sim.beaming && !paused) { trauma = Math.max(trauma, 0.36); if (Math.random() < dt * 60) fx.spark(V(sim.x, sim.y + 1, -2), ['#7df3ff', '#ffd98a'], 2, 9, 0.1, 2, 20); }
     const tb = sim.beaming && !inMenu ? 0.55 : 0; stage.rush += (tb - stage.rush) * (1 - Math.exp(-dt * 6)); hurtFx = Math.max(0, hurtFx - dt * 2.4); stage.hurt = Math.max(hurtFx, sim.phase === 'dead' ? 0.9 : 0);

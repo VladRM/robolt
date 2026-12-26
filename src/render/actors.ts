@@ -5,12 +5,13 @@ import type { Entity, Sim } from '../game/sim.ts';
 import { T } from '../game/tuning.ts';
 import { meshesOf, type Assets } from './assets.ts';
 import { acidTime, boil, BUBBLES, makeAcid } from './acid.ts';
+import { Guard } from './guard.ts';
 import { Hornet } from './hornet.ts';
 import { limbs, type Limb } from './limb.ts';
 import { Queen } from './queen.ts';
 import { AirLane, airborne, airTime, CargoMarks, makeCargo, makeLift } from './port.ts';
 import { contactShadow, patch, rim, softBlob } from './materials.ts';
-import { Weaver } from './weaver.ts';
+import { SweepMark, Weaver } from './weaver.ts';
 
 type Parts = Record<string, THREE.Object3D | undefined>;
 interface View { o: THREE.Object3D; key: string; parts: Parts; base: Record<string, THREE.Vector3>; shadow: THREE.Object3D | null; stamp: number; legs: Limb[] }
@@ -33,12 +34,15 @@ export class Actors {
   private live = new Map<number, View>(); private ghosts: Ghost[] = []; private spare: Ghost[] = []; private frame = 0; private pool: Record<string, View[]> = {}; private src: Record<string, THREE.Object3D> = {}; private patches: Record<string, THREE.Mesh> = {};
   private orbs: THREE.InstancedMesh[] = []; private orbGlow: THREE.InstancedMesh; private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(); private s = new THREE.Vector3(); private p = new THREE.Vector3();
   private target: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private beams: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[] = [];
-  /** Holds whichever boss this level has. */ queen = new THREE.Group(); /** Where the boss's face is drawn right now: effects belong here. */ readonly bossAt = new THREE.Vector3(0, BOSS_Y, -T.bossRel); private bossY = BOSS_Y;
+  /** Holds whichever boss this level has. */ private bosses = new THREE.Group(); /** Where the boss's face is drawn right now: effects belong here. */ readonly bossAt = new THREE.Vector3(0, BOSS_Y, -T.bossRel); private bossY = BOSS_Y;
   private marks: { o: THREE.Group; ring: THREE.MeshBasicMaterial; fill: THREE.MeshBasicMaterial }[] = []; private mi = 0; private lane!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private laneK = 0;
   private hornet: Hornet; private air: AirLane; private cargoMarks: CargoMarks;
   private theme: ThemeId = 'city'; private life: { m: THREE.MeshStandardMaterial; e: number }[] = [];
   private weaver: Weaver;
-  private monarch: Queen; private fire = 0; muzzle = new THREE.Vector3();
+  private guard: Guard;
+  private preview = new THREE.Group();
+  private previewMark: SweepMark;
+  private monarch?: Queen; private fire = 0; muzzle = new THREE.Vector3();
   constructor(private scene: THREE.Scene, private track: THREE.Object3D, a: Assets) {
     for (const k of ['hive_wall', 'web_wall', 'web_pillar', 'crate_stack']) { const o = a.props.get(k); if (o) this.src[k] = o; }
     for (let i = 0; i < 4; i++) this.src['acid' + i] = makeAcid(i);
@@ -61,7 +65,31 @@ export class Actors {
       (fill.material as THREE.MeshBasicMaterial).map = softBlob(); o.add(ring, fill); o.position.y = 0.04; o.visible = false; ring.renderOrder = fill.renderOrder = 2; scene.add(o); this.marks.push({ o, ring: ring.material as THREE.MeshBasicMaterial, fill: fill.material as THREE.MeshBasicMaterial });
     }
     this.lane = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1, 1, 24).rotateX(-Math.PI / 2).translate(0, 0, -0.5), new THREE.MeshBasicMaterial({ color: '#b8388a', transparent: true, depthWrite: false })); this.lane.frustumCulled = false; this.lane.visible = false; scene.add(this.lane);
-    this.queen.visible = false; scene.add(this.queen); this.queen.add(a.queen, a.weaver); this.monarch = new Queen(a.queen, this.queen); this.weaver = new Weaver(a.weaver, this.queen); this.hornet = new Hornet(a.hornet); this.queen.add(a.hornet); this.air = new AirLane(scene); this.cargoMarks = new CargoMarks(this.track);
+    this.bosses.visible = false;
+    scene.add(this.bosses);
+    this.bosses.add(a.weaver, a.guard, a.hornet);
+    this.guard = new Guard(a.guard, this.bosses);
+    this.weaver = new Weaver(a.weaver, this.bosses);
+    this.hornet = new Hornet(a.hornet);
+    if (a.queen) {
+      this.bosses.add(a.queen);
+      this.monarch = new Queen(a.queen, this.bosses);
+    }
+    this.air = new AirLane(scene);
+    this.cargoMarks = new CargoMarks(this.track);
+    // Frame the last low arch with the same forelegs and duck cue as the Weaver's sweep.
+    this.previewMark = new SweepMark(scene);
+    const silk = new THREE.MeshStandardMaterial({ color: '#dad0e6', emissive: '#8e84b0', emissiveIntensity: 0.45 });
+    for (const side of ['L', 'R']) {
+      const leg = a.weaver.getObjectByName('leg' + side + '1')!.clone();
+      leg.position.set(side === 'L' ? -5.25 : 5.25, 3.05, -2.35);
+      const thread = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.14, 14, 8), silk);
+      thread.position.copy(leg.position);
+      thread.position.y += 7;
+      this.preview.add(leg, thread);
+    }
+    this.preview.visible = false;
+    scene.add(this.preview);
     for (const k of Object.keys(this.src)) { const v = this.make(k); v.o.visible = false; if (v.shadow) v.shadow.visible = false; (this.pool[k] ??= []).push(v); } // one of each up front: shaders compile before play starts
   }
   /** Rough shape with the right footprint, only seen if a model file lacks this obstacle. */
@@ -218,6 +246,8 @@ export class Actors {
   }
   update(sim: Sim, dt: number, time: number) {
     this.mi = 0; airTime(time); this.cargoMarks.begin(); { const p = 0.82 + 0.3 * Math.sin(time * 2.6); for (const x of this.life) x.m.emissiveIntensity = x.e * p; }
+    this.preview.visible = false;
+    this.previewMark.set(0, 0, time);
     acidTime(time); const stamp = ++this.frame; let n = 0, bi = 0, bossShot = 9; const boss = sim.boss, fight = boss?.state === 'fight'; const beatPulse = Math.pow(1 - (sim.world % 1), 3);
     for (const e of sim.entities) {
       if (e.state === 'dead') { const v = this.live.get(e.id); if (v && DEATH[e.kind] && e.deadBy !== 'got') this.die(e, v); continue; } const rel = e.d - sim.dist; if (rel > 118) continue;
@@ -232,6 +262,11 @@ export class Actors {
       const v = this.get(e, sim); v.stamp = stamp; const o = v.o, P = v.parts; o.position.set(e.x, e.y, -e.d);
       if (e.kind === 'acid') boil(P, time, e.beat + e.lane);
       else if (e.kind === 'maw') { // breathes from afar, then gapes and snaps as he comes under
+        if (e.claws) {
+          this.preview.visible = true;
+          this.preview.position.set(0, 0.18 * Math.sin(time * 3), -rel);
+          this.previewMark.set(rel - 0.65, 0.9 * smooth(24 - rel, 0, 9), time);
+        }
         const ph = time * 2.6 + e.beat + e.lane * 1.7, near = THREE.MathUtils.clamp(1 - (rel - 3) / 16, 0, 1), snap = Math.max(0, Math.sin(time * 13 + e.lane * 2)) ** 3 * near;
         if (P.jaw) { P.jaw.position.y = v.base.jaw.y + 0.06 + near * 0.08 - snap * 0.06; P.jaw.rotation.x = Math.sin(ph) * 0.05 - 0.04 - near * 0.14 + snap * 0.16; }
         rot(P.tendL, Math.sin(ph * 1.7) * 0.2, 0, Math.sin(ph * 1.3) * 0.22); rot(P.tendR, Math.sin(ph * 1.5 + 2) * 0.2, 0, Math.sin(ph * 1.2 + 1) * 0.22);
@@ -278,10 +313,28 @@ export class Actors {
     for (const i of this.orbs) { i.count = n; i.instanceMatrix.needsUpdate = true; } this.orbGlow.count = n; this.orbGlow.instanceMatrix.needsUpdate = true;
     for (const [id, v] of this.live) if (v.stamp !== stamp) { this.retire(v); this.live.delete(id); }
     this.cargoMarks.end(); this.playGhosts(dt, time); for (let i = this.mi; i < this.marks.length; i++) this.marks[i].o.visible = false;
-    this.queen.visible = !!boss; if (boss?.kind !== 'queen') { this.monarch.off(); this.monarch.o.visible = false; } this.weaver.visible = boss?.kind === 'weaver'; this.hornet.o.visible = boss?.kind === 'hornet'; if (boss?.kind !== 'hornet') { this.hornet.off(); if (boss?.kind !== 'queen') this.air.set(0, 0, 0, 0); }
-    if (boss?.kind === 'hornet') { this.bossY = this.hornet.HOME; this.fire = Math.max(0, this.fire - dt / 0.45); this.hornet.update(sim, time, bossShot, this.fire); this.muzzle.copy(this.hornet.muzzle); this.bossAt.copy(this.hornet.face); const L = boss.lunge, up = L?.air ? L : null; this.air.set(up ? up.lane * LANE_W : 0, up ? this.hornet.rel : 0, up ? 1 : 0, dt); this.roadLane(sim, this.hornet.rel, dt, time); }
-    else if (boss?.kind === 'weaver') { this.fire = Math.max(0, this.fire - dt / 0.45); this.weaver.update(sim, time, bossShot, this.fire); this.bossY = this.weaver.HOME; this.muzzle.copy(this.weaver.muzzle); this.bossAt.copy(this.weaver.face); this.roadLane(sim, this.weaver.rel, dt, time); } else this.lane.visible = false;
-    if (boss?.kind === 'queen') { const q = this.monarch, L = boss.lunge; this.fire = Math.max(0, this.fire - dt / 0.45); q.update(sim, time, bossShot, this.fire); this.bossY = q.HOME + 2.4; this.muzzle.copy(q.muzzle); this.bossAt.copy(q.target); this.air.set(L ? L.x : 0, L ? q.rel : 0, L ? 1 : 0, dt); }
+    this.bosses.visible = !!boss;
+    if (boss?.kind !== 'guard') this.guard.off();
+    if (this.monarch && boss?.kind !== 'queen') { this.monarch.off(); this.monarch.o.visible = false; }
+    this.weaver.visible = boss?.kind === 'weaver';
+    this.hornet.o.visible = boss?.kind === 'hornet';
+    if (!this.hornet.o.visible) this.hornet.off();
+    if (!boss) {
+      this.fire = this.laneK = 0;
+      this.lane.visible = false;
+      this.air.set(0, 0, 0, 0);
+    } else {
+      const actor = boss.kind === 'guard' ? this.guard : boss.kind === 'hornet' ? this.hornet
+        : boss.kind === 'weaver' ? this.weaver : this.monarch!;
+      this.fire = Math.max(0, this.fire - dt / 0.45);
+      actor.update(sim, time, bossShot, this.fire);
+      this.muzzle.copy(actor.muzzle);
+      this.bossY = actor.HOME + (actor === this.monarch ? 2.4 : 0);
+      this.bossAt.copy(actor instanceof Queen ? actor.target : actor.face);
+      const up = boss.lunge?.air ? boss.lunge : null;
+      this.air.set(up?.x ?? 0, actor.rel, up ? 1 : 0, dt);
+      this.roadLane(sim, actor.rel, dt, time);
+    }
 
     // timing ring: closes on the next thing you can punch or parry, white-hot exactly when to act
     let act = sim.phase === 'run' ? sim.threat(sim.lane, 34) : null;

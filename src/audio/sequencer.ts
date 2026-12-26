@@ -83,7 +83,7 @@ export class Sequencer {
     } else this.pending = s === this.section ? null : s;
   }
 
-  sync(beat: number, bpm: number, running: boolean): void {
+  sync(beat: number, bpm: number, running: boolean, bossPhase?: number): void {
     if (!running || !(bpm > 0) || !Number.isFinite(beat)) {
       this.stop();
       return;
@@ -104,11 +104,11 @@ export class Sequencer {
       const step = this.next++;
       // Steps missed by a hitch are dropped rather than played in a burst.
       if (when < now - 0.03) continue;
-      this.play(step, Math.max(now, when), d);
+      this.play(step, Math.max(now, when), d, bossPhase);
     }
   }
 
-  private play(step: number, t: number, d: number): void {
+  private play(step: number, t: number, d: number, bossPhase?: number): void {
     const epoch = this.epoch!;
     const s = ((step % STEPS_PER_BAR) + STEPS_PER_BAR) % STEPS_PER_BAR;
     const barNo = Math.floor(step / STEPS_PER_BAR);
@@ -123,10 +123,12 @@ export class Sequencer {
     const fresh = this.first;
     this.first = false;
     const bar = Math.max(0, barNo - this.startBar);
-    const trim = this.section === 'boss' ? this.score.boss[this.rages] : this.score.trim[this.section];
+    // The game restores the encounter phase on a checkpoint retry, including after a beat rewind.
+    const rage = this.section === 'boss' ? Math.min(bossPhase ?? this.rages, this.score.boss.length - 1) : 0;
+    const trim = this.section === 'boss' ? this.score.boss[rage] : this.score.trim[this.section];
     for (const n of epoch.nodes) n.gain.setValueAtTime(trim, t);
     this.score.play(this.g, epoch.lanes, {
-      section: this.section, bar, s, t, d, fly: step / STEPS_PER_BEAT < this.flyEnd, rage: this.rages, hush, fresh,
+      section: this.section, bar, s, t, d, fly: step / STEPS_PER_BEAT < this.flyEnd, rage, hush, fresh,
       pumpKick: (at) => {
         epoch.pump.gain.setTargetAtTime(0.4, at, 0.005);
         epoch.pump.gain.setTargetAtTime(1, at + 0.04, 0.07);

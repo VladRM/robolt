@@ -1,6 +1,6 @@
 /** The city's arrangement: turns (section, bar, 16th) into instrument calls. */
 import type { MusicSection } from '../contracts.ts';
-import { playHornet } from './boss.ts';
+import { playGuard } from './boss.ts';
 import * as I from './instruments.ts';
 import { chordAt, melodyAt, WIN_CADENCE_BARS } from './song.ts';
 import type { Out, Rig } from './synth.ts';
@@ -39,11 +39,11 @@ export const SECTION_TRIM: Record<MusicSection, number> = {
   menu: 1.6, intro: 0.75, run: 0.73, fight: 0.95, mix: 1, boss: 0.95, win: 0.85,
 };
 /** The boss section again, by phases lost. */
-export const CITY_BOSS = [1.03, 0.88];
+export const CITY_BOSS = [1, 0.92];
 
 export function playStep(rig: Rig, l: Lanes, st: Step): void {
   const { section: sec, bar, s, t, d } = st;
-  if (sec === 'boss') return playHornet(rig, l, st);
+  if (sec === 'boss') return playGuard(rig, l, st);
   const ch = chordAt(sec, bar);
   const calm = sec === 'win' && bar >= WIN_CADENCE_BARS;
   const cadence = sec === 'win' && !calm;

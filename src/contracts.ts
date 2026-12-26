@@ -34,7 +34,7 @@ export interface AudioEngine {
    * (restart / checkpoint) it drops what is scheduled and resumes from the new beat.
    * running=false pauses the music.
    */
-  sync(beat: number, bpm: number, running: boolean): void;
+  sync(beat: number, bpm: number, running: boolean, bossPhase?: number): void;
   /** Takes effect at the next bar line. */
   setSection(s: MusicSection): void;
   /** Which level's score to play; the menu and win music follow it too. Takes effect at once, only called while nothing plays or in the menu. */
@@ -59,7 +59,7 @@ export interface HudState {
   ultra: { charge: number; ready: boolean; active: boolean } | null;
   progress: number;       // 0..1 through the level
   checkpoints: number[];  // positions 0..1 on the progress bar
-  boss: { kind: 'queen' | 'weaver' | 'hornet'; hp: number; max: number; /** Where each phase ends, 0..1 of the bar. */ marks: number[] } | null;
+  boss: { kind: import('./game/level.ts').BossKind; hp: number; max: number; /** Where each phase ends, 0..1 of the bar. */ marks: number[] } | null;
 }
 export interface RunResult {
   won: boolean; score: number; best: number; newBest: boolean;

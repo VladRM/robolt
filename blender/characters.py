@@ -1,6 +1,6 @@
-"""ROBOLT characters: hero, beetle, spitter, queen -> public/models/*.glb
+"""ROBOLT characters: hero, beetle, spitter, queen, guard, brute -> public/models/*.glb
 
-    blender -b -P blender/characters.py [-- hero beetle spitter queen]
+    blender -b -P blender/characters.py [-- hero beetle spitter queen guard brute]
 
 Everything is built procedurally from a few surface tools (star-shaped superellipsoids, raised panels wrapped
 on them, lathes, tubes, puffed plates). Geometry is authored in world space, rest pose, then re-based on the
@@ -746,6 +746,38 @@ def dshell(front, side, back, gap=.016):
                  (side * .72, back * .85), (gap, back), (gap, back), (gap, back)], 48, 3)
 
 
+def royal_eye(s, sx, d):
+    """The angular socket and lens shared by the Queen's brood."""
+    lens = lambda k: poly([(-sx * .40 * k, -.17 * k), (-sx * .06 * k, .10 * k), (sx * .46 * k, .30 * k),
+                           (sx * .36 * k, -.02 * k), (sx * .02 * k, -.21 * k)], 32, 2)
+    return [panel(s, d, lens(1.42), .03, "ink", bev=.12, nr=2),
+            panel(s, d, lens(1.18), .07, "eye", bev=.18, nr=3, dome=.05),
+            panel(s, d, ell(.085, .20, 1.7, 20, -sx * .03, -.01, rot=-sx * 14), .135, "ink", bev=.3, nr=2, dome=.01),
+            panel(s, d, ell(.045, .045, 2, 12, -sx * .03 + .10, .10), .15, "soft", bev=.4, nr=1)]
+
+
+def royal_claw(r, wr):
+    """A broad hand with three hinged talons and a thumb, pivoted at the wrist."""
+    pc = wr + V((0, -.06, -.62))
+    at = lambda x, y, z: pc + V((x, y, z)) * 1.62
+    hs = Surf(pc, (.84, .70, .66), .9, .9)
+    claw = [paint(blob(hs, "hide", 8), [VI_D, VI, VI_L], lambda q: (q.z - wr.z + 1.15) / 1.1),
+            panel(hs, (0, .5, .8), ell(.70, .66, 2.6, 26), .08, "shell", (.62, .50, .74), bev=.16),
+            panel(hs, (0, .6, .8), ell(.27, .27, 2, 20), .13, "bioGlow", bev=.25, nr=2)]
+    r.pair("claw*", "shin*1", wr, claw, side=1)
+    fingers, tint = [], [VI, VI_L, MG, PK]
+    for a, b, c, d in (((-.20, -.20, .10), (-.74, -.46, .30), (-1.12, -.70, -.10), (-1.10, -.66, -.86)),
+                       ((.10, -.30, .06), (-.02, -.88, .24), (-.18, -1.16, -.26), (-.24, -1.04, -1.06)),
+                       ((.40, -.18, .02), (.72, -.72, .14), (.74, -1.00, -.34), (.60, -.94, -1.12))):
+        fingers += [htube([at(*a), at(*b), at(*c), at(*d)], [.36, .40, .29, .015], tint, n=12, seg=13),
+                    ball(at(*[u * .45 + v * .55 for u, v in zip(a, b)]), .43, "shell", 5, (.45, .30, .62))]
+    r.pair("fing*", "claw*", at(0, -.15, .10), fingers, side=1)
+    r.pair("thumb*", "claw*", at(-.25, .10, -.20), [
+        htube([at(-.22, .10, -.15), at(-.50, .46, -.42), at(-.40, .62, -.90), at(-.12, .50, -1.26)],
+              [.34, .35, .25, .015], tint, n=11, seg=11),
+        ball(at(-.36, .28, -.30), .39, "shell", 5, (.45, .30, .62))], side=1)
+
+
 # ---------------------------------------------------------------- BEETLE
 def beetle():
     """low, wide and cross: dome shell, two bull horns, glowing angry eyes that carry the read at 25 m"""
@@ -918,11 +950,7 @@ def queen():
             panel(hs, (0, -1, -1.42), ell(.44, .32, 2.2, 26), .045, "bioGlow", bev=.2, nr=3, dome=.02)]
     for sx in (1, -1):
         d = (sx * .50, -1, -.02)
-        lens = lambda k: poly([(-sx * .40 * k, -.17 * k), (-sx * .06 * k, .10 * k), (sx * .46 * k, .30 * k), (sx * .36 * k, -.02 * k), (sx * .02 * k, -.21 * k)], 32, 2)
-        head += [panel(hs, d, lens(1.42), .03, "ink", bev=.12, nr=2),
-                 panel(hs, d, lens(1.18), .07, "eye", bev=.18, nr=3, dome=.05),
-                 panel(hs, d, ell(.085, .20, 1.7, 20, -sx * .03, -.01, rot=-sx * 14), .135, "ink", bev=.3, nr=2, dome=.01),
-                 panel(hs, d, ell(.045, .045, 2, 12, -sx * .03 + .10, .10), .15, "soft", bev=.4, nr=1),
+        head += royal_eye(hs, sx, d) + [
                  # brow: one sweeping blade from the nose to beyond the temple
                  htube([hs.at(V((sx * .10, -1, .06)).normalized(), .10), hs.at(V((sx * .42, -1, .30)).normalized(), .15), hs.at(V((sx * .95, -1, .56)).normalized(), .12), V((sx * 1.82, -1.05, 2.85))],
                        [.12, .21, .20, .02], [VI_D, VI_D, VI, MG], n=12, seg=13),
@@ -1009,24 +1037,115 @@ def queen():
     fa.append(torus(wr - ax * .34, ax, .46, .13, "gold", n=26, m=8))
     r.pair("shin*1", "arm*1", el, fa, side=1)
     r.pair("toe*1", "shin*1", wr, None, side=1)
-    K = 1.62
-    pc = wr + V((0, -.06, -.62))
-    at = lambda x, y, z: pc + V((x, y, z)) * K
-    hs2 = Surf(pc, (.84, .70, .66), .9, .9)
-    claw = [paint(blob(hs2, "hide", 8), [VI_D, VI, VI_L], up_(-2.2, -1.1)),
-            panel(hs2, (0, .5, .8), ell(.70, .66, 2.6, 26), .08, "shell", (.62, .50, .74), bev=.16),
-            panel(hs2, (0, .6, .8), ell(.27, .27, 2, 20), .13, "bioGlow", bev=.25, nr=2)]
-    r.pair("claw*", "shin*1", wr, claw, side=1)
-    F, C = [], [VI, VI_L, MG, PK]
-    for a, b, c, d in (((-.20, -.20, .10), (-.74, -.46, .30), (-1.12, -.70, -.10), (-1.10, -.66, -.86)),
-                       ((.10, -.30, .06), (-.02, -.88, .24), (-.18, -1.16, -.26), (-.24, -1.04, -1.06)),
-                       ((.40, -.18, .02), (.72, -.72, .14), (.74, -1.00, -.34), (.60, -.94, -1.12))):
-        F += [htube([at(*a), at(*b), at(*c), at(*d)], [.36, .40, .29, .015], C, n=12, seg=13), ball(at(*[u * .45 + v * .55 for u, v in zip(a, b)]), .43, "shell", 5, (.45, .30, .62))]
-    r.pair("fing*", "claw*", at(0, -.15, .10), F, side=1)
-    r.pair("thumb*", "claw*", at(-.25, .10, -.20), [
-        htube([at(-.22, .10, -.15), at(-.50, .46, -.42), at(-.40, .62, -.90), at(-.12, .50, -1.26)], [.34, .35, .25, .015], C, n=11, seg=11),
-        ball(at(-.36, .28, -.30), .39, "shell", 5, (.45, .30, .62))], side=1)
+    royal_claw(r, wr)
     r.build(.85, ao_tint=(.40, .30, .46), grad=.85)
+
+
+# ---------------------------------------------------------------- GUARD
+def guard():
+    """City defender, built in world metres. Low shell, short braced limbs and a closed breastplate."""
+    r = Rig("guard", .64)
+    r.node("root", None, (0, 0, 0))
+    center = V((0, .15, 3.25))
+    r.node("body", "root", center)
+    dusk, plum, purple, edge = (tuple(lin(h)) for h in ("#261638", "#58316C", "#8135A9", "#B567D9"))
+    height = lambda lo, hi: (lambda q: (q.z - lo) / (hi - lo))
+    chest = Surf(center, (2.70, 1.95, 1.97), .68, .84, lambda p: (p.x * (1 + p.z * .16), p.y, p.z))
+    front = (0, -1, -.18)
+    bib = poly([(-.94, .64), (0, .86), (.94, .64), (.90, .10), (.65, -.55), (0, -.90), (-.65, -.55), (-.90, .10)], 36, 2)
+    coat = [paint(blob(chest, "hide", 12), [dusk, plum, purple], height(1.6, 5.2)),
+            paint(panel(chest, front, bib, .19, "hide", bev=.12, nr=4, dome=.12), [dusk, plum, purple], height(1.6, 5.2)),
+            paint(panel(chest, front, poly([(-.67, .48), (0, .64), (.67, .48), (.54, .12), (0, -.35), (-.54, .12)], 30, 2),
+                        .36, "hide", bev=.18, nr=4, dome=.06), [plum, purple, edge], height(2.4, 5.1))]
+    for sx in (-1, 1):
+        coat.append(htube([chest.at((sx * x, -1, z), .13) for x, z in ((.42, -.66), (.80, -.54), (1.32, -.18))],
+                          [.06, .12, .035], [purple, edge, plum], n=7, seg=7))
+    r.node("chest", "body", center, coat)
+
+    back = Surf((0, 1.55, 3.00), (2.64, 2.65, 1.68), .83, .91, lambda p: (p.x * (1 - p.y * .12), p.y, p.z))
+    carapace = [paint(blob(back, "hide", 11), [dusk, plum, purple], height(1.3, 4.7))]
+    for a, k in ((-.63, .87), (0, 1), (.57, .81)):
+        d = (0, a, 1)
+        carapace.append(paint(panel(back, d, ell(1.07 * k, .39 * k, 2.6, 32), .17, "hide", bev=.13, nr=3, dome=.06, up=Y),
+                               [plum, purple, edge], height(3.0, 4.9)))
+    r.node("carapace", "body", (0, 1.15, 3.1), carapace)
+
+    # The Queen's mask is compressed here into a blunt brow and heavy cheek plates.
+    h = Surf((0, -1.76, 4.75), (1.90, 1.18, 1.08), .70, .86, lambda p: (p.x * (1 + p.z * .19), p.y, p.z))
+    face = [paint(blob(h, "hide", 13), [plum, purple, edge], height(3.55, 5.9)),
+            panel(h, (0, -1, -.77), ell(.45, .26, 2.1, 26), .05, "ink", bev=.14, nr=3),
+            panel(h, (0, -1, -.77), ell(.31, .12, 2, 22), .092, "bioGlow", bev=.22, nr=2),
+            htube([h.at((0, -1, z), .025) for z in (-.18, .22, .72, 1.4)], [.16, .27, .35, .11],
+                  [purple, edge, purple], n=10, seg=9, sq=.65)]
+    for sx in (-1, 1):
+        face += royal_eye(h, sx, (sx * .52, -1, -.07))
+        face += [htube([h.at((sx * x, -1, z), .09) for x, z in ((.12, .07), (.42, .38), (.92, .63), (1.55, .50))],
+                       [.15, .26, .27, .10], [plum, purple, edge, purple], n=12, seg=11, sq=.65),
+                 htube([h.at((sx * 1.05, -.68, -.15), .06), (sx * 1.63, -2.63, 4.31), (sx * 1.33, -2.92, 3.89)],
+                       [.35, .37, .09], [plum, purple, edge], n=10, seg=8)]
+    r.node("head", "body", (0, -1.04, 4.38), face)
+    r.node("jaw", "head", (0, -1.77, 4.0), [
+        htube([(0, -1.58, 4.03), (0, -2.28, 3.88), (0, -2.78, 3.87), (0, -3.09, 3.98)],
+              [.36, .56, .48, .16], [dusk, plum, purple], n=12, seg=9, sq=.7),
+        htube([(-.61, -2.75, 4.04), (0, -2.98, 4.09), (.61, -2.75, 4.04)],
+              [.05, .095, .05], [purple, edge, purple], n=8, seg=7)])
+    r.node("muzzle", "head", (0, -3.2, 4.09))
+    r.node("face", "head", (0, -3.18, 4.65))
+
+    shoulder = V((2.26, -.21, 3.53))
+    for side, sx in (("L", 1), ("R", -1)):
+        # A sloping chip removes the upper corner of the dark shoulder before the fight.
+        chip = lambda p: (p.x, p.y, min(p.z, .98 - p.x * .46 + p.y * .28))
+        s = Surf((2.69, -.34, 3.98), (1.39, 1.29, 1.19), .76, .86, chip if sx < 0 else None)
+        d = (.44, -.62, 1)
+        wrap = lambda parts: parts if sx > 0 else mirror(parts)
+        pos = (sx * shoulder.x, shoulder.y, shoulder.z)
+        outline = poly([(-.91, -.68), (-.88, .47), (-.35, .86), (.14, .87), (.26, .57), (.44, .75),
+                        (.87, .43), (.90, -.45), (.24, -.77)], 38, 1) if sx < 0 else ell(.96, .85, 2.7, 38)
+        colors = [dusk, plum, tuple(lin("#937096"))] if sx < 0 else [plum, purple, edge]
+        parts = [paint(blob(s, "hide", 9), colors, height(2.9, 5.3)),
+                 paint(panel(s, d, outline, .24, "hide", bev=.14, nr=4, dome=.04), colors, height(3.2, 5.45))]
+        for i in range(2):
+            parts.append(panel(s, (.53 - i * .24, -1, .30), ell(.17, .043, 2.2, 18, rot=17), .045, "bioGlow", bev=.16, nr=2))
+        r.node("pauld" + side, "body", pos, wrap(parts))
+        if sx < 0:
+            path = [(1.02, -.55, .67), (.74, -.60, .8), (.66, -.88, .63), (.41, -.91, .71),
+                    (.24, -1, .54), (.06, -.93, .61), (-.17, -1, .45)]
+            branch = [path[3], (.56, -1, .38), (.74, -.94, .27)]
+            crack = [tube([s.at(q, .27) for q in p], widths, "bioGlow", n=8, seg=12, k=0)
+                     for p, widths in ((path, [.024, .053, .065, .077, .062, .046, .022]), (branch, [.050, .042, .015]))]
+            r.node("crack", "pauldR", pos, mirror(crack))
+
+    # Short two-bone arms: the wrists can reach the parapets, raise the talons, then slam the road.
+    el, wr = V((4.48, -.10, 4.05)), V((5.15, -2.14, 2.72))
+    r.pair("arm*1", "body", shoulder, [
+        htube([shoulder, shoulder.lerp(el, .47) + V((0, .23, .18)), el], [.50, .63, .52],
+              [dusk, plum, purple], n=12, seg=9)], side=1)
+    arm = Surf(el.lerp(wr, .32), (.83, 1.05, .76), .80, .83)
+    r.pair("shin*1", "arm*1", el, [
+        ball(el, .63, "shell", 7, DEEP),
+        htube([el, el.lerp(wr, .40), wr], [.53, .69, .47], [plum, purple, plum], n=12, seg=10),
+        paint(panel(arm, (.68, -.3, 1), ell(.89, .78, 2.3, 30), .11, "hide", bev=.15, nr=4),
+              [plum, purple, edge], height(3.0, 4.7)),
+        torus(wr.lerp(el, .17), el - wr, .46, .078, "shell", NIGHT, n=24, m=8)], side=1)
+    r.pair("toe*1", "shin*1", wr, None, side=1)
+    royal_claw(r, wr)
+
+    # Two rear pairs kick off and then settle on the outer edges of the road.
+    for i, (hip, knee, toe) in enumerate((((2.01, .90, 2.98), (4.38, 1.60, 2.50), (5.18, 1.13, .80)),
+                                           ((1.85, 2.44, 2.73), (3.83, 3.39, 2.18), (4.84, 3.54, .78))), 2):
+        hip, knee, toe = V(hip), V(knee), V(toe)
+        r.pair(f"leg*{i}", "body", hip, [
+            htube([hip, hip.lerp(knee, .58) + V((0, 0, .26)), knee], [.60, .66, .40],
+                  [dusk, plum, purple], n=11, seg=9)], side=1)
+        r.pair(f"shin*{i}", f"leg*{i}", knee, [
+            ball(knee, .51, "shell", 7, DEEP),
+            htube([knee, knee.lerp(toe, .53), toe, toe + V((.03, -.60, -.62))], [.42, .47, .32, .045],
+                  [purple, plum, plum, edge], n=10, seg=12),
+            htube([toe + V((.01, .05, .18)), toe + V((.39, -.36, -.26)), toe + V((.31, -.62, -.57))],
+                  [.23, .21, .03], [plum, purple, edge], n=8, seg=8)], side=1)
+        r.pair(f"toe*{i}", f"shin*{i}", toe, None, side=1)
+    r.build(.88, floor=True, ao_tint=(.51, .42, .52), grad=.88)
 
 
 # ---------------------------------------------------------------- BRUTE ("Colos", only the laser breaks it)
@@ -1121,7 +1240,7 @@ def brute():
     r.build(.38, floor=True, ao_tint=(.42, .32, .44))
 
 
-ALL = {"hero": hero, "beetle": beetle, "spitter": spitter, "queen": queen, "brute": brute}
+ALL = {"hero": hero, "beetle": beetle, "spitter": spitter, "queen": queen, "guard": guard, "brute": brute}
 if __name__ == "__main__":
     want = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else list(ALL)
     for k in want:

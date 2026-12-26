@@ -13,36 +13,55 @@ from weaver import Rig2, up_, diamond
 
 C.MATS.update({
     "wing": ("#E9D9EE", 0, .28, .10, .40),              # pale, see-through; vertex colours make the root warmer
+    "wingFrame": ("#FFFFFF", .12, .47, 0, 1),
     "bioGlow": ("#FF2EC0", 0, .3, .95, 1),
 })
 INK, PL_K, PL_D, PL, PL_L, IV_D, IV, IV_L, VEIN = (tuple(lin(h)) for h in (
     "#140A1C", "#2C1430", "#4C2350", "#6E3A6E", "#9A6494", "#B79C93", "#E8D6BF", "#FBF0DC", "#E3C6C4"))
 W1 = (1, 1, 1)
 AO = (.50, .34, .50)
+AMBER_D, AMBER, AMBER_L, WING_D, WING_L = (tuple(lin(h)) for h in (
+    "#B3693E", "#F5AE52", "#FFE2A3", "#442D59", "#CFB9DF"))
 
 
-def wing(o, ang, L, w, sweep=.10, lead=.055, vein=.024, cells=(.30, .52, .72)):
+def wing(o, ang, L, w, sweep=.10, lead=.055, vein=.024, cells=(.30, .52, .72), boss=False, torn=False):
     """leaf-shaped wing in the plane facing the road: root at o, `ang` degrees above the horizon, on the +X side"""
     o, a = V(o), math.radians(ang)
     ex, ey = V((math.cos(a), sweep, math.sin(a))).normalized(), V((-math.sin(a), 0, math.cos(a)))
-    out = poly([(0, .05 * w), (.18 * L, .34 * w), (.52 * L, .56 * w), (.84 * L, .56 * w), (.99 * L, .22 * w), (.97 * L, -.12 * w), (.74 * L, -.46 * w), (.40 * L, -.46 * w), (.12 * L, -.22 * w), (0, -.05 * w)], 44, 3)
+    if torn:
+        # A broken spar and two deep bites in the membrane leave a lopsided outline.
+        tips = [(.70, .52), (.57, .25), (.78, .35), (.72, .03), (.58, -.13), (.65, -.39)]
+    else:
+        tips = [(.84, .56), (.99, .22), (.97, -.12), (.74, -.46)]
+    bounds = [(0, .05), (.18, .34), (.52, .56), *tips, (.40, -.46), (.12, -.22), (0, -.05)]
+    out = poly([(x * L, y * w) for x, y in bounds], 44, 1 if torn else 3)
     at = lambda x, y: o + ex * x + ey * y
     m = plate(out, o, ex, ey, .012, "wing", bev=.06, puff=.006, nr=3)
-    paint(m, [(1, .62, .80), (.98, .86, .95), W1], lambda q: (q - o).dot(ex) / L)
+    membrane = [PL, WING_L, W1] if boss else [(1, .62, .80), (.98, .86, .95), W1]
+    paint(m, membrane, lambda q: (q - o).dot(ex) / L)
     top = lambda u: max((p.y for p in out if abs(p.x - u * L) < .05 * L), default=0)
     low = lambda u: min((p.y for p in out if abs(p.x - u * L) < .05 * L), default=0)
-    ln = lambda pts, r0, r1, seg=8: htube([at(*p) for p in pts], [r0, r1], [IV_D, VEIN], n=6, seg=seg, k=1)
+    mat = "wingFrame" if boss else "hide"
+    vein_col = [WING_D, PL_L] if boss else [IV_D, VEIN]
+    ln = lambda pts, r0, r1, seg=8: htube([at(*p) for p in pts], [r0, r1], vein_col, n=6, seg=seg, k=1, mat=mat)
     k = len(out)
     i0 = min(range(k), key=lambda i: (out[i].x, abs(out[i].y)))
     ring = [out[(i0 + j) % k] for j in range(k + 1)]
     if ring[k // 4].y < 0:
         ring.reverse()
     half = k // 2 + 1
-    r = [m, htube([at(p.x, p.y) for p in ring[:half + 1]], [lead * 1.5, lead, lead * .55], [PL, IV, VEIN], n=7, seg=22, k=0),
-         htube([at(p.x, p.y) for p in ring[half:]], [lead * .5, lead * .45], [VEIN, IV_D], n=6, seg=18, k=0)]
+    upper = [PL_K, WING_D, PL_D] if boss else [PL, IV, VEIN]
+    lower = [PL_L, WING_D] if boss else [VEIN, IV_D]
+    r = [m, htube([at(p.x, p.y) for p in ring[:half + 1]], [lead * 1.5, lead, lead * .55], upper, n=7, seg=26 if boss else 22, k=0, mat=mat),
+         htube([at(p.x, p.y) for p in ring[half:]], [lead * (.65 if boss else .5), lead * .45], lower, n=6, seg=23 if boss else 18, k=0, mat=mat)]
     # two long veins, then a honeycomb of short ones between them
-    A = [(0, 0), (.25 * L, .10 * w), (.55 * L, .20 * w), (.80 * L, .20 * w), (.93 * L, .30 * w)]
-    B = [(0, 0), (.22 * L, -.10 * w), (.50 * L, -.16 * w), (.76 * L, -.12 * w), (.95 * L, .04 * w)]
+    if torn:
+        A = [(0, 0), (.25 * L, .10 * w), (.53 * L, .20 * w), (.69 * L, .29 * w)]
+        B = [(0, 0), (.22 * L, -.10 * w), (.50 * L, -.16 * w), (.59 * L, -.31 * w)]
+        cells = (.26, .43)
+    else:
+        A = [(0, 0), (.25 * L, .10 * w), (.55 * L, .20 * w), (.80 * L, .20 * w), (.93 * L, .30 * w)]
+        B = [(0, 0), (.22 * L, -.10 * w), (.50 * L, -.16 * w), (.76 * L, -.12 * w), (.95 * L, .04 * w)]
     r += [ln(A, vein * 1.7, vein * .8, 12), ln(B, vein * 1.5, vein * .8, 12)]
     y = lambda P, u: next(p[1] + (q[1] - p[1]) * (u * L - p[0]) / (q[0] - p[0]) for p, q in zip(P, P[1:]) if p[0] <= u * L <= q[0] + 1e-6)
     for u in cells:
@@ -101,16 +120,13 @@ def wasp():
 
 # ---------------------------------------------------------------- THE HORNET
 def hornet():
-    """9.5 m across the wings. Origin = chest; crowned head above and in front, striped tail and sting hanging below."""
+    """9.5 m across the wings. Origin = chest; horned head above and in front, striped tail and sting hanging below."""
     r = Rig2("hornet", .66)
     r.node("root", None, (0, 0, 0))
     ts = Surf((0, .05, 0), (.98, .86, .92), .9, .9, lambda p: (p.x * (1 + .16 * p.z), p.y, p.z))
     body = [paint(blob(ts, "hide", 11), [PL_K, PL_D, PL], up_(-1.0, .9)),
             tube([(0, -.2, .5), (0, -.55, .95)], [.55, .50], "hide", PL_K, n=14, seg=4),
-            tube([(0, .1, -.6), (0, .28, -1.0)], [.42, .36], "hide", PL_K, n=12, seg=4),
-            # breastplate
-            paint(panel(ts, (0, -1, -.12), poly([(-.42, .34), (0, .44), (.42, .34), (.30, -.18), (0, -.52), (-.30, -.18)], 34, 2), .06, "hide", bev=.12, nr=2), [PL, PL_L], up_(-.7, .5)),
-            panel(ts, (0, -1, -.12), diamond(.10, .22), .12, "bioGlow", bev=.22, nr=2, dome=.04)]
+            tube([(0, .1, -.6), (0, .28, -1.0)], [.42, .36], "hide", PL_K, n=12, seg=4)]
     # fur collar
     nk = V((0, -.42, .60))
     n_ = V((0, -.62, .78)).normalized()
@@ -119,11 +135,31 @@ def hornet():
         t = 2 * PI * (i + .5) / 13
         e = fx * math.cos(t) + fy * math.sin(t)
         k = 1 + .16 * (i & 1)
-        body.append(htube([nk + e * .50, nk + e * .86 * k - n_ * .02, nk + e * 1.16 * k - n_ * .24], [.21, .23, .02], [IV_D, IV, IV_L], n=9, seg=6))
+        body.append(htube([nk + e * .50, nk + e * .84 * k - n_ * .02, nk + e * 1.07 * k - n_ * .24], [.18, .21, .02], [IV_D, IV, IV_L], n=9, seg=6))
     for sx in (1, -1):    # shoulders
         body += [ball((sx * .92, -.22, .22), .36, "hide", 6, PL_D), torus((sx * 1.12, -.30, .28), (1 * sx, -.25, .2), .255, .055, "gold", n=22, m=6),
                  ball((sx * .80, -.22, -.34), .27, "hide", 6, PL_D)]
     r.node("body", "root", (0, 0, 0), body)
+
+    # An amber thorax guard fractures down its centre, then loses the right-hand plate.
+    chest = (0, -1, -.27)
+    def armor(out):
+        return paint(panel(ts, chest, poly(out, 36, 1), .14, "hide", bev=.18, nr=2, dome=.025),
+                     [AMBER_D, AMBER, AMBER_L], up_(-.8, .26))
+    upper_l, upper_r = (-.53, .25), (.53, .25)
+    side_l, side_r = (-.43, -.17), (.43, -.17)
+    r.node("plateIntact", "body", (0, 0, 0), [
+        armor([upper_l, (0, .44), upper_r, side_r, (0, -.58), side_l]),
+        panel(ts, chest, diamond(.12, .20), .19, "ink", bev=.18, nr=2)])
+    r.node("plateLeft", "body", (0, 0, 0), [
+        armor([upper_l, (-.06, .42), (-.13, .22), (.01, .09), (-.14, -.13), (-.10, -.35), (0, -.58), side_l])])
+    r.node("plateRight", "body", (0, 0, 0), [
+        armor([(.03, .41), upper_r, side_r, (.11, -.50), (-.01, -.33), (-.02, -.14), (.14, .11), (-.02, .25)])])
+    r.node("plateUnder", "body", (0, 0, 0), [
+        panel(ts, chest, poly([(-.48, .24), (0, .35), (.48, .24), (.37, -.18), (0, -.50), (-.37, -.18)], 32, 1), .038,
+              "ink", bev=.14, nr=2),
+        *[panel(ts, chest, ell(.20 - .038 * i, .038, 2, 20, .14 - .038 * i, .11 - .14 * i, rot=-18), .080,
+                "bioGlow", bev=.20, nr=2) for i in range(3)]])
 
     hc = V((0, -1.12, 1.30))
     hs = Surf(hc, (1.0, .84, .92), .9, .9, lambda p: (p.x * (1 + .30 * p.z if p.z > 0 else 1 + .52 * p.z), p.y - (.16 * p.z * p.z if p.z < 0 else 0), p.z * (1.22 if p.z < 0 else 1)))
@@ -156,7 +192,7 @@ def hornet():
     # tail: three rings that bend, then the sting
     def seg(c, rr, stripes, tilt=(0, 0, 1)):
         s = Surf(c, rr, .94, .94)
-        return [paint(blob(s, "hide", 10), [PL_K, PL_D, PL], up_(c[2] - rr[2], c[2] + rr[2] * 1.2))] + [band(s, a, b, .045, "hide", IV, 40, V(tilt)) for a, b in stripes]
+        return [paint(blob(s, "hide", 10), [PL_K, PL_D, PL], up_(c[2] - rr[2], c[2] + rr[2] * 1.2))] + [band(s, a, b, .045, "hide", AMBER_L, 40, V(tilt)) for a, b in stripes]
     r.node("abd1", "body", (0, .28, -.86), seg((0, .36, -1.42), (.90, .84, .66), ((-2, 26), (-62, -34))))
     r.node("abd2", "abd1", (0, .40, -1.78), seg((0, .42, -2.14), (.80, .74, .54), ((-26, 8),)))
     r.node("abd3", "abd2", (0, .42, -2.44), seg((0, .42, -2.70), (.60, .56, .44), ((-20, 16),)))
@@ -168,8 +204,11 @@ def hornet():
     r.node("spit", "sting", m, [ball(m, .34, "bioGlow", 7)])      # grows while she charges
 
     a, b = V((.52, .52, .55)), V((.56, .58, .22))
-    r.pair("wing*1", "body", a, wing(a, 25, 4.55, 1.95, .10), side=1)
-    r.pair("wing*2", "body", b, wing(b, -5, 3.45, 1.30, .14, .048, .021, (.36, .62)), side=1)
+    for i, pivot, shape in ((1, a, (25, 4.55, 1.95, .10, .106, .036)),
+                            (2, b, (-5, 3.45, 1.30, .14, .080, .032, (.36, .62)))):
+        r.pair(f"wing*{i}", "body", pivot, side=1)
+        r.pair(f"wing*{i}Intact", f"wing*{i}", pivot, wing(pivot, *shape, boss=True), side=1)
+        r.node(f"wingR{i}Torn", f"wingR{i}", (-pivot.x, pivot.y, pivot.z), mirror(wing(pivot, *shape, boss=True, torn=True)))
 
     def limb(i, h, k, t, claw, r0):
         h, k, t = V(h), V(k), V(t)

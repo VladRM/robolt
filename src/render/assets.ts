@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { LEVELS, type Level } from '../game/level.ts';
 import { rim, roadPlate } from './materials.ts';
 
-export interface Assets { props: Map<string, THREE.Object3D>; hero: THREE.Object3D; beetle: THREE.Object3D; spitter: THREE.Object3D; queen: THREE.Object3D; brute: THREE.Object3D; hopper: THREE.Object3D; cocoon: THREE.Object3D; weaver: THREE.Object3D; wasp: THREE.Object3D; hornet: THREE.Object3D }
+export interface Assets { props: Map<string, THREE.Object3D>; hero: THREE.Object3D; beetle: THREE.Object3D; spitter: THREE.Object3D; queen?: THREE.Object3D; brute: THREE.Object3D; hopper: THREE.Object3D; cocoon: THREE.Object3D; weaver: THREE.Object3D; wasp: THREE.Object3D; hornet: THREE.Object3D; guard: THREE.Object3D }
 export async function loadAssets(onProgress: (f: number) => void): Promise<Assets> {
-  const loader = new GLTFLoader(); let done = 0; const names = ['play', 'city', 'city_lo', 'hero', 'beetle', 'spitter', 'queen', 'brute', 'ruins', 'ruins_lo', 'hopper', 'cocoon', 'weaver', 'port', 'port_lo', 'wasp', 'hornet'];
+  const loader = new GLTFLoader(); let done = 0; const names = ['play', 'city', 'city_lo', 'hero', 'beetle', 'spitter', 'brute', 'ruins', 'ruins_lo', 'hopper', 'cocoon', 'weaver', 'port', 'port_lo', 'wasp', 'hornet', 'guard'];
+  // Keep the Queen's encounter available without downloading her rig before her chapter exists.
+  if (LEVELS.some((level: Level) => level.finale.kind === 'queen')) names.push('queen');
   const get = async (n: string) => { const g = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${n}.glb`); onProgress(++done / names.length); return g.scene; };
-  const [play, city, cityLo, hero, beetle, spitter, queen, brute, ruins, ruinsLo, hopper, cocoon, weaver, port, portLo, wasp, hornet] = await Promise.all(names.map(get));
+  const [play, city, cityLo, hero, beetle, spitter, brute, ruins, ruinsLo, hopper, cocoon, weaver, port, portLo, wasp, hornet, guard, queen] = await Promise.all(names.map(get));
   const props = new Map<string, THREE.Object3D>(), shared = new Map<string, THREE.Material>();
   for (const src of [play, city, cityLo, ruins, ruinsLo, port, portLo]) for (const c of [...src.children]) { c.removeFromParent(); c.updateMatrixWorld(true); props.set(c.name, c); }
   for (const p of props.values()) p.traverse((o: any) => {
@@ -15,8 +18,8 @@ export async function loadAssets(onProgress: (f: number) => void): Promise<Asset
     const m = o.material as THREE.MeshStandardMaterial, k = m.name + (m.vertexColors ? '' : '-'); if (!shared.has(k)) shared.set(k, m); o.material = shared.get(k)!;
   });
   for (const m of shared.values()) tune(m as THREE.MeshStandardMaterial);
-  for (const r of [hero, beetle, spitter, queen, brute, hopper, cocoon, weaver, wasp, hornet]) r.traverse((o: any) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
-  return { props, hero, beetle, spitter, queen, brute, hopper, cocoon, weaver, wasp, hornet };
+  for (const r of [hero, beetle, spitter, queen, brute, hopper, cocoon, weaver, wasp, hornet, guard]) r?.traverse((o: any) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+  return { props, hero, beetle, spitter, queen, brute, hopper, cocoon, weaver, wasp, hornet, guard };
 }
 /** Scenery light is softer than anything you must react to: enemies, shots and coins keep their full glow. */
 const CALM: Record<string, THREE.Color> = { glowT: new THREE.Color('#4a9a9c'), bioGlow: new THREE.Color('#94507f') };

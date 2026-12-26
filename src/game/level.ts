@@ -2,7 +2,7 @@ import { BEAT_LEN, type Lane, type MusicSection, type Song } from '../contracts.
 import { T } from './tuning.ts';
 
 export type Kind = 'orb' | 'battery' | 'acid' | 'maw' | 'pillar' | 'beetle' | 'spitter' | 'shot' | 'brute' | 'hopper' | 'cocoon' | 'lunge' | 'lift' | 'cargo' | 'wasp' | 'wave' | 'sweep' | 'ray';
-export interface Spawn { kind: Kind; lane: Lane; beat: number; y?: number; /** Hopper, cargo: the lane it waits in. */ from?: Lane; /** Up where the hero flies: nothing to him while he runs below. */ air?: boolean; /** Lunge: follows the hero's lane until the last moment. */ seek?: boolean }
+export interface Spawn { kind: Kind; lane: Lane; beat: number; y?: number; /** Hopper, cargo: the lane it waits in. */ from?: Lane; /** Up where the hero flies: nothing to him while he runs below. */ air?: boolean; /** Lunge: follows the hero's lane until the last moment. */ seek?: boolean; /** A maw held by the Weaver before her sweep. */ claws?: boolean }
 /** Light, sky and particles of a stretch. */
 export type Mood = 'city' | 'siege' | 'hive' | 'moon' | 'silk' | 'lair' | 'harbor' | 'storm' | 'eye';
 export interface Section { name: string; music: MusicSection; mood: Mood; bpm: number; checkpoint?: boolean; rows: string }
@@ -10,13 +10,13 @@ export interface Section { name: string; music: MusicSection; mood: Mood; bpm: n
 /**
  * One row = one beat, three characters = left / middle / right lane.
  *  .  nothing        o  two orbs            P  pillar (go around)
- *  h  acid pool (jump)  H  the same + orb arc   g  maw (slide under)  G  the same + low orbs
+ *  h  acid pool (jump)  H  the same + orb arc   g  maw (slide under)  G  the same + low orbs, K adds Weaver claws
  *  b  beetle (punch) s  spitter whose shot ARRIVES on this beat   T  energy cell: Raza ready at once
  *  j  hopper: waits in the next lane and leaps into this one about 2 beats before it arrives (then punch or stomp)
  *  c  cocoon with a robot inside: punch to free it; harmless if you miss it
  * Only in boss loops:
  *  w  the boss dives down this lane herself (punch her, or get out of the way); W in the air follows the hero's lane
- *  v  shock wave over all lanes, vvv (jump)   x  she sweeps the whole road, xxx (slide)
+ *  v  shock wave over all lanes, vvv (jump), V includes the teaching arc   x  she sweeps the whole road, xxx (slide)
  *  r  her ray burns down this lane for T.rayTime beats (leave the lane)
  *  u  fan: throws the hero up, he flies for T.flyBeats beats over everything on the road
  *  m  cargo on a crane: hangs in the next lane and slides into this one well before it arrives (go around)
@@ -42,12 +42,12 @@ const CITY: Section[] = [
   { name: 'Raza', music: 'mix', mood: 'siege', bpm: 128, checkpoint: true, rows: `
     ... ... .o. .o. | TTT ... ... ... | ... PBP ... ... | .o. hHh ... .o. | .o. PbP ... .o. | TTT ... ... ...
     PPP ... .o. .o. | TTT ... ... ... | PBP ... .o. .o. | .o. ... ... ... ` },
-  // Every kind of trouble in turn, but one at a time: about 4 beats between answers, like the queen's loop.
+  // Every kind of trouble in turn, but one at a time: about 4 beats between answers, like the Guard's loop.
   { name: 'Furtuna', music: 'mix', mood: 'siege', bpm: 130, checkpoint: true, rows: `
     ... ... .o. .o. | hHh ... ... .o. | PbP ... .o. .o. | .o. gGg ... ... | .o. PsP ... .o. | .o. HPP ... ...
     o.. bPP ... .o. | .o. PbP ... ... | .o. hHh ... ..o | ..o PB. ... ..o | .o. .s. ... .o. | .o. gGg ... ...
     .o. .o. ... ... ` },
-  { name: 'Viespea', music: 'boss', mood: 'hive', bpm: 132, checkpoint: true, rows: `
+  { name: 'Straja', music: 'boss', mood: 'hive', bpm: 132, checkpoint: true, rows: `
     ... ... ... ... | ... ... ... ... ` },
 ];
 
@@ -57,15 +57,14 @@ const CITY: Section[] = [
  * 3 to 4 beats between things that need an answer.
  */
 export interface Phase { hp: number; loop: string[]; /** Only a punch counts: the last blow. */ punch?: boolean }
-/** The Hornet, a scout: shots first, then she dives at him herself. */
-const HORNET: Phase[] = [
+/** First reflect her shots, then read the low crest like the City's acid jumps. */
+const GUARD: Phase[] = [
   { hp: 3, loop: [
     `... .s. ... ... | .o. .o. PbP ... | ... .o. hHh ... | .o. ... .s. ...`,
     `... .o. gGg ... | .o. ... PsP ... | ... TTT ... ... | ... PBP ... .o.`] },
   { hp: 5, loop: [
-    `... .s. ... ... | .o. ... .w. ... | ... .o. hHh ... | .o. ... PsP ...`,
-    `... .o. w.. ... | .o. ... gGg ... | .o. ... .s. ... | .o. .o. .b. ...`,
-    `... TTT ... ... | ... PBP ... .o. | .o. ... ..w ... | .o. .o. ... ...`] },
+    `... .s. ... ... | ... vVv ... ... | .o. PsP ... ... | .o. gGg ... ...`,
+    `... TTT ... ... | ... PBP ... ... | .o. PsP ... ... | .o. vvv ... ...`] },
 ];
 
 /** The Weaver's nest. New here: hoppers that change lanes, robots to free from cocoons, and a boss who comes down to fight. */
@@ -85,7 +84,7 @@ const RUINS: Section[] = [
     ... ... .o. .o. | TTT ... ... ... | PPP ... ccc ... | .o. .j. ... .o. | .o. hHh ... ... | .c. ... .o. TTT
     ... ... PBP ... | .o. .o. PsP ... | ... c.. ... ... ` },
   { name: 'Cuibul', music: 'mix', mood: 'silk', bpm: 128, checkpoint: true, rows: `
-    ... ... .o. .o. | .jP ... ... .o. | .o. PcP ... ... | gGg ... ... .o. | .s. ... ... .j. | ... ... hHh ...
+    ... ... .o. .o. | .jP ... ... .o. | .o. PcP ... ... | gKg ... ... .o. | .s. ... ... .j. | ... ... hHh ...
     ..c ... .o. .bP | ... ... PsP ... | .o. .c. ... ... | .o. .o. ... ... ` },
   { name: 'Țesătoarea', music: 'boss', mood: 'lair', bpm: 128, checkpoint: true, rows: `
     ... ... ... ... | ... ... ... ... ` },
@@ -101,7 +100,7 @@ const WEAVER: Phase[] = [
     `... ..w ... ... | .o. .o. hHh ... | ... xxx ... .o. | .o. PsP ... ...`] },
 ];
 
-/** The sky harbour. New here: fans that make him fly, cargo that changes lanes, and the Queen, who has to be fought in the air as well. */
+/** The sky harbour. New here: fans that make him fly, cargo that changes lanes, and the Hornet, who has to be fought in the air as well. */
 const PORT: Section[] = [
   { name: 'Norii', music: 'intro', mood: 'harbor', bpm: 120, rows: `
     ... ... .o. .o. | .u. .../.o. .../.o. .../o.. | .../o.. ... ... .o. | .oP .o. Po. .o. | hHh ... .o. .o. | .u. .../.o. .../..o .../..o
@@ -120,12 +119,25 @@ const PORT: Section[] = [
     .../.o. ... ... .o. | PsP ... .o. TTT | ... ... PBP ... | .o. .o. ... ... ` },
   { name: 'Ochiul', music: 'mix', mood: 'storm', bpm: 128, checkpoint: true, rows: `
     ... ... .o. .o. | ggg ... ... .m. | ... .o. .o. PbP | ... .o. .s. ... | .o. .u. .../.o. b.b/.b. | hhh/..o .../..o ... ... | .o. Pm. ... ...
-    hHh ... .o. .s. | ... ... uuu .../.o. | PPP/.b. .../.b. .../.o. ... | ... .o. .o. ... ` },
-  { name: 'Regina', music: 'boss', mood: 'eye', bpm: 130, checkpoint: true, rows: `
+    hHh ... .o. .s. | ... ... uuu .../.o. | PPP/.o. .../.b. .../.o. ... | ... .o. .o. ... ` },
+  { name: 'Viespea', music: 'boss', mood: 'eye', bpm: 130, checkpoint: true, rows: `
     ... ... ... ... | ... ... ... ... ` },
 ];
+/** Follow the orb trail to intercept her, then punch through her tracking dive. */
+const HORNET: Phase[] = [
+  { hp: 5, loop: [
+    `... .s. ... ... | .o. .m. ... ... | .o. uuu .../.o. .../.o. | .../.w. .../.o. ... ...`,
+    `... PsP ... ... | .o. hHh ... ... | uuu .../.o. .../o.. .../w.. | .../o.. ... ... ...`] },
+  { hp: 7, loop: [
+    `... .s. ... ... | .o. uuu .../.o. .../.o. | .../.w. .../.o. ... ... | .m. ... ... ...`,
+    `... TTT ... ... | ... PPP ... ... | uuu .../.o. .../..o .../..w | .../..o ... ... ...`] },
+  { hp: 8, loop: [
+    `... .s. ... ... | .m. ... ... ... | uuu .../.o. .../.o. .../.W. | .../.o. ... ... ...`,
+    `... Pm. ... ... | hHh ... ... ... | uuu .../.o. .../.o. .../.W. | .../.o. ... ... ...`] },
+];
+
 /** The Queen, the end of the story: the road, then the sky, then everything at once, and one last punch. */
-const QUEEN: Phase[] = [
+export const QUEEN: Phase[] = [
   { hp: 5, loop: [
     `... .s. ... ... | .o. vvv ... .o. | ... PsP ... ... | .o. vvv ... ...`,
     `... TTT ... ... | ... PBP ... .o. | .o. .s. ... .o. | ... vvv ... ...`] },
@@ -138,7 +150,7 @@ const QUEEN: Phase[] = [
   { hp: 1, punch: true, loop: [`... ... ... uuu | .../.o. .../.o. .../.W. .../.o. | ... ... ... ...`] },
 ];
 
-export type BossKind = 'queen' | 'weaver' | 'hornet';
+export type BossKind = 'guard' | 'queen' | 'weaver' | 'hornet';
 /** How a level ends: a fight with a boss, or simply reaching the gate at the end of the road. */
 export type Finale = { kind: BossKind; phases: Phase[] } | { kind: 'gate' };
 export type ThemeId = 'city' | 'ruins' | 'port';
@@ -147,9 +159,9 @@ export interface Level { id: string; /** Scenery, see render/themes.ts. */ theme
 
 /** In playing order: finishing one, at any difficulty, opens the next. Ids are used in saved records, so never rename one. */
 export const LEVELS = [
-  { id: 'city', theme: 'city', song: 'city', sections: CITY, finale: { kind: 'hornet', phases: HORNET } },
+  { id: 'city', theme: 'city', song: 'city', sections: CITY, finale: { kind: 'guard', phases: GUARD } },
   { id: 'ruins', theme: 'ruins', song: 'ruins', sections: RUINS, finale: { kind: 'weaver', phases: WEAVER } },
-  { id: 'port', theme: 'port', song: 'port', sections: PORT, finale: { kind: 'queen', phases: QUEEN } },
+  { id: 'port', theme: 'port', song: 'port', sections: PORT, finale: { kind: 'hornet', phases: HORNET } },
 ] as const satisfies readonly Level[];
 export type LevelId = (typeof LEVELS)[number]['id'];
 export const LEVEL_IDS: readonly LevelId[] = LEVELS.map(l => l.id);
@@ -165,19 +177,19 @@ export function parseRows(rows: string): string[] {
 }
 export function expand(rows: string[], startBeat: number, out: Spawn[]): void {
   rows.forEach((row, i) => {
-    if (!/^[.oPhHgGbBsTjcwumvxr]{3}(\/[.obwW]{3})?$/.test(row)) throw new Error(`Bad level row "${row}" at ${i}`);
+    if (!/^[.oPhHgGbBsTjcwumvVxKr]{3}(\/[.obwW]{3})?$/.test(row)) throw new Error(`Bad level row "${row}" at ${i}`);
     const beat = startBeat + i;
     LANES.forEach((lane, k) => {
       const c = row[k];
       const add = (kind: Kind, b = beat, y?: number) => out.push({ kind, lane, beat: b, y });
       if (c === 'o') { add('orb', beat, 0.95); add('orb', beat + 0.5, 0.95); }
       else if (c === 'P') add('pillar');
-      else if (c === 'h' || c === 'H') {
-        add('acid');
-        if (c === 'H') for (const o of [-0.5, -0.25, 0, 0.25, 0.5]) add('orb', beat + o, 0.95 + T.jumpHeight * (1 - (o / 0.66) ** 2) * 0.86);
-      } else if (c === 'g' || c === 'G') {
-        add('maw');
-        if (c === 'G') for (const o of [-0.4, 0, 0.4]) add('orb', beat + o, 0.5);
+      else if ('hHvV'.includes(c)) {
+        add(c === 'v' || c === 'V' ? 'wave' : 'acid');
+        if (c === 'H' || c === 'V') for (const o of [-0.5, -0.25, 0, 0.25, 0.5]) add('orb', beat + o, 0.95 + T.jumpHeight * (1 - (o / 0.66) ** 2) * 0.86);
+      } else if ('gGK'.includes(c)) {
+        out.push({ kind: 'maw', lane, beat, claws: c === 'K' });
+        if (c !== 'g') for (const o of [-0.4, 0, 0.4]) add('orb', beat + o, 0.5);
       } else if (c === 'b') add('beetle');
       else if (c === 'B') add('brute');
       else if (c === 's') add('spitter');
@@ -189,7 +201,6 @@ export function expand(rows: string[], startBeat: number, out: Spawn[]): void {
       else if (c === 'u') { add('lift'); for (const o of [0.15, 0.35, 0.55]) out.push({ kind: 'orb', lane, beat: beat + o, y: 0.95 + flyY(o), air: true }); }
       else if (c === 'c') add('cocoon', beat, 1.2);
       else if (c === 'w') add('lunge');
-      else if (c === 'v') add('wave');
       else if (c === 'x') add('sweep');
       else if (c === 'r') add('ray');
       else if (c === 'T') add('battery', beat, 1.1);

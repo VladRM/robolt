@@ -80,7 +80,7 @@ export const MOODS: Record<'city' | 'siege' | 'hive' | 'victory' | 'moon' | 'sil
     cloud: '#93828f', mistLit: '#ab9ca8', mistDark: '#5a4e5e', sun: '#eadccf', sunI: 2.15, disc: 0, fill: '#b4bac8', fillI: 1.3, hemi: 0.92, env: 0.62,
     shadows: '#7a8094', lights: '#857f79', contrast: 0.22, halo: '#443a47', storm: 1,
   },
-  /** The Queen hovers inside the ring: the opening stays the palest thing in a dark sky. */
+  /** The Hornet hovers inside the ring: the opening stays the palest thing in a dark sky. */
   eye: {
     ...PORT, zenith: '#4a5d66', mid: '#728a8e', low: '#a59c98', horizon: '#c9b3a4', haze: '#6c616d', fogNear: 28, fogFar: 200,
     cloud: '#6a5f66', mistLit: '#83787f', mistDark: '#403a43', sun: '#eedccd', sunI: 2.1, disc: 0, fill: '#b2b8ca', fillI: 1.35, hemi: 0.92, env: 0.62,

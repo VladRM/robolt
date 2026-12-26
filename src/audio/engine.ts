@@ -71,10 +71,10 @@ function engine(make: () => BaseAudioContext, eager: boolean): AudioEngine {
         }
       }
     },
-    sync(beat, bpm, running) {
+    sync(beat, bpm, running, bossPhase) {
       if (bpm > 0) spb = 60 / bpm;
       const c = ready();
-      c?.seq.sync(beat, bpm, running);
+      c?.seq.sync(beat, bpm, running, bossPhase);
       c?.amb.sync(running);
     },
     setSection(s) {
@@ -99,9 +99,10 @@ function engine(make: () => BaseAudioContext, eager: boolean): AudioEngine {
     },
     sfx(name, opts = {}) {
       const c = ready();
-      if (!c || !volume) return;
+      if (!c) return;
       if (name === 'lift') c.seq.fly(FLY_BEATS);
       else if (name === 'rage') c.seq.rage();
+      if (!volume) return;
       const { ctx, sfx, verbSend, duck } = c.g;
       const now = ctx.currentTime;
       const sp = SFX[name];
@@ -141,7 +142,7 @@ function engine(make: () => BaseAudioContext, eager: boolean): AudioEngine {
         if (i >= 0) mine.splice(i, 1);
       };
       mine.push(voice);
-      playSfx(c.g, out, name, now, Math.max(0, Math.floor(opts.step ?? 0)), spb);
+      playSfx(c.g, out, name, now, Math.max(0, Math.floor(opts.step ?? 0)), spb, song);
 
       if (sp.duck < 1) {
         duck.gain.cancelScheduledValues(now);

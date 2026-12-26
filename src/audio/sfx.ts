@@ -1,5 +1,5 @@
 /** One-shot effects. Pitched ones stay in D major; noisy ones get a little random variation. */
-import type { Sfx } from '../contracts.ts';
+import type { Sfx, Song } from '../contracts.ts';
 import type { Graph } from './graph.ts';
 import { hz, noise, tone, type NoiseOpts, type Out, type ToneOpts } from './synth.ts';
 
@@ -77,7 +77,7 @@ const penta = (base: number, i: number): number => base + PENTA[i % 5] + 12 * Ma
 const capStep = (step: number, top: number): number => (step <= top ? step : top - 2 + ((step - top) % 3));
 
 /** Builds effect `name` into `out`, starting at t. `spb` = seconds per beat of the music. */
-export function playSfx(g: Graph, out: Out, name: Sfx, t: number, step: number, spb: number): void {
+export function playSfx(g: Graph, out: Out, name: Sfx, t: number, step: number, spb: number, song: Song): void {
   // ±3% on pitch/filter for the unpitched layers
   const v = 0.97 + Math.random() * 0.06;
   const T = (o: Omit<ToneOpts, 't'>, at = 0): void => tone(g, out, { ...o, t: t + at });
@@ -340,6 +340,17 @@ export function playSfx(g: Graph, out: Out, name: Sfx, t: number, step: number, 
       break;
     }
     case 'wave':
+      if (song === 'city') {
+        // Both claws hit together. Stone and shell crack up front, with grit following the crest.
+        thump(134, 32, 0.5, 1.15);
+        thump(215, 72, 0.18, 0.46);
+        crunch(2400, 0.3, 0.8);
+        sweep(3300, 1100, 0.12, 0.45, 2, 0.001);
+        const roll = 1.8 * spb;
+        N({ dur: roll, gain: 0.65, attack: roll * 0.34, rate: 0.45 * v, filter: { type: 'bandpass', freq: 210, to: 750, q: 0.9 } }, 0.06);
+        for (let i = 1; i < 4; i++) thump(100 + i * 7, 45, 0.2, 0.31, spb * i * 0.45);
+        break;
+      }
       // the blow, then the road itself comes rolling
       thump(150, 30, 0.45, 0.95);
       crunch(1900, 0.32, 0.7);

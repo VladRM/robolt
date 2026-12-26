@@ -6,7 +6,7 @@ characters here are ORIGINAL (no StarCraft terms or look-alikes). Audience: a ki
 **Fantasy.** Orașul roboților, a robot city on a frontier planet, is kept alive by round turquoise turbines like the
 ones on Bolt's back. The violet swarm (Roiul) and its queen (Regina) choke the turbines, and the city goes dark district
 by district. Bolt, a small stubborn robot-knight with huge fists and a turbine backpack, runs through it to stop them.
-The further you run, the more is lost.
+The further you run, the more is lost. The Guard blocks the city, the Weaver awaits in the ruins, and the Hornet leads a three-phase blockade in the harbour storm. The Queen is reserved for later.
 
 **Pillars**
 1. *Everything lands on the beat.* 1 beat = 8 world units = one road slab. Obstacles sit on beats.

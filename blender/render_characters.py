@@ -2,7 +2,7 @@
 import bpy, math, os, sys
 from mathutils import Vector as V
 a = sys.argv[sys.argv.index("--") + 1:]
-outdir, names = a[0], a[1:] or ["hero", "beetle", "spitter", "queen", "brute"]
+outdir, names = a[0], a[1:] or ["hero", "beetle", "spitter", "queen", "guard", "brute"]
 MODELS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "public", "models")
 # name: {shot: (camera pos, target, fov deg)} in Blender axes
 SHOTS = {
@@ -16,6 +16,8 @@ SHOTS = {
               "back": ((-3, 7, 3.6), (0, 0, 1.35), 26), "far": ((0, -20, 6), (0, 0, 1.2), 24)},
     "queen": {"front": ((0, -32, -1.5), (0, 0, 1.0), 27), "q34": ((15, -26, 3), (0, 0, 1.0), 27),
               "back": ((-10, 23, 6), (0, 0, 1.0), 26), "far": ((0, -34, 6), (0, 0, 0), 26)},
+    "guard": {"front": ((0, -29, 4), (0, -.2, 2.95), 31), "q34": ((12, -23, 9), (0, 0, 3), 34),
+              "scar": ((-12, -23, 7), (0, 0, 3), 34)},
 }
 for nm in names:
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -48,7 +50,7 @@ for nm in names:
         o = bpy.data.objects.new("s", l); sc.collection.objects.link(o)
         o.rotation_euler = V(d).to_track_quat("-Z", "Y").to_euler()
     sun((.5, .55, -.9), 3.2, (1, .87, .68)); sun((-.6, -.7, -.5), 1.5, (.75, .8, 1)); 
-    me = bpy.data.meshes.new("g"); z = 0 if nm in ("hero", "beetle", "brute") else (-1.0 if nm == "spitter" else -3.0)
+    me = bpy.data.meshes.new("g"); z = 0 if nm in ("hero", "beetle", "brute", "guard") else (-1.0 if nm == "spitter" else -3.0)
     me.from_pydata([(-60, -60, z), (60, -60, z), (60, 60, z), (-60, 60, z)], [], [(0, 1, 2, 3)])
     gm = bpy.data.materials.new("g"); gm.use_nodes = True
     next(n for n in gm.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (.62, .40, .25, 1)
@@ -59,6 +61,8 @@ for nm in names:
     sc.render.resolution_x = sc.render.resolution_y = 600
     sc.view_settings.view_transform = "Standard"
     for shot, (p, t, fov) in SHOTS[nm].items():
+        if nm == "guard":
+            bpy.data.objects["crack"].hide_render = shot != "scar"
         if nm == "brute":
             for o in pal:
                 o.hide_render = shot != "far"

@@ -1,6 +1,6 @@
 /**
- * The boss sections of the city (the Hornet) and of the harbour (the Queen, the end of the story).
- * Both are in B minor. `st.rage` counts the phases she has lost: each one adds layers.
+ * The Guard's City score, the Hornet's Port score, and the Queen's reserved finale.
+ * In B minor. `st.rage` counts the phases the boss has lost.
  */
 import type { Lanes, Step } from './arrange.ts';
 import * as I from './instruments.ts';
@@ -29,7 +29,43 @@ const CHORDS: readonly Chord[] = [
   { root: 30, pad: [54, 59, 61], run: [61, 66, 71, 73] },
 ];
 
-// ───────────── the Hornet, a quick scout
+// ───────────── the Guard, braced against the road
+
+const GUARD_CHORDS = [CHORDS[0], CHORDS[1], CHORDS[0], CHORDS[3]];
+const GUARD_CALL = [
+  'B2.4 B2.2 -.2 F#3.4 D3.3 -.1',
+  'G2.4 G2.2 -.2 B2.4 D3.3 -.1',
+  'B2.6 -.2 D3.4 F#3.3 -.1',
+  'F#2.4 F#2.2 -.2 C#3.4 A#2.3 -.1',
+].map(bar);
+
+export function playGuard(rig: Rig, l: Lanes, st: Step): void {
+  const { bar: n, s, t, d, rage } = st;
+  if (st.hush) return hush(rig, l, st, 35, (o, k) => I.taiko(rig, o, t, 38 + k * 5, 0.3 + k * 0.6));
+  const ch = GUARD_CHORDS[n % 4];
+
+  if (s === 0 || s === 8 || (rage && (s === 6 || s === 14))) {
+    I.kick(rig, l.drums, t, s % 8 ? 0.7 : 1);
+    st.pumpKick(t);
+  }
+  if (s === 0 || (rage && s === 12)) I.taiko(rig, l.drums, t, 38, 0.85);
+  if (s === 8) I.plank(rig, l.drums, t, 1.15);
+  if (s % 4 === 2) I.hat(rig, l.drums, t, 0.55);
+  if (n % 4 === 3 && s >= (rage ? 12 : 14)) I.tom(rig, l.drums, t, 49 - (s - 12) * 3, 0.75);
+
+  if (s === 0) I.pad(rig, l.pump, t, ch.pad, d * 16, 0.65);
+  if (s % 8 === 0 || s % 8 === 6) I.rope(rig, l.pump, t, ch.root, d * (s % 8 ? 1.6 : 4), 0.9);
+  if (s === 0 || s === 10 || (rage && s === 4)) {
+    I.stab(rig, l.keys, t, [ch.root + 12, ch.root + 19], d * (s === 0 ? 2 : 1.4), 0.8);
+  }
+  const call = GUARD_CALL[n % 4].get(s);
+  if (call) {
+    I.horn(rig, l.lead, t, call.midi, call.len * d, 0.95);
+    if (rage) I.horn(rig, l.lead, t, call.midi + 12, call.len * d * 0.9, 0.55);
+  }
+}
+
+// ───────────── the Hornet, a fast flyer
 
 /** Leans on a note, slips a semitone up and back, darts off. */
 const STING = [
@@ -51,11 +87,19 @@ const REPLY_UP = [
   'B5.4 G5.2 E5.6 G5.4',
   'C#6.4 B5.2 A#5.6 F#5.4',
 ].map(bar);
+/** Tighter answers when she starts tracking Bolt through the air. */
+const CHASE = [
+  'F#5.2 B5.2 D6.2 C#6.2 B5.4 F#5.4',
+  'G5.2 B5.2 D6.2 B5.2 G5.4 D5.4',
+  'G5.2 B5.2 E6.2 D6.2 B5.4 G5.4',
+  'F#5.2 A#5.2 C#6.2 E6.2 C#6.4 A#5.4',
+].map(bar);
 
 export function playHornet(rig: Rig, l: Lanes, st: Step): void {
-  const { bar: n, s, t, d } = st;
+  const { bar: n, s, t, d, fly, rage } = st;
   if (st.hush) return hush(rig, l, st, 35, (o, k) => { I.snare(rig, o, t, 0.3 + k * 0.6); I.tom(rig, o, t, 40 + k * 8, 0.3 + k * 0.4); });
-  const angry = st.rage > 0;
+  const angry = rage > 0;
+  const tracking = rage >= 2;
   const ch = CHORDS[n % 4];
   const beat = s % 4 === 0;
   const off = s % 4 === 2;
@@ -72,6 +116,7 @@ export function playHornet(rig: Rig, l: Lanes, st: Step): void {
   if (s === 7 || s === 15) I.snare(rig, l.drums, t, 0.3);
   if (angry && off) I.hat(rig, l.drums, t, 0.7, true);
   else I.hat(rig, l.drums, t, beat ? 0.5 : off ? 0.95 : 0.65);
+  if (tracking && (s === 0 || s === 10)) I.tom(rig, l.drums, t, 40, 0.85);
   if (n % 2 === 1 && s >= 13) I.tom(rig, l.drums, t, 52 - (s - 13) * 4, angry ? 0.9 : 0.6);
   if (s === 0 && n % 8 === 0) I.crash(rig, l.drums, t, 0.9);
   if (n % 8 === 7) {
@@ -91,8 +136,13 @@ export function playHornet(rig: Rig, l: Lanes, st: Step): void {
     I.buzz(rig, l.lead, t, sting.midi, sting.len * d * 0.95, 0.9);
     if (angry) I.buzz(rig, l.lead, t, sting.midi + 12, sting.len * d * 0.9, 0.3);
   }
-  const note = (angry ? REPLY_UP : n % 8 >= 4 ? REPLY : null)?.[n % 4].get(s);
-  if (note) I.lead(rig, l.lead, t, note.midi, note.len * d * 0.92, angry ? 0.8 : 0.75);
+  const answer = tracking ? CHASE : angry || fly ? REPLY_UP : n % 8 >= 4 ? REPLY : null;
+  const note = answer?.[n % 4].get(s);
+  if (note) {
+    const len = note.len * d * 0.92;
+    if (fly) I.whistle(rig, l.lead, t, note.midi, len, 0.9);
+    else I.lead(rig, l.lead, t, note.midi, len, angry ? 0.8 : 0.75);
+  }
 }
 
 // ───────────── the Queen, the finale

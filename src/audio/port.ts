@@ -5,7 +5,7 @@
  */
 import type { MusicSection } from '../contracts.ts';
 import type { Lanes, Step } from './arrange.ts';
-import { playQueen } from './boss.ts';
+import { playHornet } from './boss.ts';
 import * as I from './instruments.ts';
 import { bar, type Bar } from './song.ts';
 import type { Rig } from './synth.ts';
@@ -100,14 +100,14 @@ export const PORT_TRIM: Record<MusicSection, number> = {
   menu: 1.82, intro: 0.76, run: 0.9, fight: 1.02, mix: 0.97, boss: 0.93, win: 0.87,
 };
 /** The boss section again, by phases lost. */
-export const PORT_BOSS = [0.9, 0.85, 0.75, 1];
+export const PORT_BOSS = [1.03, 0.88, 0.82];
 
 /** Order of the strings, two bars of eighths: a wave that rises and falls. */
 const WAVE = [0, 1, 2, 3, 2, 1, 2, 3, 1, 2, 3, 2, 1, 0, 1, 2];
 
 export function playPort(rig: Rig, l: Lanes, st: Step): void {
   const { section: sec, bar: n, s, t, d, fly } = st;
-  if (sec === 'boss') return playQueen(rig, l, st);
+  if (sec === 'boss') return playHornet(rig, l, st);
   const ch = chordAt(sec, n);
   const calm = sec === 'win' && n >= HOME_BARS;
   const cadence = sec === 'win' && !calm;

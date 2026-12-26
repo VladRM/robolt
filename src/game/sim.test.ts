@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Sim, type SimEvent } from './sim.ts';
 import { DIFFICULTIES, POINTS, TEMPO } from './difficulty.ts';
 import { Bot } from './bot.ts';
-import { build, expand, LEVELS, nextLevel, parseRows, type Level, type Spawn } from './level.ts';
+import { build, expand, LEVELS, QUEEN, nextLevel, parseRows, type Level, type Spawn } from './level.ts';
 
 const CITY = LEVELS[0], loops = (l: (typeof LEVELS)[number]) => l.finale.phases.flatMap(p => p.loop), LOOP = loops(CITY);
 
@@ -83,21 +83,91 @@ describe('pacing', () => {
     const score = DIFFICULTIES.map(d => { const s = only('... ... .o. .b. ... ... ... ...'); s.worth = POINTS[d]; until(s, () => s.world > 2.62); s.action('strike'); until(s, () => s.world > 5); return s.score; });
     expect(score[0]).toBeGreaterThan(0); expect(score[1]).toBe(score[0] * 1.5); expect(score[2]).toBe(score[0] * 2);
   });
-  it('the last stretch before the queen is no denser than her own fight', () => {
+  it('the last stretch before the Guard is no denser than her own fight', () => {
     const s = CITY.sections.find(x => x.name === 'Furtuna')!, g = gaps(parseRows(s.rows), s.bpm); expect(Math.min(...g)).toBeGreaterThan(1.3); expect(g.reduce((a, b) => a + b) / g.length).toBeGreaterThan(1.7);
   });
   it('every boss lasts longer than the one before, in phases that none of her blows can skip', () => {
     const secs = LEVELS.map(level => { const r = play(1, 1, { level }), at = (t: string) => r.ev.filter(e => e.type === t); expect(at('bossRage').length, level.id).toBe(level.finale.phases.length - 1); return (at('bossDie')[0].at - at('bossIn')[0].at) * 60 / 130; });
     console.log('boss seconds', secs.map(x => x.toFixed(0)).join(' ')); expect(secs[1]).toBeGreaterThan(secs[0] * 1.1); expect(secs[2]).toBeGreaterThan(secs[1] * 1.3);
   });
-  it('boss loops leave time between answers', () => {
-    for (const l of LEVELS) for (const rows of loops(l)) { const at = parseRows(rows).map((r, n, q) => (/[hgsjwbBGHxvr]/.test(r) || r === 'PPP') && !(/o/.test(r) && !r.includes('/') && !/[hgsjwbBGHxvr]/.test(r)) && r !== q[n - 1] ? n : -1).filter(n => n >= 0), g = at.slice(1).map((n, k) => (n - at[k]) * 60 / 130); if (g.length) expect(Math.min(...g), rows).toBeGreaterThan(1.3); }
+  it('leaves time for every attack, including across bars and on repeat', () => {
+    for (const level of LEVELS) for (const phase of level.finale.phases) {
+      const rows = phase.loop.flatMap(parseRows);
+      const attacks = rows.flatMap((row, i) => /[hHgsGjwbBxvrWVmK]/.test(row) || row === 'PPP' ? [i] : []);
+      const bpm = level.sections.at(-1)!.bpm;
+      attacks.forEach((at, i) => {
+        const next = attacks[i + 1] ?? attacks[0] + rows.length;
+        expect((next - at) * 60 / bpm, `${level.id} after row ${at}`).toBeGreaterThan(1.3);
+      });
+    }
   });
   it('the finale leaves room to breathe', () => {
     const g = gaps(LOOP.flatMap(parseRows), 132); console.log('boss gaps s', g.map(x => x.toFixed(2)).join(' ')); expect(Math.min(...g)).toBeGreaterThan(1.3); expect(g.reduce((a, b) => a + b) / g.length).toBeGreaterThan(1.7);
     for (const s of CITY.sections) { const q = gaps(parseRows(s.rows), s.bpm); if (q.length) console.log(s.name, 'avg gap', (q.reduce((a, b) => a + b) / q.length).toFixed(2), 'min', Math.min(...q).toFixed(2)); }
   });
 });
+describe('campaign encounters', () => {
+  it('teaches a distinct counter in each district and saves the Queen for later', () => {
+    const [city, ruins, port] = LEVELS;
+    expect([city, ruins, port].map(l => l.finale.kind)).toEqual(['guard', 'weaver', 'hornet']);
+    const guard: Spawn[] = [];
+    expand(loops(city).flatMap(parseRows), 0, guard);
+    const crest = guard.find(o => o.kind === 'wave')!.beat;
+    expect(guard.filter(o => o.kind === 'orb' && Math.abs(o.beat - crest) <= 0.5)).toHaveLength(5);
+    expect(guard.some(o => o.air || ['lunge', 'ray', 'sweep'].includes(o.kind))).toBe(false);
+    const nest = build(ruins).spawns.filter(o => o.kind === 'maw');
+    expect(nest.find(o => o.claws)?.beat).toBe(nest.at(-1)!.beat);
+    const road = build(port).spawns, lift = road.filter(o => o.kind === 'lift').at(-1)!.beat;
+    expect(road.filter(o => o.kind === 'wasp' && o.beat > lift)).toMatchObject([{ lane: 0, beat: lift + 3 }]);
+    for (const [i, phase] of port.finale.phases.entries()) {
+      const rows = phase.loop.flatMap(parseRows), dives = rows.filter(r => /[wW]/.test(r));
+      expect(dives.length).toBeGreaterThan(0);
+      rows.forEach((r, n) => {
+        if (!/[wW]/.test(r)) return;
+        expect(rows[n - 3]).toBe('uuu');
+        expect(r.includes('W')).toBe(i === 2);
+      });
+    }
+    expect(QUEEN.at(-1)?.punch).toBe(true);
+    expect(play(1, 1, { level: { ...port, finale: { kind: 'queen', phases: QUEEN } } }).sim.phase).toBe('won');
+  });
+  it('restores every boss phase with its full health and a readable first shot', () => {
+    for (const level of LEVELS) {
+      const s = new Sim(level), bot = new Bot(s);
+      s.startAt(s.level.bossBeat);
+      const seen = new Set<number>();
+      for (let frame = 0; frame < 60 * 180 && s.phase !== 'won'; frame++) {
+        bot.update(1 / 60); s.update(1 / 60);
+        for (const ev of s.events) {
+          if (ev.type === 'shot' && ev.e.src === 'boss') expect(ev.e.beat - s.world).toBeGreaterThan(2.5);
+          if (ev.type !== 'bossRage') continue;
+          seen.add(ev.phase);
+          (s as any).respawn();
+          until(s, () => !!s.boss);
+          expect(s.boss!.phase).toBe(ev.phase);
+          expect(s.boss!.hp).toBe(level.finale.phases.slice(ev.phase).reduce((n, p) => n + p.hp, 0));
+          break;
+        }
+        s.events.length = 0;
+      }
+      expect(seen.size).toBe(level.finale.phases.length - 1);
+      expect(s.phase).toBe('won');
+    }
+  });
+  it('charges only one boss hit when a beam catches an aerial dive', () => {
+    const level = LEVELS[2], s = new Sim({ ...level, finale: { kind: 'hornet', phases: [
+      { hp: 8, loop: ['... uuu .../.o. .../.o. .../.w. ... ... ...'] },
+    ] } });
+    s.startAt(s.level.bossBeat);
+    until(s, () => s.world > s.level.bossBeat + 10.5);
+    s.action('ultra');
+    until(s, () => s.world > s.level.bossBeat + 13);
+    expect(s.hits).toBe(0);
+    expect(s.boss!.hp).toBe(6);
+    expect(s.events.filter(e => e.type === 'bossHit')).toHaveLength(1);
+  });
+});
+
 describe('level 2 mechanics', () => {
   it('a hopper waits aside, leaps into its lane, and is punched there', () => {
     const s = only('... ... ... ... j.. ... ... ...'); s.action('left'); until(s, () => s.world > 1.5); const h = s.entities.find(e => e.kind === 'hopper')!; expect(h.x).toBe(0); until(s, () => h.hop > 0.4); expect(h.y).toBeGreaterThan(1);
@@ -127,9 +197,9 @@ describe('level 3 mechanics', () => {
   it('cargo is in its new lane two beats before it arrives, and must be gone round', () => {
     for (const [act, hits] of [['', 1], ['left', 0]] as const) { const s = only('... ... ... ... ... .m. ... ...'); until(s, () => s.world > 0.5); const c = s.entities.find(e => e.kind === 'cargo')!; expect(Math.abs(c.x)).toBe(2.4); until(s, () => s.world > 3); expect(c.x).toBeCloseTo(0); if (act) s.action(act); until(s, () => s.world > 7); expect(s.hits).toBe(hits); }
   });
-  it('the Queen comes to whoever flies: a punch up there hurts her, the road below is safe', () => {
+  it('the Hornet comes to whoever flies: a punch up there hurts her, the road below is safe', () => {
     for (const [fan, act, hp, hits] of [['u', 'strike', 10, 0], ['u', '', 12, 1], ['.', '', 12, 0]] as const) {
-      const s = new Sim({ ...LEVELS[2], sections: [{ name: 'b', music: 'boss', mood: 'eye', bpm: 120, rows: '... ... ... ... ... ... ... ...' }], finale: { kind: 'queen', phases: [{ hp: 12, loop: [`... .${fan}. .../.o. .../.o. .../.w. ... ... ... ... ... ... ... ... ... ... ...`] }] } });
+      const s = new Sim({ ...LEVELS[2], sections: [{ name: 'b', music: 'boss', mood: 'eye', bpm: 120, rows: '... ... ... ... ... ... ... ...' }], finale: { kind: 'hornet', phases: [{ hp: 12, loop: [`... .${fan}. .../.o. .../.o. .../.w. ... ... ... ... ... ... ... ... ... ... ...`] }] } });
       s.invulnT = 0; until(s, () => s.world > 11.65); expect(s.boss!.lunge).not.toBeNull(); if (act) s.action(act); until(s, () => s.world > 14); expect([fan, act, s.boss!.hp, s.hits]).toEqual([fan, act, hp, hits]);
     }
   });
