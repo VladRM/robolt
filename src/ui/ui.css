@@ -357,7 +357,7 @@
 .td .bLvl:focus-visible { outline-offset: -2px; box-shadow: none; }
 .td .lvlText { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: .6em; line-height: 1.15; text-align: center; }
 .td .lvlText > span { min-width: 0; }
-.td .lvlText b { display: block; font-weight: 900; font-size: 1.15em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.td .lvlText b { display: block; font-weight: 900; font-size: 1.15em; overflow-wrap: anywhere; }
 .td .lvlText small { display: block; font-size: .85em; color: var(--amber); }
 .td .lvlText > .ic { font-size: 1.7em; }
 .td .lvl.locked b { color: var(--mauve); }

@@ -25,11 +25,14 @@ const okMoves = (m: unknown): Moves | null => { const q = m as Moves | null, k =
 const okBest = (b: unknown): Best => {
   const o = (num(b) ? { hard: b } : b ?? {}) as Record<string, unknown>, old = DIFFICULTIES.some(d => d in o);
   const one = (r: unknown) => { const q = (r ?? {}) as Record<string, unknown>, g = (d: Difficulty) => num(q[d]) ? q[d] : 0; return { easy: g('easy'), normal: g('normal'), hard: g('hard') }; };
-  return Object.fromEntries(LEVEL_IDS.map((l, i) => [l, one(old ? (i ? null : o) : o[l])])) as Best;
+  return Object.fromEntries(LEVEL_IDS.map(l => [l, one(old ? (l === 'city' ? o : null) : o[l])])) as Best;
 };
 const anyWin = (p: Pick<Player, 'best'>, l: LevelId) => DIFFICULTIES.some(d => p.best[l][d] > 0);
-/** The first level is always open; each next one opens when the one before it has been finished at any difficulty. */
-export const unlocked = (p: Pick<Player, 'best'>, l: LevelId) => { const i = LEVEL_IDS.indexOf(l); return i === 0 || anyWin(p, LEVEL_IDS[i - 1]) || anyWin(p, l); };
+/** A clear opens the next level. Prior saves with a later clear also retain access to earlier levels. */
+export function unlocked(p: Pick<Player, 'best'>, l: LevelId): boolean {
+  const index = LEVEL_IDS.indexOf(l);
+  return index === 0 || (index > 0 && LEVEL_IDS.slice(index - 1).some(id => anyWin(p, id)));
+}
 /** The record for the level and difficulty this player has chosen. */
 export const record = (p: Player) => p.best[p.level][p.difficulty];
 const cleanName = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
@@ -39,7 +42,14 @@ function parse(raw: string | null): Data | null {
   try {
     const d = JSON.parse(raw ?? 'null') as Data | null; if (!d || !Array.isArray(d.list)) return null;
     const list = d.list.filter(p => p && typeof p.id === 'string' && typeof p.name === 'string').slice(0, MAX_PLAYERS)
-      .map(p => ({ id: p.id, name: cleanName(p.name) || 'Player', color: num(p.color) ? Math.abs(Math.floor(p.color)) % COLORS.length : 0, difficulty: DIFFICULTIES.includes(p.difficulty) ? p.difficulty : 'normal', level: LEVEL_IDS.includes(p.level) && unlocked({ best: okBest(p.best) }, p.level) ? p.level : LEVEL_IDS[0], best: okBest(p.best), body: okBody(p.body), moves: okMoves(p.moves) }));
+      .map(p => {
+        const best = okBest(p.best);
+        const level = LEVEL_IDS.includes(p.level) && unlocked({ best }, p.level) ? p.level : LEVEL_IDS[0];
+        return {
+          id: p.id, name: cleanName(p.name) || 'Player', color: num(p.color) ? Math.abs(Math.floor(p.color)) % COLORS.length : 0,
+          difficulty: DIFFICULTIES.includes(p.difficulty) ? p.difficulty : 'normal', level, best, body: okBody(p.body), moves: okMoves(p.moves),
+        };
+      });
     return list.length ? { list, active: list.some(p => p.id === d.active) ? d.active : list[0].id } : null;
   } catch { return null; }
 }

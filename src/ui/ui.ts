@@ -1,3 +1,4 @@
+import { levelText } from './levels.ts';
 import '@fontsource/lilita-one';
 import '@fontsource-variable/nunito';
 import './ui.css';
@@ -364,14 +365,14 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   document.addEventListener('fullscreenchange', drawFull);
 
   // the level stepper: a locked level can be looked at, but only an open one is stored and played
-  const levelText = (l: LevelId) => `${t('level.n', { n: LEVEL_IDS.indexOf(l) + 1 })} · ${t(`level.${l}`)}`;
   let seen = players.active.level, seenBy = '';
   const levelOpen = () => seen === players.active.level || unlocked(players.active, seen);
   function drawLevel() {
     const p = players.active, by = `${p.id} ${p.level}`;
     if (by !== seenBy) { seenBy = by; seen = p.level; } // another player, or another stored level
     const i = LEVEL_IDS.indexOf(seen), open = levelOpen();
-    const html = `${open ? '' : icons.lock}<span><b>${levelText(seen)}</b>${open ? '' : `<small>${t('level.locked', { n: i })}</small>`}</span>`;
+    const previous = LEVEL_IDS[i - 1];
+    const html = `${open ? '' : icons.lock}<span><b>${levelText(seen)}</b>${!open && previous ? `<small>${t('level.locked', { name: levelText(previous) })}</small>` : ''}</span>`;
     const text = q(menu, '.lvlText');
     if (text.innerHTML !== html) text.innerHTML = html;
     q(menu, '.lvl').classList.toggle('locked', !open);
@@ -764,7 +765,7 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
       q(results, '.resLevel').textContent = levelText(level);
       const opened = q(results, '.opened');
       opened.hidden = !(r.unlockedNext && next);
-      opened.textContent = next ? t('results.unlocked', { n: LEVEL_IDS.indexOf(next) + 1, name: t(`level.${next}`) }) : '';
+      opened.textContent = next ? t('results.unlocked', { name: levelText(next) }) : '';
       results.classList.toggle('won', r.won);
       q(results, 'h2').innerHTML = disp(t(r.won ? 'results.won' : 'tryAgain'));
       const stars = q(results, '.stars');

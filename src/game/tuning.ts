@@ -19,7 +19,7 @@ export const T = {
   // Raza: the special attack
   ultraCooldown: 14, ultraCharge: 0.18, ultraBeam: 1.1, ultraRange: 62, ultraSpeed: 190, ultraBurn: 0.28, ultraBossDmg: 2,
   // score
-  pts: { orb: 10, clear: 25, smash: 100, chain: 150, stomp: 120, parry: 150, perfect: 100, near: 75, beam: 60, brute: 500, rescue: 200, lift: 30, lunge: 600, bossHit: 400, bossDie: 2500 },
+  pts: { finish: 100, orb: 10, clear: 25, smash: 100, chain: 150, stomp: 120, parry: 150, perfect: 100, near: 75, beam: 60, brute: 500, rescue: 200, lift: 30, lunge: 600, bossHit: 400, bossDie: 2500 },
   multAt: [0, 6, 14, 26, 42],
   hearts: 3,
   // time warps: [duration s, time scale]

@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { Sim, type SimEvent } from './sim.ts';
 import { DIFFICULTIES, POINTS, TEMPO } from './difficulty.ts';
 import { Bot } from './bot.ts';
-import { build, expand, LEVELS, QUEEN, nextLevel, parseRows, type Level, type Spawn } from './level.ts';
+import { build, CITY_LEVEL_IDS, expand, LEVELS, levelById, QUEEN, nextLevel, parseRows, type Level, type Spawn } from './level.ts';
 
-const CITY = LEVELS[0], loops = (l: (typeof LEVELS)[number]) => l.finale.phases.flatMap(p => p.loop), LOOP = loops(CITY);
+const CITY = levelById('city'), RUINS = levelById('ruins'), PORT = levelById('port');
+type CampaignLevel = (typeof LEVELS)[number];
+const BOSSES = LEVELS.filter((l): l is Exclude<CampaignLevel, { finale: { kind: 'gate' } }> => l.finale.kind !== 'gate');
+const loops = (l: Level) => l.finale.kind === 'gate' ? [] : l.finale.phases.flatMap(p => p.loop);
+const LOOP = loops(CITY);
 
 const rng = (s: number) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 export function play(skill: number, seed = 1, opts: { greedy?: boolean; assist?: number; fps?: number; tempo?: number; level?: Level } = {}) {
@@ -14,13 +18,13 @@ export function play(skill: number, seed = 1, opts: { greedy?: boolean; assist?:
   return { sim, ev, t };
 }
 const until = (sim: Sim, f: () => boolean, max = 10) => { for (let i = 0; i < max * 120 && !f(); i++) sim.update(1 / 120); };
-const only = (rows: string) => { const s = new Sim(); s.level = build({ sections: [{ name: 't', music: 'run', mood: 'city', bpm: 120, rows }], finale: { kind: 'gate' } }); s.level.finishBeat = Infinity; s.reset(); s.invulnT = 0; return s; };
+const only = (rows: string) => { const s = new Sim(CITY); s.level = build({ sections: [{ name: 't', music: 'run', mood: 'city', bpm: 120, rows }], finale: { kind: 'gate' } }); s.level.finishBeat = Infinity; s.reset(); s.invulnT = 0; return s; };
 
 describe('level', () => {
-  it('is whole bars and every beat has a survivable lane', () => { expect(build(CITY).spawns.length).toBeGreaterThan(200); });
+  it('is whole bars and every beat has a survivable lane', () => { expect(build(CITY).spawns.length).toBeGreaterThan(80); });
   it('a perfect bot wins without a scratch, saving the Raza or firing it at once', () => {
     for (const greedy of [false, true]) for (const fps of [60, 30, 144]) {
-      const r = play(1, 1, { greedy, fps });
+      const r = play(1, 1, { greedy, fps, level: CITY });
       expect(r.ev.filter(e => e.type === 'hurt').map(e => [(e as any).e.kind, e.at.toFixed(1)]), `greedy ${greedy} fps ${fps}`).toEqual([]);
       expect(r.sim.phase).toBe('won');
     }
@@ -31,23 +35,58 @@ describe('levels', () => {
     for (const level of LEVELS) for (const d of DIFFICULTIES) for (const assist of [0, 0.16]) {
       const r = play(1, 1, { level, tempo: TEMPO[d], assist });
       expect(r.ev.filter(e => e.type === 'hurt').map(e => [(e as any).e.kind, e.at.toFixed(1)]), `${level.id} ${d} ${assist}`).toEqual([]); expect(r.sim.phase).toBe('won');
-      expect(r.ev.some(e => e.type === 'bossIn')).toBe(true);
+      expect(r.ev.some(e => e.type === 'bossIn')).toBe(level.finale.kind !== 'gate');
     }
   });
   it('a level can end at a plain gate, also after a respawn', () => {
-    const s = new Sim({ ...LEVELS[1], finale: { kind: 'gate' } }); expect(s.boss).toBeNull(); expect(s.finishBeat).toBe(s.level.endBeat); s.startAt(s.level.sections[1].beat); expect(s.finishBeat).toBe(s.level.endBeat);
+    const s = new Sim({ ...RUINS, finale: { kind: 'gate' } }); expect(s.boss).toBeNull(); expect(s.finishBeat).toBe(s.level.endBeat); s.startAt(s.level.sections[1].beat); expect(s.finishBeat).toBe(s.level.endBeat);
   });
   it('a hopper never waits inside something else', () => {
     for (const l of LEVELS) for (const rows of [...l.sections.map(x => x.rows), ...loops(l)]) { const out: Spawn[] = []; expand(parseRows(rows), 0, out); for (const h of out.filter(o => o.kind === 'hopper')) expect(out.filter(o => o.beat === h.beat && o.lane === h.from), rows).toEqual([]); }
   });
   it('level 2 always leaves time to answer', () => {
     const all: number[] = [];
-    for (const s of [...LEVELS[1].sections, ...loops(LEVELS[1]).map(rows => ({ name: 'loop', rows, bpm: 128 }))]) { const at = parseRows(s.rows).map((r, n, q) => ((/[hgsjwbBHGx]/.test(r) && r !== q[n - 1]) || r === 'PPP' ? n : -1)).filter(n => n >= 0), g = at.slice(1).map((n, k) => (n - at[k]) * 60 / s.bpm); if (g.length) expect(Math.min(...g), `${s.name} ${at}`).toBeGreaterThan(s.name === 'loop' ? 1.3 : 0.9); all.push(...g); }
+    for (const s of [...RUINS.sections, ...loops(RUINS).map(rows => ({ name: 'loop', rows, bpm: 128 }))]) { const at = parseRows(s.rows).map((r, n, q) => ((/[hgsjwbBHGx]/.test(r) && r !== q[n - 1]) || r === 'PPP' ? n : -1)).filter(n => n >= 0), g = at.slice(1).map((n, k) => (n - at[k]) * 60 / s.bpm); if (g.length) expect(Math.min(...g), `${s.name} ${at}`).toBeGreaterThan(s.name === 'loop' ? 1.3 : 0.9); all.push(...g); }
     expect(all.reduce((a, b) => a + b) / all.length).toBeGreaterThan(1.7);
   });
   it('switching levels leaves nothing behind', () => {
-    const s = new Sim(LEVELS[1]), n = s.orbsTotal; s.load(CITY); expect(s.level.bossBeat).toBe(new Sim().level.bossBeat); expect(s.finishBeat).toBe(Infinity); s.load(LEVELS[1]); expect(s.orbsTotal).toBe(n); expect(s.world).toBe(0);
+    const s = new Sim(RUINS), n = s.orbsTotal; s.load(CITY); expect(s.level.bossBeat).toBe(build(CITY).bossBeat); expect(s.finishBeat).toBe(Infinity); s.load(RUINS); expect(s.orbsTotal).toBe(n); expect(s.world).toBe(0);
     expect(nextLevel('city')).toBe('ruins'); expect(nextLevel(LEVELS.at(-1)!.id)).toBeNull();
+  });
+});
+describe('City chapter', () => {
+  it('introduces movement, punches, shield and Raza in order before the Guard', () => {
+    const kinds = CITY_LEVEL_IDS.map(id => new Set(build(levelById(id)).spawns.map(s => s.kind)));
+    expect(kinds[0]).toEqual(new Set(['orb', 'pillar', 'acid', 'maw']));
+    expect(kinds[1].has('beetle')).toBe(true);
+    expect(kinds[1].has('spitter')).toBe(false);
+    expect(kinds[2].has('spitter')).toBe(true);
+    expect(kinds[2].has('brute')).toBe(false);
+    expect(kinds[3].has('battery')).toBe(true);
+    expect(kinds[3].has('brute')).toBe(true);
+    expect(CITY_LEVEL_IDS.map(nextLevel)).toEqual([...CITY_LEVEL_IDS.slice(1), 'ruins']);
+  });
+  it('activates and resets the laser with the level', () => {
+    const sim = new Sim();
+    for (const id of CITY_LEVEL_IDS.slice(0, 3)) {
+      sim.load(levelById(id));
+      sim.action('ultra');
+      expect(sim.ultraReady).toBe(false);
+      expect(sim.ultraOn).toBe(false);
+      expect(sim.events.some(e => e.type === 'ultraEmpty')).toBe(false);
+    }
+    sim.load(levelById('city-raza'));
+    expect(sim.ultraReady).toBe(true);
+    sim.action('ultra');
+    expect(sim.ultraOn).toBe(true);
+    sim.load(levelById('city-tutorial'));
+    expect(sim.ultraOn).toBe(false);
+  });
+  it('awards a result at a gate even with no pickups or counters', () => {
+    const sim = new Sim({ ...LEVELS[0], sections: [{ name: 'empty', music: 'intro', mood: 'city', bpm: 120, rows: '... ... ... ...' }] });
+    until(sim, () => sim.phase === 'won');
+    expect(sim.phase).toBe('won');
+    expect(sim.score).toBeGreaterThan(0);
   });
 });
 describe('body control', () => {
@@ -68,7 +107,7 @@ describe('raza', () => {
     s.action('ultra'); until(s, () => s.world > 5.5); expect(s.ultraOn).toBe(false); until(s, () => s.world > 6.5); expect(s.ultraReady).toBe(true);
   });
   it('works from the first beat, and says so when it is still charging', () => {
-    const s = new Sim(); s.action('ultra'); s.update(0.05); expect(s.ultraOn).toBe(true); expect(s.events.some(e => e.type === 'ultraEmpty')).toBe(false);
+    const s = new Sim(CITY); s.action('ultra'); s.update(0.05); expect(s.ultraOn).toBe(true); expect(s.events.some(e => e.type === 'ultraEmpty')).toBe(false);
     until(s, () => !s.ultraOn); s.action('ultra'); s.update(0.05); expect(s.ultraOn).toBe(false); expect(s.events.filter(e => e.type === 'ultraEmpty').length).toBe(1);
   });
 });
@@ -84,14 +123,14 @@ describe('pacing', () => {
     expect(score[0]).toBeGreaterThan(0); expect(score[1]).toBe(score[0] * 1.5); expect(score[2]).toBe(score[0] * 2);
   });
   it('the last stretch before the Guard is no denser than her own fight', () => {
-    const s = CITY.sections.find(x => x.name === 'Furtuna')!, g = gaps(parseRows(s.rows), s.bpm); expect(Math.min(...g)).toBeGreaterThan(1.3); expect(g.reduce((a, b) => a + b) / g.length).toBeGreaterThan(1.7);
+    const s = CITY.sections.at(-2)!, g = gaps(parseRows(s.rows), s.bpm); expect(Math.min(...g)).toBeGreaterThan(1.3); expect(g.reduce((a, b) => a + b) / g.length).toBeGreaterThan(1.7);
   });
   it('every boss lasts longer than the one before, in phases that none of her blows can skip', () => {
-    const secs = LEVELS.map(level => { const r = play(1, 1, { level }), at = (t: string) => r.ev.filter(e => e.type === t); expect(at('bossRage').length, level.id).toBe(level.finale.phases.length - 1); return (at('bossDie')[0].at - at('bossIn')[0].at) * 60 / 130; });
+    const secs = BOSSES.map(level => { const r = play(1, 1, { level }), at = (t: string) => r.ev.filter(e => e.type === t); expect(at('bossRage').length, level.id).toBe(level.finale.phases.length - 1); return (at('bossDie')[0].at - at('bossIn')[0].at) * 60 / 130; });
     console.log('boss seconds', secs.map(x => x.toFixed(0)).join(' ')); expect(secs[1]).toBeGreaterThan(secs[0] * 1.1); expect(secs[2]).toBeGreaterThan(secs[1] * 1.3);
   });
   it('leaves time for every attack, including across bars and on repeat', () => {
-    for (const level of LEVELS) for (const phase of level.finale.phases) {
+    for (const level of BOSSES) for (const phase of level.finale.phases) {
       const rows = phase.loop.flatMap(parseRows);
       const attacks = rows.flatMap((row, i) => /[hHgsGjwbBxvrWVmK]/.test(row) || row === 'PPP' ? [i] : []);
       const bpm = level.sections.at(-1)!.bpm;
@@ -108,7 +147,7 @@ describe('pacing', () => {
 });
 describe('campaign encounters', () => {
   it('teaches a distinct counter in each district and saves the Queen for later', () => {
-    const [city, ruins, port] = LEVELS;
+    const [city, ruins, port] = BOSSES;
     expect([city, ruins, port].map(l => l.finale.kind)).toEqual(['guard', 'weaver', 'hornet']);
     const guard: Spawn[] = [];
     expand(loops(city).flatMap(parseRows), 0, guard);
@@ -132,7 +171,7 @@ describe('campaign encounters', () => {
     expect(play(1, 1, { level: { ...port, finale: { kind: 'queen', phases: QUEEN } } }).sim.phase).toBe('won');
   });
   it('restores every boss phase with its full health and a readable first shot', () => {
-    for (const level of LEVELS) {
+    for (const level of BOSSES) {
       const s = new Sim(level), bot = new Bot(s);
       s.startAt(s.level.bossBeat);
       const seen = new Set<number>();
@@ -155,7 +194,7 @@ describe('campaign encounters', () => {
     }
   });
   it('charges only one boss hit when a beam catches an aerial dive', () => {
-    const level = LEVELS[2], s = new Sim({ ...level, finale: { kind: 'hornet', phases: [
+    const level = PORT, s = new Sim({ ...level, finale: { kind: 'hornet', phases: [
       { hp: 8, loop: ['... uuu .../.o. .../.o. .../.w. ... ... ...'] },
     ] } });
     s.startAt(s.level.bossBeat);
@@ -180,7 +219,7 @@ describe('level 2 mechanics', () => {
   });
   it('punching the Weaver as she swoops hurts her, standing still hurts you, stepping aside is safe', () => {
     for (const [act, hp, hits] of [['strike', 8, 0], ['', 10, 1], ['left', 10, 0]] as const) {
-      const s = new Sim({ ...LEVELS[1], sections: [{ name: 'b', music: 'boss', mood: 'lair', bpm: 120, rows: '... ... ... ... ... ... ... ...' }], finale: { kind: 'weaver', phases: [{ hp: 10, loop: ['... ... ... ... .w. ... ... ... ... ... ... ... ... ... ... ...'] }] } });
+      const s = new Sim({ ...RUINS, sections: [{ name: 'b', music: 'boss', mood: 'lair', bpm: 120, rows: '... ... ... ... ... ... ... ...' }], finale: { kind: 'weaver', phases: [{ hp: 10, loop: ['... ... ... ... .w. ... ... ... ... ... ... ... ... ... ... ...'] }] } });
       s.invulnT = 0; until(s, () => s.world > (act === 'left' ? 11 : 11.65)); expect(s.boss!.lunge).not.toBeNull(); if (act) s.action(act); until(s, () => s.world > 13); expect([act, s.boss!.hp, s.hits]).toEqual([act, hp, hits]); expect(s.boss!.lunge).toBeNull();
     }
   });
@@ -199,12 +238,12 @@ describe('level 3 mechanics', () => {
   });
   it('the Hornet comes to whoever flies: a punch up there hurts her, the road below is safe', () => {
     for (const [fan, act, hp, hits] of [['u', 'strike', 10, 0], ['u', '', 12, 1], ['.', '', 12, 0]] as const) {
-      const s = new Sim({ ...LEVELS[2], sections: [{ name: 'b', music: 'boss', mood: 'eye', bpm: 120, rows: '... ... ... ... ... ... ... ...' }], finale: { kind: 'hornet', phases: [{ hp: 12, loop: [`... .${fan}. .../.o. .../.o. .../.w. ... ... ... ... ... ... ... ... ... ... ...`] }] } });
+      const s = new Sim({ ...PORT, sections: [{ name: 'b', music: 'boss', mood: 'eye', bpm: 120, rows: '... ... ... ... ... ... ... ...' }], finale: { kind: 'hornet', phases: [{ hp: 12, loop: [`... .${fan}. .../.o. .../.o. .../.w. ... ... ... ... ... ... ... ... ... ... ...`] }] } });
       s.invulnT = 0; until(s, () => s.world > 11.65); expect(s.boss!.lunge).not.toBeNull(); if (act) s.action(act); until(s, () => s.world > 14); expect([fan, act, s.boss!.hp, s.hits]).toEqual([fan, act, hp, hits]);
     }
   });
   it('rows are fair: air things only after a fan, a clear landing, no orbs under a flight, cargo with room to wait', () => {
-    const L = LEVELS[2]; for (const rows of [L.sections.map(s => s.rows).join(' '), ...loops(L)].map(parseRows)) rows.forEach((r, i) => {
+    const L = PORT; for (const rows of [L.sections.map(s => s.rows).join(' '), ...loops(L)].map(parseRows)) rows.forEach((r, i) => {
       if (r[3]) { const n = [1, 2, 3, 4].find(k => rows[i - k]?.slice(0, 3).includes('u')); expect(n, `${i} ${r}`).toBeDefined(); expect(r.slice(0, 3), `${i} ${r}`).not.toMatch(/[oHG]/); }
       if (r.slice(0, 3).includes('u')) for (const k of [5, 6]) expect(rows[i + k] ?? '...', `landing ${i}+${k}`).toMatch(/^[.o]{3}$/);
       if (/m/.test(r)) expect(r[1] === 'm' ? r[0] + r[2] : r[1], r).toContain('.');
@@ -212,7 +251,7 @@ describe('level 3 mechanics', () => {
   });
 });
 describe('boss attacks', () => {
-  const duel = (loop: string, o: Partial<{ hp: number; phases: any[] }> = {}) => { const s = new Sim({ ...LEVELS[2], sections: [{ name: 'b', music: 'boss', mood: 'eye', bpm: 120, rows: '... ... ... ... ... ... ... ...' }], finale: { kind: 'queen', phases: o.phases ?? [{ hp: 9, loop: [loop] }] } }); s.invulnT = 0; return s; };
+  const duel = (loop: string, o: Partial<{ hp: number; phases: any[] }> = {}) => { const s = new Sim({ ...PORT, sections: [{ name: 'b', music: 'boss', mood: 'eye', bpm: 120, rows: '... ... ... ... ... ... ... ...' }], finale: { kind: 'queen', phases: o.phases ?? [{ hp: 9, loop: [loop] }] } }); s.invulnT = 0; return s; };
   const R = '... ... ... ... ... ... ... ... ... ... ...';
   it('her wave is jumped, her sweep is slid under, her ray is left', () => {
     for (const [row, act, hits] of [['vvv', 'jump', 0], ['vvv', '', 1], ['vvv', 'duck', 1], ['xxx', 'duck', 0], ['xxx', '', 1], ['xxx', 'jump', 1], ['.r.', 'left', 0], ['.r.', '', 1], ['r.r', '', 0]] as const) {

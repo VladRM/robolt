@@ -1,5 +1,6 @@
 import { BEAT_LEN, type Lane, type MusicSection, type Song } from '../contracts.ts';
 import { T } from './tuning.ts';
+import { CITY_TUTORIAL, CITY_ROI, CITY_SHIELD, CITY_RAZA, CITY_FINALE } from './city.ts';
 
 export type Kind = 'orb' | 'battery' | 'acid' | 'maw' | 'pillar' | 'beetle' | 'spitter' | 'shot' | 'brute' | 'hopper' | 'cocoon' | 'lunge' | 'lift' | 'cargo' | 'wasp' | 'wave' | 'sweep' | 'ray';
 export interface Spawn { kind: Kind; lane: Lane; beat: number; y?: number; /** Hopper, cargo: the lane it waits in. */ from?: Lane; /** Up where the hero flies: nothing to him while he runs below. */ air?: boolean; /** Lunge: follows the hero's lane until the last moment. */ seek?: boolean; /** A maw held by the Weaver before her sweep. */ claws?: boolean }
@@ -24,36 +25,9 @@ export interface Section { name: string; music: MusicSection; mood: Mood; bpm: n
  * Air rows go 1 to 4 beats after a fan, with no orbs on the road below them; keep the road clear 5 and 6 beats after it.
  *  B  Colossus: only the Raza breaks it. A row with no other way out needs a TTT at most 7 beats before.
  */
-const CITY: Section[] = [
-  { name: 'Pornirea', music: 'intro', mood: 'city', bpm: 118, rows: `
-    ... ... ... ... | .o. .o. .o. .o. | o.. o.. o.. o.. | .o. .o. ..o ..o
-    ..o .P. oPo o.o | o.. P.. Po. .o. | .PP oPP o.. o.. | PoP PoP .o. ...` },
-  { name: 'Drumul', music: 'run', mood: 'city', bpm: 122, checkpoint: true, rows: `
-    ... ... .o. .o. | hHh ... .o. .o. | hHh ... o.. o.. | HPP ... o.. .o.
-    ... gGg ... .o. | ..o gPG ..o ... | hHh ... gGg ... | Pg. ..o PHP ...
-    hHh ... ..o PPG | ..o ... hhH ... ` },
-  { name: 'Roiul', music: 'fight', mood: 'city', bpm: 124, checkpoint: true, rows: `
-    ... ... .o. .o. | PbP ... .o. .o. | PbP ... ..o ..o | PPb ..b ..b ...
-    .o. o.. PbP ... | b.P b.. bo. .o. | hbh .b. .h. ... | .o. PPb ..b ..h
-    ..b ... hHh ... | gbg .b. .b. .b. | o.. o.. bhh ... | PbP ... .o. ...` },
-  { name: 'Scutul', music: 'fight', mood: 'siege', bpm: 126, checkpoint: true, rows: `
-    ... ... .o. .o. | PsP ... .o. .o. | .o. PsP .o. .o. | o.. o.. sPP ...
-    o.. .o. PPs ... | ..o .o. .s. .s. | .o. hHh ... ... | s.s ... .s. ...` },
-  { name: 'Raza', music: 'mix', mood: 'siege', bpm: 128, checkpoint: true, rows: `
-    ... ... .o. .o. | TTT ... ... ... | ... PBP ... ... | .o. hHh ... .o. | .o. PbP ... .o. | TTT ... ... ...
-    PPP ... .o. .o. | TTT ... ... ... | PBP ... .o. .o. | .o. ... ... ... ` },
-  // Every kind of trouble in turn, but one at a time: about 4 beats between answers, like the Guard's loop.
-  { name: 'Furtuna', music: 'mix', mood: 'siege', bpm: 130, checkpoint: true, rows: `
-    ... ... .o. .o. | hHh ... ... .o. | PbP ... .o. .o. | .o. gGg ... ... | .o. PsP ... .o. | .o. HPP ... ...
-    o.. bPP ... .o. | .o. PbP ... ... | .o. hHh ... ..o | ..o PB. ... ..o | .o. .s. ... .o. | .o. gGg ... ...
-    .o. .o. ... ... ` },
-  { name: 'Straja', music: 'boss', mood: 'hive', bpm: 132, checkpoint: true, rows: `
-    ... ... ... ... | ... ... ... ... ` },
-];
-
 /**
  * Boss fights: each phase repeats its loop until its share of health is gone; then the boss rages and the next begins.
- * Every level ends bigger than the one before. The robot stays fast; the breathing room comes from leaving about
+ * Finale intensity grows between districts. The robot stays fast; the breathing room comes from leaving about
  * 3 to 4 beats between things that need an answer.
  */
 export interface Phase { hp: number; loop: string[]; /** Only a punch counts: the last blow. */ punch?: boolean }
@@ -155,16 +129,26 @@ export type BossKind = 'guard' | 'queen' | 'weaver' | 'hornet';
 export type Finale = { kind: BossKind; phases: Phase[] } | { kind: 'gate' };
 export type ThemeId = 'city' | 'ruins' | 'port';
 /** Everything that makes one level. Its name is the text `level.<id>` in i18n.ts. */
-export interface Level { id: string; /** Scenery, see render/themes.ts. */ theme: ThemeId; song: Song; sections: Section[]; finale: Finale }
+export interface Level { id: string; /** Scenery, see render/themes.ts. */ theme: ThemeId; song: Song; sections: Section[]; finale: Finale; laser?: false }
 
 /** In playing order: finishing one, at any difficulty, opens the next. Ids are used in saved records, so never rename one. */
 export const LEVELS = [
-  { id: 'city', theme: 'city', song: 'city', sections: CITY, finale: { kind: 'guard', phases: GUARD } },
+  { id: 'city-tutorial', theme: 'city', song: 'city', sections: CITY_TUTORIAL, finale: { kind: 'gate' }, laser: false },
+  { id: 'city-roi', theme: 'city', song: 'city', sections: CITY_ROI, finale: { kind: 'gate' }, laser: false },
+  { id: 'city-shield', theme: 'city', song: 'city', sections: CITY_SHIELD, finale: { kind: 'gate' }, laser: false },
+  { id: 'city-raza', theme: 'city', song: 'city', sections: CITY_RAZA, finale: { kind: 'gate' } },
+  { id: 'city', theme: 'city', song: 'city', sections: CITY_FINALE, finale: { kind: 'guard', phases: GUARD } },
   { id: 'ruins', theme: 'ruins', song: 'ruins', sections: RUINS, finale: { kind: 'weaver', phases: WEAVER } },
   { id: 'port', theme: 'port', song: 'port', sections: PORT, finale: { kind: 'hornet', phases: HORNET } },
 ] as const satisfies readonly Level[];
 export type LevelId = (typeof LEVELS)[number]['id'];
 export const LEVEL_IDS: readonly LevelId[] = LEVELS.map(l => l.id);
+export const CITY_LEVEL_IDS: readonly LevelId[] = LEVELS.filter(l => l.theme === 'city').map(l => l.id);
+/** Position within the City chapter, starting at one. */
+export function cityLevelNumber(id: LevelId): number | undefined {
+  const index = CITY_LEVEL_IDS.findIndex(cityId => cityId === id);
+  return index < 0 ? undefined : index + 1;
+}
 export const levelById = (id: LevelId): Level => LEVELS.find(l => l.id === id)!;
 /** The one after, or null for the last. */
 export const nextLevel = (id: LevelId): LevelId | null => LEVEL_IDS[LEVEL_IDS.indexOf(id) + 1] ?? null;

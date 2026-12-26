@@ -1,5 +1,5 @@
 import { POINTS, TEMPO } from './game/difficulty.ts';
-import { LEVEL_IDS, levelById, nextLevel, type LevelId } from './game/level.ts';
+import { CITY_LEVEL_IDS, LEVEL_IDS, cityLevelNumber, levelById, nextLevel, type LevelId } from './game/level.ts';
 import { players, record, unlocked } from './players.ts';
 import './render/bend.ts';
 import * as THREE from 'three';
@@ -39,7 +39,15 @@ async function boot() {
   // ───────── level
   let level: LevelId | null = null, cps: number[] = [];
   function loadLevel(id: LevelId = players.active.level) {
-    if (id === level) return; level = id; const def = levelById(id); sim.load(def); sim.events.length = 0; world.load(sim.level, def.theme); actors.skin(def.theme); audio.setSong(def.song);
+    if (id === level) return;
+    level = id;
+    const def = levelById(id);
+    const number = cityLevelNumber(id);
+    sim.load(def);
+    sim.events.length = 0;
+    world.load(sim.level, def.theme, number === undefined ? undefined : { number, total: CITY_LEVEL_IDS.length });
+    actors.skin(def.theme);
+    audio.setSong(def.song);
     cps = sim.level.sections.filter(s => s.checkpoint && s.beat < sim.level.endBeat).map(s => s.beat / sim.level.endBeat);
   }
   /** The gate stands from the start in a level without a boss; otherwise it appears when she falls. */
@@ -159,7 +167,7 @@ async function boot() {
     const paused = mode === 'pause', vdt = paused ? 0 : dt; time += vdt; const inMenu = mode === 'menu' || mode === 'calib' || mode === 'loading'; const before = sim.dist;
     if (mode === 'play') {
       body?.setContext({ ultraReady: sim.ultraReady, shotIncoming: sim.shotIncoming }); bot?.update(dt); sim.update(dt); drain(); hints();
-      ui.hud({ score: sim.score, combo: sim.combo, mult: sim.mult, comboFrac: sim.comboFrac, hearts: Math.max(0, sim.hearts), maxHearts: T.hearts, ultra: { charge: sim.ultraOn ? 1 - sim.ultraT / (T.ultraCharge + T.ultraBeam) : 1 - sim.ultraCd / T.ultraCooldown, ready: sim.ultraReady, active: sim.ultraOn }, progress: sim.progress, checkpoints: cps, boss: sim.boss && sim.boss.state !== 'dying' ? { kind: sim.boss.kind, hp: Math.max(0, sim.boss.hp), max: sim.boss.max, marks: phaseMarks() } : null });
+      ui.hud({ score: sim.score, combo: sim.combo, mult: sim.mult, comboFrac: sim.comboFrac, hearts: Math.max(0, sim.hearts), maxHearts: T.hearts, ultra: sim.laserEnabled ? { charge: sim.ultraOn ? 1 - sim.ultraT / (T.ultraCharge + T.ultraBeam) : 1 - sim.ultraCd / T.ultraCooldown, ready: sim.ultraReady, active: sim.ultraOn } : null, progress: sim.progress, checkpoints: cps, boss: sim.boss && sim.boss.state !== 'dying' ? { kind: sim.boss.kind, hp: Math.max(0, sim.boss.hp), max: sim.boss.max, marks: phaseMarks() } : null });
       if (sim.phase === 'won' && sim.phaseT > 2.4) results();
     } else if (inMenu) { menuDist += vdt * 11; menuT += vdt; sim.world = menuDist / 8 % 8; sim.beat += vdt * 112 / 60; }
     else if (mode === 'results') { sim.update(vdt); sim.events.length = 0; }

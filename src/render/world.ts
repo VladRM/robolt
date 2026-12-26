@@ -68,14 +68,17 @@ export class World {
     this.finish = assets.props.get('finish_gate') ?? new THREE.Group(); this.finish.visible = false; this.track.add(this.finish);
   }
   /** Lays out the scenery of a level in place of the previous one. The same level again only resets it. */
-  load({ sections, endBeat, bossBeat }: Pick<Built, 'sections' | 'endBeat' | 'finishBeat' | 'bossBeat'>, theme: ThemeId): void {
-    const key = [theme, endBeat, bossBeat, ...sections.map(s => s.beat)].join(); if (key === this.key) return this.reset(); this.key = key;
+  load({ sections, endBeat, bossBeat }: Pick<Built, 'sections' | 'endBeat' | 'finishBeat' | 'bossBeat'>, theme: ThemeId, city?: { number: number; total: number }): void {
+    const key = [theme, city?.number, endBeat, bossBeat, ...sections.map(s => s.beat)].join(); if (key === this.key) return this.reset(); this.key = key;
     for (const f of this.fields.values()) f.dispose();
     this.fields.clear(); this.rotors = []; this.citizens = []; this.revived = []; this.cheer = 0; this.last = NaN;
     const T = THEMES[theme], { props } = this.assets, air = T.air ?? 1;
-    let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    let s = city ? 7 + (city.number - 1) * 131 : 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
     const L: Record<string, Item[]> = {}, put = (n: string, p: Item) => { (L[n] ??= []).push(p); }, len = endBeat + 260;
-    const lost = (beat: number, side: number) => T.lost(beat / endBeat, side), deckAt = (beat: number, side: number) => beat > endBeat - 6 ? 'hive' : rnd() < lost(beat, side) ? 'lost' : 'alive';
+    const districtProgress = (beat: number) => city ? (city.number - 1 + beat / endBeat) / city.total : beat / endBeat;
+    const lost = (beat: number, side: number) => T.lost(districtProgress(beat), side);
+    const lair = (beat: number) => (!city || city.number === city.total) && beat > endBeat - 6;
+    const deckAt = (beat: number, side: number) => lair(beat) ? 'hive' : rnd() < lost(beat, side) ? 'lost' : 'alive';
     const face = (side: number, turn = 0.72) => -side * turn;
 
     for (let i = -24; i < len; i++) {
@@ -107,11 +110,11 @@ export class World {
         const beat = d / BEAT_LEN, pick = T.far(beat / endBeat)[deckAt(beat, side)];
         put(pick[Math.floor(rnd() * pick.length)], item(d, side * (25 + rnd() * 12), -5 + rnd() * 2.5, face(side, 0.5 + rnd() * 0.3), 1 + rnd() * 0.35));
       }
-      for (let d = 40, k = side > 0 ? 1 : 0; d < len * BEAT_LEN; d += 62, k++) { const beat = d / BEAT_LEN; if (!T.spire || beat < endBeat - 4 && lost(beat, side) < 0.7) put(T.skyline[k % 2], item(d, side * (68 + rnd() * 18), -9, face(side, 0.5), 1.1)); else put(T.spire, item(d, side * (52 + rnd() * 26), -9, rnd() * 6, 2 + rnd())); }
+      for (let d = 40, k = side > 0 ? 1 : 0; d < len * BEAT_LEN; d += 62, k++) { const beat = d / BEAT_LEN; if (!T.spire || !lair(beat) && lost(beat, side) < 0.7) put(T.skyline[k % 2], item(d, side * (68 + rnd() * 18), -9, face(side, 0.5), 1.1)); else put(T.spire, item(d, side * (52 + rnd() * 26), -9, rnd() * 6, 2 + rnd())); }
     }
     if (T.drapes) for (const side of [-1, 1]) for (let d = side > 0 ? 34 : 22; d < end; d += 24) if (rnd() < T.drapes.chance(d / BEAT_LEN / endBeat)) put(T.drapes.name, item(d + rnd() * 6, side * (16.4 + rnd() * 1.4), rnd() * 2.5, face(side, Math.PI / 2 + rnd() * 0.3 - 0.15)));
     if (T.roof) for (let i = 0; i < len; i++) if (T.roof.at(i / endBeat)) put(T.roof.name, item(i * BEAT_LEN, 0, 0, i % 2 ? Math.PI : 0));
-    sections.map(s => s.beat).filter(b => b > 0 && b < endBeat).forEach((b, i) => { const n = T.gate(i, b / endBeat); put(props.has(n) ? n : 'arch', item(b * BEAT_LEN + 4)); });
+    sections.map(s => s.beat).filter(b => b > 0 && b < endBeat).forEach((b, i) => { const n = T.gate(i, districtProgress(b)); put(props.has(n) ? n : 'arch', item(b * BEAT_LEN + 4)); });
     if (bossBeat < Infinity) for (let b = endBeat + 2, n = 0; b < len; b += T.bossGate.every) { const g = T.bossGate.name(n++); if (g) put(g, item(b * BEAT_LEN)); }
 
     for (const [n, list] of Object.entries(L)) { const src = props.get(n); if (src) this.fields.set(n, new Field(this.track, src, list, BIG.has(n) ? 80 : 44, SHADOWED.has(n), props.get(n + '_lo'), T.skyline.includes(n) ? 420 : n === T.growth.name ? 110 : AHEAD)); }

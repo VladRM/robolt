@@ -1,6 +1,6 @@
 /** Local player profiles: the "who is playing" chip and the "Who's playing?" dialog. Names are user text: always esc() them. */
 import { COLORS, MAX_NAME, players, record, type Player } from '../players.ts';
-import { LEVEL_IDS } from '../game/level.ts';
+import { levelText } from './levels.ts';
 import { formatNumber as num, t } from '../i18n.ts';
 import { icons } from './icons.ts';
 
@@ -55,7 +55,7 @@ export function createPlayersDialog(esc: (s: string) => string, close: () => voi
         btn('forget', p.id, 'plBtn teach', t('players.teach'), '', p.body || p.moves ? '' : 'disabled') +
         (players.list.length > 1 ? btn('ask', p.id, 'plBtn', ico.trash, t('players.delete', { name: p.name })) : '');
     return `<li class="pl${on ? ' on' : ''}">
-      ${btn('pick', p.id, 'plPick', `${avatar(p, esc)}<span class="plName">${esc(p.name)}</span><span class="plBest">${icons.star}${t('menu.best')}: <b>${num(record(p))}</b></span><span class="plDiff">${t('level.n', { n: LEVEL_IDS.indexOf(p.level) + 1 })} · ${t(`difficulty.${p.difficulty}`)}</span>${status}`, '', `aria-pressed="${on}"`)}
+      ${btn('pick', p.id, 'plPick', `${avatar(p, esc)}<span class="plName">${esc(p.name)}</span><span class="plBest">${icons.star}${t('menu.best')}: <b>${num(record(p))}</b></span><span class="plDiff">${levelText(p.level)} · ${t(`difficulty.${p.difficulty}`)}</span>${status}`, '', `aria-pressed="${on}"`)}
       <div class="plActs${mine === 'delete' ? ' asking' : ''}">${acts}</div>
     </li>`;
   }

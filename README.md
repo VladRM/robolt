@@ -21,6 +21,18 @@ The dev server port is fixed. To run a second checkout beside the first, give it
 PORT=5201 VITE_CACHE=/tmp/robolt-vite npm run dev
 ```
 
+## Robot City
+
+Five levels carry Bolt from the first jumps to the Guard.
+
+1. **Getting Started** teaches lane changes, jumps and slides with orb trails.
+2. **The Swarm** uses rows of beetles to teach bowling one enemy into the next.
+3. **The Shield** introduces reflected shots, then mixes them with movement and punches.
+4. **The Laser** introduces power cells, Colossi and walls that one beam can clear in succession.
+5. **The Guard** combines the four routes' lessons, then ends with Straja at the hive.
+
+Finish a level at any speed to unlock the next. The Ruins and Sky Harbor follow as standalone maps. Saved City scores still belong to the Guard stage. They include the original route for returning players. Run `node --experimental-transform-types scripts/city-study.mjs` on Node 24 to check timing across speeds, frame rates and input assist settings.
+
 ## Controls
 
 | Action | Keys |
@@ -66,7 +78,7 @@ Saved records use the level's `id`, so never rename one.
 These work only in `npm run dev`:
 
 - `?bot=1`: autoplays the level with the built-in bot. The value is the skill from 0 to 1, which adds reaction error. A value of 0 is treated as 1.
-- `?level=ruins`, `?level=port`: selects a level, even a locked one.
+- `?level=city-tutorial`, `?level=city-roi`, `?level=city-shield`, `?level=city-raza`, `?level=city`, `?level=ruins`, `?level=port` select a level, including locked ones.
 - `?at=120`: starts the run at beat 120. Combine with `?bot=` to watch from there.
 
 Example: `http://127.0.0.1:5200/?bot=0.8&at=120`
