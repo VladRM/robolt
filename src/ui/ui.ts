@@ -6,7 +6,7 @@ import { icons } from './icons.ts';
 import { guideCards } from './howto.ts';
 import { avatar, chipHtml, createPlayersDialog, ico } from './players.ts';
 import { players, record, unlocked } from '../players.ts';
-import { LEVEL_IDS, nextLevel, type LevelId } from '../game/level.ts';
+import { CHAPTER_IDS, chapterLevelIds, chapterPosition, LEVEL_IDS, nextLevel, type LevelId, type ThemeId } from '../game/level.ts';
 import { DIFFICULTIES, POINTS, type Difficulty } from '../game/difficulty.ts';
 import { formatNumber as num, formatTimes, GAME_NAME, getLang, HERO_NAME, onLangChange, setLang, t, upper, type Lang, type TextKey } from '../i18n.ts';
 import type { ControlMode, HudState, Popup, RunResult, Ui, UiCallbacks } from '../contracts.ts';
@@ -61,6 +61,8 @@ const storedSound = (): { on: boolean; vol: number } => {
   } catch { /* private mode or damaged */ }
   return { on: true, vol: 1 };
 };
+/** Every chapter has the same number of levels. */
+const LEVELS_IN_ROW = chapterLevelIds(CHAPTER_IDS[0]).length;
 const howtoSeen = () => { try { return localStorage.getItem(HOWTO) === '1'; } catch { return false; } };
 
 let logoId = 0;
@@ -193,9 +195,13 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
         </div>
       </div>
       <div class="lvl" role="group" data-aria="level.label">
-        <button type="button" class="bLvl" data-step="-1" data-aria="level.prev">${ico.left}</button>
+        <div class="chaps" role="radiogroup" data-aria="chapter.label">
+          ${CHAPTER_IDS.map((c) => `<button type="button" role="radio" class="bChap" data-chapter="${c}"></button>`).join('')}
+        </div>
+        <div class="lvls" role="radiogroup" data-aria="level.label">
+          ${Array.from({ length: LEVELS_IN_ROW }, (_, i) => `<button type="button" role="radio" class="bLvl" data-index="${i}"></button>`).join('')}
+        </div>
         <div class="lvlText" role="status"></div>
-        <button type="button" class="bLvl" data-step="1" data-aria="level.next">${ico.right}</button>
       </div>
       <div class="actions">
         <div class="playRow">
@@ -364,28 +370,52 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
   }
   document.addEventListener('fullscreenchange', drawFull);
 
-  // the level stepper: a locked level can be looked at, but only an open one is stored and played
+  // the level picker: a locked level can be looked at, but only an open one is stored and played
   let seen = players.active.level, seenBy = '';
-  const levelOpen = () => seen === players.active.level || unlocked(players.active, seen);
+  const isOpen = (l: LevelId) => l === players.active.level || unlocked(players.active, l);
+  const levelOpen = () => isOpen(seen);
   function drawLevel() {
     const p = players.active, by = `${p.id} ${p.level}`;
     if (by !== seenBy) { seenBy = by; seen = p.level; } // another player, or another stored level
-    const i = LEVEL_IDS.indexOf(seen), open = levelOpen();
-    const previous = LEVEL_IDS[i - 1];
-    const html = `${open ? '' : icons.lock}<span><b>${levelText(seen)}</b>${!open && previous ? `<small>${t('level.locked', { name: levelText(previous) })}</small>` : ''}</span>`;
+    const { theme } = chapterPosition(seen), ids = chapterLevelIds(theme), open = levelOpen();
+    // one tab stop for each row; the arrows move inside it
+    const draw = (b: HTMLElement, on: boolean, locked: boolean, html: string, label: string) => {
+      if (b.innerHTML !== html) b.innerHTML = html;
+      b.setAttribute('aria-checked', String(on));
+      b.setAttribute('aria-label', label);
+      b.classList.toggle('locked', locked);
+      b.tabIndex = on ? 0 : -1;
+    };
+    for (const b of menu.querySelectorAll<HTMLElement>('.bChap')) {
+      const c = b.dataset.chapter as ThemeId, locked = !chapterLevelIds(c).some(isOpen), name = t(`chapter.${c}`);
+      draw(b, c === theme, locked, `${locked ? icons.lock : ''}<span>${name}</span>`, locked ? `${name}. ${lockText(chapterLevelIds(c)[0])}` : name);
+    }
+    menu.querySelectorAll<HTMLElement>('.bLvl').forEach((b, i) => {
+      const l = ids[i], locked = !isOpen(l);
+      draw(b, l === seen, locked, `${locked ? icons.lock : ''}<span>${i + 1}</span>`, locked ? `${levelText(l)}. ${lockText(l)}` : levelText(l));
+    });
+    const html = `<b>${t(`level.${seen}`)}</b>${open ? '' : `<small>${lockText(seen)}</small>`}`;
     const text = q(menu, '.lvlText');
     if (text.innerHTML !== html) text.innerHTML = html;
-    q(menu, '.lvl').classList.toggle('locked', !open);
-    // aria-disabled, not disabled: the arrow at the end of the list keeps the focus
-    for (const b of menu.querySelectorAll<HTMLElement>('.bLvl')) b.setAttribute('aria-disabled', String(!LEVEL_IDS[i + Number(b.dataset.step)]));
     q<HTMLButtonElement>(menu, '.bPlay').disabled = !open;
   }
-  function stepLevel(step: number) {
-    const l = LEVEL_IDS[LEVEL_IDS.indexOf(seen) + step];
+  /** What opens a locked level. The chapter is named only when it is another one. */
+  function lockText(l: LevelId): string {
+    const before = LEVEL_IDS[LEVEL_IDS.indexOf(l) - 1];
+    if (!before) return '';
+    return t('level.locked', { name: chapterPosition(before).theme === chapterPosition(l).theme ? t(`level.${before}`) : levelText(before) });
+  }
+  function pickLevel(l: LevelId | undefined) {
     if (!l) return;
     seen = l;
     if (levelOpen() && l !== players.active.level) players.update(players.active.id, { level: l }); // redraws through onChange
     else drawPlayer();
+  }
+  /** A chapter opens at the chosen level if it holds it, else at the furthest open one; a locked chapter at its first. */
+  function pickChapter(c: ThemeId | undefined) {
+    if (!c || c === chapterPosition(seen).theme) return;
+    const ids = chapterLevelIds(c);
+    pickLevel(ids.find((l) => l === players.active.level) ?? ids.filter(isOpen).at(-1) ?? ids[0]);
   }
 
   // the chip, the level, the best score and the results name all follow the active player
@@ -515,14 +545,21 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
     setDifficulty(d);
     q<HTMLButtonElement>(diff, `[data-diff="${d}"]`).focus();
   });
-  for (const s of [-1, 1]) click(`.bLvl[data-step="${s}"]`, () => stepLevel(s));
+  for (const c of CHAPTER_IDS) click(`.bChap[data-chapter="${c}"]`, () => pickChapter(c));
+  for (let i = 0; i < LEVELS_IN_ROW; i++) click(`.bLvl[data-index="${i}"]`, () => pickLevel(chapterLevelIds(chapterPosition(seen).theme)[i]));
+  // left and right move in the row (the levels go on into the next chapter), up and down change the row
   q(menu, '.lvl').addEventListener('keydown', (e) => {
     const step = STEP[e.key];
     if (!step && e.key !== 'Enter' && e.key !== ' ') return;
-    e.stopPropagation(); // Enter and Space still click the focused arrow
+    e.stopPropagation(); // Enter and Space still click the focused button
     if (!step || e.ctrlKey || e.metaKey || e.altKey) return;
     e.preventDefault();
-    stepLevel(step);
+    let row = (e.target as Element).closest('.chaps') ? '.chaps' : '.lvls';
+    if (e.key === 'ArrowUp') row = '.chaps';
+    else if (e.key === 'ArrowDown') row = '.lvls';
+    else if (row === '.chaps') pickChapter(CHAPTER_IDS[CHAPTER_IDS.indexOf(chapterPosition(seen).theme) + step]);
+    else pickLevel(LEVEL_IDS[LEVEL_IDS.indexOf(seen) + step]);
+    q<HTMLButtonElement>(menu, `${row} [aria-checked="true"]`).focus({ preventScroll: true });
   });
   q(menu, '.bFull').addEventListener('click', (e) => {
     void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => { /* refused: stay as we are */ });

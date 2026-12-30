@@ -143,6 +143,8 @@ const CHAPTERS = {
   foundry: LEVELS.filter(l => l.theme === 'foundry').map(l => l.id),
   hive: LEVELS.filter(l => l.theme === 'hive').map(l => l.id),
 };
+/** The chapters, in the order they are played. */
+export const CHAPTER_IDS = Object.keys(CHAPTERS) as (keyof typeof CHAPTERS)[];
 export const chapterLevelIds = (theme: ThemeId): readonly LevelId[] => CHAPTERS[theme];
 /** Position within a chapter, starting at one. */
 export function chapterPosition(id: LevelId): { theme: ThemeId; number: number; total: number } {

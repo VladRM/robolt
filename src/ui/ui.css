@@ -351,19 +351,21 @@
 .td .recDiff, .td .plDiff { font-size: .85em; opacity: .7; }
 .td .recDiff::before { content: '· '; }
 
-/* ───────── level: one stepper, the same size for any number of levels */
-.td .lvl { display: flex; align-items: center; gap: .2em; min-height: 48px; padding: .1em; color: var(--ivory); background: var(--glass); border: .14em solid var(--brass); border-radius: 2em; box-shadow: var(--inset), 0 0 0 .1em var(--ink), 0 .22em 0 .1em var(--ink); pointer-events: auto; }
-.td .bLvl { display: grid; place-items: center; flex: none; width: 44px; height: 44px; color: var(--turq); background: transparent; border: 0; border-radius: 50%; }
-.td .bLvl .ic { font-size: 1.5em; }
-.td .bLvl:hover { background: rgba(255,255,255,.1); }
-.td .bLvl[aria-disabled="true"] { color: var(--mauve); background: transparent; opacity: .35; cursor: default; }
-.td .bLvl:focus-visible { outline-offset: -2px; box-shadow: none; }
-.td .lvlText { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: .6em; line-height: 1.15; text-align: center; }
-.td .lvlText > span { min-width: 0; }
-.td .lvlText b { display: block; font-weight: 900; font-size: 1.15em; overflow-wrap: anywhere; }
-.td .lvlText small { display: block; font-size: .85em; color: var(--amber); }
-.td .lvlText > .ic { font-size: 1.7em; }
-.td .lvl.locked b { color: var(--mauve); }
+/* ───────── level: a row of chapters above the levels of the chosen one */
+.td .lvl { display: flex; flex-direction: column; gap: .3em; padding: .3em; color: var(--ivory); background: var(--glass); border: .14em solid var(--brass); border-radius: 1.2em; box-shadow: var(--inset), 0 0 0 .1em var(--ink), 0 .22em 0 .1em var(--ink); pointer-events: auto; }
+.td .chaps, .td .lvls { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .3em; }
+.td .lvl button { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 44px; padding: .15em; color: var(--ivory); background: rgba(255,255,255,.08); border: 0; border-radius: .9em; line-height: 1.1; }
+.td .lvl .bChap { flex-direction: column; gap: .1em; padding-inline: 0; font-size: clamp(10px, .82em, 1em); }
+.td .bLvl { gap: .3em; }
+.td .bLvl span { font: 400 1.5em/1 var(--display); }
+.td .lvl button:hover { background: rgba(255,255,255,.16); }
+.td .lvl button.locked { color: var(--mauve); background: rgba(255,255,255,.03); }
+.td .lvl button[aria-checked="true"] { color: var(--ink); background: linear-gradient(#FFE89A, var(--gold)); }
+.td .lvl button.locked[aria-checked="true"] { background: var(--mauve); }
+.td .lvl button:focus-visible { outline-offset: 0; box-shadow: none; }
+.td .lvlText { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 0 .6em; padding: 0 .4em .1em; line-height: 1.2; text-align: center; }
+.td .lvlText b { font-weight: 900; font-size: 1.15em; }
+.td .lvlText small { font-size: .85em; color: var(--amber); }
 .td .btn:disabled { filter: grayscale(.85) brightness(.72); cursor: default; transform: none; }
 .td .resLevel { margin-top: .45em; font-size: .95em; font-weight: 900; }
 .td .opened { width: max-content; max-width: 100%; margin: 0 auto .9em; padding: .25em 1em; color: var(--turq); background: var(--glass); border-radius: 2em; box-shadow: var(--inset), 0 0 0 .1em var(--brass); }
@@ -502,6 +504,7 @@
   .td .menu .col { width: min(30em, 100%); min-width: 0; height: 100%; margin: 0; gap: .8em; }
   .td .menu .logo { width: min(84%, 34vh); align-self: center; }
   .td .tag { text-align: center; }
+  .td .lvlText { min-height: 2.6em; align-content: center; } /* room for what opens a locked level, so the buttons above never move */
   .td .menu .lvl { margin-top: auto; } /* with Play at the bottom: higher up it would hide the hero's face */
   .td .whoRow { justify-content: center; }
   .td .legend { font-size: .9em; }
@@ -516,6 +519,12 @@
 
 /* short phones: the level takes the place of the tag line, so the hero stays in view */
 @media (max-aspect-ratio: 1/1) and (max-height: 700px) { .td .tag { display: none; } .td .menu .col { gap: .6em; } }
+
+/* a phone on its side: the two rows of levels need the height of the logo, and Play must stay on the screen */
+@media (min-aspect-ratio: 1/1) and (max-height: 440px) {
+  .td .menu .logo { display: none; }
+  .td .menu .col { width: 50vw; padding-top: 52px; gap: .6em; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .td *, .td *::before, .td *::after { animation: none !important; transition: none !important; }

@@ -87,7 +87,7 @@ Use `node --experimental-transform-types scripts/city-study.mjs hive` to check t
 | Raza, the special laser (14 s cooldown, ready from the start) | `E` or `L` |
 | Pause / resume | `Esc` or `P` |
 
-The game also pauses when the tab is hidden or the window loses focus. The menu has one Play button and a selector beside it for camera (the default) or keyboard.
+The game also pauses when the tab is hidden or the window loses focus. The menu has one Play button and a selector beside it for camera (the default) or keyboard. Levels are picked from two rows of buttons, the chapters above and the levels of the chosen chapter below; with the focus on them, `←` `→` move along a row and `↑` `↓` change the row.
 
 Three difficulties run every level at different speeds, music included (`src/game/difficulty.ts`): Hard is the written speed, Normal 87%, Easy 74%. Points are worth ×1 on Easy, ×1.5 on Normal and ×2 on Hard. Each level keeps a best score for each difficulty. Finishing a level at any difficulty opens the next one.
 

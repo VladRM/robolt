@@ -37,9 +37,9 @@ if (dev && part('death')) {
 if (dev && part('finish')) {
   await p.goto(url);
   await p.waitForFunction(() => window.game?.mode === 'menu', null, { timeout: 30000 });
-  await p.click('.bLvl[data-step="1"]');
+  await p.click('.bLvl[data-index="1"]');
   ok('the second City level names its locked prerequisite', /Finish.*Getting Started/.test(await p.locator('.lvlText small').innerText()));
-  await p.click('.bLvl[data-step="-1"]');
+  await p.click('.bLvl[data-index="0"]');
   await p.keyboard.press('Enter');
   await p.waitForFunction(() => game.mode === 'play');
   const stages = [
