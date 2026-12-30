@@ -48,25 +48,25 @@ export const CITY_RAZA: Section[] = [
   { name: 'Celulele', music: 'run', mood: 'siege', bpm: 124, rows: `
     ... .o. .o. ... | TTT ... .o. .o. | PBP ... ... .o. | .o. .o. .o. ...
     hHh ... bPP o.. | TTT ... o.. .o. | ... PPP ... .o. | .o. .o. PsP ...
-    .o. gGg ... .o.` },
+    .o. gGg ... PsP` },
   // Keep the Colossus and the wall within reach of one beam.
   { name: 'Colosii', music: 'fight', mood: 'siege', bpm: 126, checkpoint: true, rows: `
     ... .o. ..o ..o | PPs ... ..o ..o | TTT ... .o. .o. | PBP ... PPP ...
     .o. .o. gGg ... | .o. o.. sPP ... | o.. .o. PbP .b. | ... ..o PPs ...
-    TTT ... .o. .o. | ... PPP ... PBP | ... .o. .o. .o.` },
+    TTT ... .o. .o. | ... PPP ... PBP | ... .o. PsP .o.` },
   { name: 'Baricada', music: 'mix', mood: 'siege', bpm: 128, checkpoint: true, rows: `
-    ... .o. ..o ..o | hhH ... ..o .o. | .o. PsP ... .o. | TTT ... .o. .o.
+    ... .o. ..o ..o | hhH ... PPb ... | .o. PsP ... .o. | TTT ... .o. .o.
     ... PBP ... PPP | ... .o. hHh ... | .o. PbP .b. ... | .o. TTT ... .o.
-    .o. PPP ... PBP | ... .o. .o. .o. | PsP ... .o. .o. | gGg ... ..o ..o
+    .o. PPP ... PBP | ... .o. .o. .o. | PsP ... .o. .o. | gGg ... PPs ..o
     PPb .o. ... ...` },
 ];
 
 export const CITY_FINALE: Section[] = [
   { name: 'Avangarda', music: 'fight', mood: 'siege', bpm: 128, rows: `
     ... o.. o.. o.. | bPP b.. b.. ... | o.. .o. PsP ... | .o. hHh ... ..o
-    ..o PPG ... ..o | TTT ... .o. .o. | ... PBP ... .o. | .o. gbg .b. ...` },
+    ..o PPG ... ..o | TTT ... PsP .o. | ... PBP ... .o. | .o. gbg .b. ...` },
   { name: 'Asediul', music: 'mix', mood: 'siege', bpm: 130, checkpoint: true, rows: `
-    ... .o. ..o ..o | PPs ... ..o ..o | hhH ... ..o PPo | ..o PPb ..b ...
+    ... .o. ..o ..o | PPs ... ..o ..o | hhH ... ..o PPs | ..o PPb ..b ...
     ..o .o. gGg ... | .o. TTT ... .o. | .o. PBP ... PPP | ... .o. PsP ...` },
   { name: 'Furtuna', music: 'mix', mood: 'siege', bpm: 132, checkpoint: true, rows: `
     ... .o. .o. ... | PbP ... .o. .o. | hHh ... .o. .o. | PsP ... .o. gGg

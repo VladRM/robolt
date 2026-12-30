@@ -10,7 +10,7 @@ The Queen remains on the City skyline. Bolt breaks the Guard's hold on the turbi
 
 **Port · Viespea** has 5 + 7 + 8 HP. Her final small scout in Ochiul appears three beats after takeoff, matching the first boss intercept. The fan lifts Bolt across all lanes. Follow the orb trail and punch the centre dive, then the left dive. In phase two her breastplate splits, one rear wing tears and she mixes flights with moving cargo and a battery-backed wall. In phase three the exposed armour and torn forewing signal tracking dives. She locks her lane half a beat before contact. The timing ring calls for a punch. A reflected shot deals 1 damage, a punch against a dive deals 2, and one Raza deals at most 2 even if it overlaps the dive.
 
-The Queen's four phases, compulsory final punch, model, animation and score remain in the project. Her rig loads only when a campaign level uses her. To bring her back, use the exported QUEEN phases and route her reserved score to the future chapter. Keep level IDs stable for saved games.
+The Queen's four phases, compulsory final punch, model, animation and score remain in the project. Her rig loads only when a campaign level uses her. She is the final boss of the fifth chapter, the Hive (level id `hive`). Keep level IDs stable for saved games.
 
 ## Balance checks
 

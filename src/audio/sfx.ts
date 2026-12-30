@@ -44,6 +44,14 @@ export const SFX: Record<Sfx, Spec> = {
   bossRoar: spec(1.45, 1, 1, 0.45, 0.3),
   bossHit: spec(0.5, 0.69, 3, 0.6),
   bossDie: spec(2.9, 1, 1, 0.3, 0.3),
+  smithRoar: spec(3.1, 0.95, 1, 0.45, 0.3),
+  smithRage: spec(1.95, 1.05, 1, 0.45, 0.3),
+  smithHit: spec(0.75, 0.65, 3, 0.6, 0.2),
+  smithDie: spec(3.45, 1.2, 1, 0.3, 0.3),
+  queenRoar: spec(3, 1, 1, 0.45, 0.3),
+  queenRage: spec(2.6, 1, 1, 0.45, 0.3),
+  queenDie: spec(4.8, 1, 1, 0.3, 0.3),
+  freed: spec(1.5, 1, 1, 1, 0.35),
   win: spec(2.2, 1, 1, 0.35, 0.3),
   ui: spec(0.1, 0.65),
   hop: spec(0.2, 1.3),
@@ -54,6 +62,13 @@ export const SFX: Record<Sfx, Spec> = {
   sweep: spec(1.45, 0.78, 1, 0.75, 0.2),
   rayAim: spec(1.4, 1.2, 2, 1, 0.15),
   ray: spec(0.8, 0.72, 2, 0.7, 0.15),
+  pressAim: spec(0.4, 0.5, 2, 1, 0.15),
+  pressLock: spec(0.5, 0.82, 3, 0.75, 0.12), // the breath of the falling slab runs on, without the dip
+  press: spec(0.75, 0.62, 2, 0.75, 0.2),
+  pulse: spec(1.6, 0.95, 2, 0.85, 0.15),
+  tentacle: spec(1.9, 0.9, 2, 0.85, 0.15),
+  eyeOpen: spec(2, 1, 3, 1, 0.15),
+  eyeBurn: spec(1.2, 1, 3, 0.85, 0.12),
   lift: spec(0.85, 0.56, 2, 1, 0.25),
   cargo: spec(0.75, 0.45, 2, 1, 0.15),
   count: spec(0.22, 0.76, 2, 0.8),
@@ -66,6 +81,21 @@ const LUNGE_PEAK = 1.85;
 const SWEEP_PEAK = 2.4;
 /** Beats she takes to aim before `ray`. */
 const RAY_AIM = 3;
+/** Beats from `pressLock` to the blow (T.pressLock in the sim). */
+const PRESS_FALL = 3;
+/** Seconds after the event, hit-stop included, as render/smith.ts moves him: he lands on his rail, opens his mouth in anger, hits the bottom. */
+const SMITH_LANDS = 1.55;
+const SMITH_BLOWS = 1;
+const SMITH_DOWN = 2.55;
+/** The same for render/queen.ts: both claws hit the parapets; her mouth is open; she lets go of the road; the clouds light up under her. */
+const QUEEN_LANDS = 1.45;
+const QUEEN_ROARS = 1.12;
+const QUEEN_FALLS = 1.75;
+const QUEEN_LIGHT = 2.8;
+/** Beats from the start of `pulse` or `tentacle` until it reaches him, and the seconds they may take at most. */
+const ROAD_LEAD = 2.4;
+/** Beats an eye burns (T.rayTime in the sim). */
+const EYE_BURN = 1.6;
 
 const PENTA = [0, 2, 4, 7, 9];
 /** D5 E5 F#5 A5 B5: the orb never goes higher. */
@@ -92,6 +122,34 @@ export function playSfx(g: Graph, out: Out, name: Sfx, t: number, step: number, 
     T({ freq: from * v, to: to * v, glide: dur * 0.6, dur, gain, attack: 0.002 }, at);
   const crunch = (freq: number, dur: number, gain: number, at = 0): void =>
     N({ dur, gain, attack: 0.001, rate: 0.5 * v, filter: { type: 'lowpass', freq: freq * v, to: freq * 0.25 } }, at);
+
+  /** The Smith's steam whistle: three pipes that scoop up to an A major chord, and the breath around them. */
+  const whistle = (at: number, dur: number, gain: number): void => {
+    for (const [i, m] of [69, 73, 76].entries()) {
+      T({ type: 'triangle', freq: hz(m - 2), to: hz(m), glide: 0.09, detune: i * 6 - 6, dur, gain: 0.17 * gain, attack: 0.035, hold: dur * 0.6, vib: { rate: 6, depth: 14 } }, at);
+      T({ type: 'square', freq: hz(m - 2), to: hz(m), glide: 0.09, dur, gain: 0.035 * gain, attack: 0.05, hold: dur * 0.5, filter: { type: 'lowpass', freq: 2400 } }, at);
+    }
+    N({ dur, gain: 0.2 * gain, attack: 0.03, hold: dur * 0.5, filter: { type: 'bandpass', freq: 1700 * v, q: 0.9 } }, at);
+  };
+
+  /** The Queen: a growl far down and, over it, a whole choir of her on one open vowel, sliding from `from` to `to` (semitones around B). */
+  const queen = (at: number, dur: number, gain: number, from: number, to: number, glide: number): void => {
+    for (const [m, detune, vowel] of [[47, -14, 620], [47, 12, 1050], [54, 5, 780], [59, -7, 1250]] as const) {
+      T({
+        type: 'sawtooth', freq: hz(m + from) * v, to: hz(m + to) * v, glide, detune, dur, gain: 0.36 * gain, attack: 0.09, hold: dur * 0.55,
+        vib: { rate: 13 + Math.random() * 5, depth: 55 }, filter: { type: 'bandpass', freq: vowel * 0.6, to: vowel, time: Math.min(0.3, dur * 0.4), q: 1.7 },
+      }, at);
+    }
+    for (const d of [-16, 16]) {
+      T({ type: 'sawtooth', freq: hz(35 + from) * v, to: hz(35 + to) * v, glide, detune: d, dur, gain: 0.2 * gain, attack: 0.12, hold: dur * 0.55, vib: { rate: 24, depth: 95 }, filter: { type: 'lowpass', freq: 260, to: 900, time: dur * 0.35, q: 3 } }, at);
+    }
+    N({ dur, gain: 0.4 * gain, attack: 0.12, hold: dur * 0.4, rate: 0.5 * v, filter: { type: 'bandpass', freq: 900, to: 480, q: 0.9 } }, at);
+  };
+  /** A drop of the city's light. */
+  const spark = (midi: number, dur: number, gain: number, at: number): void => {
+    T({ type: 'triangle', freq: hz(midi), dur, gain, attack: 0.006 }, at);
+    T({ freq: hz(midi + 12), detune: 6, dur: dur * 0.7, gain: gain * 0.35, attack: 0.004 }, at);
+  };
 
   switch (name) {
     case 'orb': {
@@ -266,6 +324,45 @@ export function playSfx(g: Graph, out: Out, name: Sfx, t: number, step: number, 
       for (const f of [311, 740, 1109]) T({ type: 'square', freq: f * v, dur: 0.3, gain: 0.11 });
       T({ type: 'sawtooth', freq: hz(54), to: hz(42), dur: 0.4, gain: 0.2, vib: { rate: 22, depth: 80 }, filter: { type: 'lowpass', freq: 1400 } }, 0.05);
       break;
+    case 'smithRoar':
+      // down he comes on his chains, lands, and only then blows the shift whistle: a short toot and a long one
+      N({ dur: SMITH_LANDS, gain: 0.3, attack: SMITH_LANDS * 0.8, rate: 0.5, filter: { type: 'bandpass', freq: 240 * v, to: 620, q: 1 } });
+      for (let i = 0; i < 7; i++) {
+        N({ dur: 0.05, gain: 0.2 + i * 0.03, attack: 0.002, filter: { type: 'bandpass', freq: (900 + (i % 2) * 260) * v, q: 4 } }, 0.1 + i * 0.2);
+      }
+      thump(170, 36, 0.45, 0.85, SMITH_LANDS);
+      for (const [i, f] of [196, 370, 622].entries()) T({ type: 'triangle', freq: f * v, dur: 0.6 - i * 0.12, gain: 0.22 - i * 0.045, attack: 0.002 }, SMITH_LANDS);
+      whistle(SMITH_LANDS + 0.38, 0.17, 1);
+      whistle(SMITH_LANDS + 0.62, 0.95, 1);
+      for (const [m, d] of [[33, 0], [33, 18], [40, -10]] as const) {
+        T({ type: 'sawtooth', freq: hz(m) * v, detune: d, dur: 1.5, gain: 0.2, attack: 0.3, hold: 0.8, vib: { rate: 11, depth: 45 }, filter: { type: 'lowpass', freq: 300, to: 1000, time: 0.5, q: 2 } }, SMITH_LANDS + 0.1);
+      }
+      break;
+    case 'smithRage': {
+      // he works himself up like an engine leaving the station, blows his valve, and grumbles on
+      for (let i = 0; i < 6; i++) {
+        const at = SMITH_BLOWS * (1 - (1 - i / 6) ** 1.5);
+        N({ dur: 0.13, gain: 0.45 + i * 0.07, attack: 0.012, filter: { type: 'bandpass', freq: (620 + i * 110) * v, to: 420, q: 0.9 } }, at);
+        thump(105 + i * 8, 48, 0.12, 0.4, at);
+      }
+      T({ type: 'triangle', freq: hz(69), to: hz(81), glide: SMITH_BLOWS, dur: SMITH_BLOWS + 0.08, gain: 0.12, attack: SMITH_BLOWS * 0.8, vib: { rate: 9, depth: 35 } });
+      thump(160, 34, 0.45, 0.8, SMITH_BLOWS);
+      whistle(SMITH_BLOWS, 0.55, 0.9);
+      N({ dur: 0.85, gain: 0.4, attack: 0.02, hold: 0.25, filter: { type: 'bandpass', freq: 2600 * v, to: 900, q: 0.7 } }, SMITH_BLOWS);
+      for (const [m, d] of [[33, -12], [33, 14], [40, 0]] as const) {
+        T({ type: 'sawtooth', freq: hz(m) * v, to: hz(m + 3) * v, glide: SMITH_BLOWS, detune: d, dur: 1.9, gain: 0.2, attack: 0.5, hold: 0.8, vib: { rate: 13, depth: 60 }, filter: { type: 'lowpass', freq: 260, to: 1300, time: SMITH_BLOWS, q: 2.5 } });
+      }
+      break;
+    }
+    case 'smithHit':
+      // a blow on a boiler: the hull gives a little, rings, and he grunts through his pipes
+      thump(200, 44, 0.34, 0.8);
+      crunch(2600, 0.16, 0.55);
+      for (const [i, f] of [220, 415, 698, 1130].entries()) {
+        T({ type: i ? 'sine' : 'triangle', freq: f * v, dur: 0.7 - i * 0.12, gain: 0.26 - i * 0.045, attack: 0.002 });
+      }
+      T({ type: 'sawtooth', freq: hz(47) * v, to: hz(40) * v, glide: 0.25, dur: 0.34, gain: 0.22, attack: 0.03, hold: 0.1, filter: { type: 'lowpass', freq: 1200, to: 400, q: 2 } }, 0.05);
+      break;
     case 'bossDie':
       for (let i = 0; i < 7; i++) {
         const at = i * 0.24 + Math.random() * 0.05;
@@ -275,6 +372,52 @@ export function playSfx(g: Graph, out: Out, name: Sfx, t: number, step: number, 
       T({ type: 'sawtooth', freq: hz(59), to: hz(23), dur: 1.9, gain: 0.24, attack: 0.05, hold: 1, vib: { rate: 14, depth: 90 }, filter: { type: 'lowpass', freq: 2200, to: 250 } });
       thump(110, 26, 1.1, 0.9, 1.7);
       crunch(2500, 1.15, 0.7, 1.7);
+      break;
+    case 'queenRoar':
+      // something huge climbs through the clouds, leaps, takes hold of the road with one claw and the other; then she lets it all out
+      N({ dur: QUEEN_LANDS, gain: 0.5, attack: QUEEN_LANDS * 0.85, rate: 0.5, filter: { type: 'bandpass', freq: 160 * v, to: 720, q: 0.9 } });
+      T({ freq: hz(23), to: hz(38), glide: QUEEN_LANDS, dur: QUEEN_LANDS + 0.05, gain: 0.3, attack: QUEEN_LANDS * 0.8 });
+      thump(170, 34, 0.45, 0.8, QUEEN_LANDS);
+      thump(140, 30, 0.5, 0.7, QUEEN_LANDS + 0.09);
+      crunch(2400, 0.35, 0.6, QUEEN_LANDS);
+      queen(QUEEN_LANDS + 0.1, 1.35, 1, -5, 0, 0.22);
+      break;
+    case 'queenRage':
+      // thrown back with a yelp, a breath in through every gap of the armour, and then twice as loud as before
+      thump(150, 36, 0.4, 0.7);
+      crunch(3000, 0.25, 0.55, 0.05);
+      queen(0.02, 0.42, 0.55, 2, 8, 0.12);
+      N({ dur: QUEEN_ROARS - 0.4, gain: 0.35, attack: QUEEN_ROARS - 0.48, filter: { type: 'bandpass', freq: 500 * v, to: 2100, q: 1.4 } }, 0.45);
+      thump(130, 30, 0.6, 0.7, QUEEN_ROARS);
+      queen(QUEEN_ROARS, 1.4, 1.05, 3, -4, 1.2);
+      break;
+    case 'queenDie': {
+      // one long cry that slides away under her, while the armour breaks off in six pieces, each letting out a drop of light
+      thump(190, 34, 0.5, 0.85);
+      crunch(3200, 0.35, 0.6);
+      queen(0.05, 2.2, 0.95, 7, -7, 2);
+      for (let i = 0; i < 6; i++) {
+        const at = 0.86 + i * 0.137;
+        crunch(2800 - i * 200, 0.16, 0.42, at);
+        thump(200 - i * 14, 60, 0.14, 0.35, at);
+        spark([74, 78, 81, 83, 86, 90][i], 0.5, 0.1 + i * 0.012, at + 0.05);
+      }
+      // she lets go: a long way down, until the clouds swallow it
+      N({ dur: QUEEN_LIGHT - QUEEN_FALLS + 0.2, gain: 0.5, attack: 0.3, filter: { type: 'bandpass', freq: 1300 * v, to: 170, q: 0.9 } }, QUEEN_FALLS);
+      thump(80, 28, 1, 0.6, QUEEN_LIGHT);
+      N({ dur: 1.1, gain: 0.5, attack: 0.05, rate: 0.5, filter: { type: 'lowpass', freq: 420, to: 90 } }, QUEEN_LIGHT);
+      // and all that she had stolen comes up past him, free
+      for (const [i, m] of [62, 69, 74, 78].entries()) {
+        T({ type: 'sawtooth', freq: hz(m), detune: i * 5 - 7, dur: 1.7, gain: 0.05, attack: 0.35, hold: 0.6, filter: { type: 'lowpass', freq: 700, to: 3200, time: 0.9 } }, QUEEN_LIGHT);
+      }
+      for (let i = 0; i < 12; i++) spark(penta(62, 2 + i), 0.7, 0.2 - i * 0.008, QUEEN_LIGHT + i * 0.075);
+      N({ dur: 1.4, gain: 0.12, attack: 0.8, filter: { type: 'bandpass', freq: 1500, to: 6500, q: 1.2 } }, QUEEN_LIGHT);
+      break;
+    }
+    case 'freed':
+      // over the music, not instead of it: the last lights of the city come on
+      for (const [i, m] of [81, 83, 86, 88, 90, 93].entries()) spark(m, 0.6, 0.2 - i * 0.015, i * 0.085);
+      N({ dur: 1.1, gain: 0.08, attack: 0.4, filter: { type: 'highpass', freq: 6000 } });
       break;
     case 'win':
       for (const [i, m] of [74, 78, 81].entries()) {
@@ -311,6 +454,28 @@ export function playSfx(g: Graph, out: Out, name: Sfx, t: number, step: number, 
         T({ type: 'triangle', freq: hz(m - 3), to: hz(m), glide: 0.035, dur, gain: 0.34 * ease, attack: 0.012, hold: dur * 0.25, vib: last ? { rate: 9, depth: 22, delay: 0.1 } : undefined }, at);
         T({ type: 'square', freq: hz(m - 12), dur: dur * 0.7, gain: 0.07, attack: 0.012, filter: { type: 'lowpass', freq: 1800 } }, at);
       }
+      break;
+    }
+    case 'smithDie': {
+      // rivets fly off one by one, the frame slips from its rail and leans
+      for (let i = 0; i < 6; i++) {
+        const at = i * 0.21 + Math.random() * 0.05;
+        thump(190 - i * 14, 46, 0.24, 0.55, at);
+        crunch(2800 - i * 250, 0.18, 0.4, at);
+        T({ freq: hz(81 - PENTA[i % 5]) * v, to: hz(83 - PENTA[i % 5]) * v, dur: 0.22, gain: 0.12, attack: 0.002 }, at + 0.03);
+      }
+      for (const d of [-13, 13]) {
+        T({ type: 'sawtooth', freq: hz(45) * v, to: hz(28) * v, glide: 1.9, detune: d, dur: 2.1, gain: 0.22, attack: 0.4, hold: 1.2, vib: { rate: 6, depth: 80 }, filter: { type: 'bandpass', freq: 520, to: 210, q: 1.6 } }, 0.4);
+      }
+      // his whistle goes down with him
+      for (const [m, gain] of [[69, 0.11], [73, 0.09], [76, 0.08]] as const) {
+        T({ type: 'triangle', freq: hz(m), to: hz(m - 19), glide: SMITH_DOWN - 1, dur: SMITH_DOWN - 0.95, gain, attack: 0.06, hold: 1, vib: { rate: 7, depth: 70 } }, 0.95);
+      }
+      thump(110, 28, 0.95, 0.95, SMITH_DOWN);
+      crunch(2600, 0.9, 0.85, SMITH_DOWN);
+      for (const [i, f] of [131, 233, 392, 587].entries()) T({ type: 'triangle', freq: f * v, dur: 0.95 - i * 0.16, gain: 0.22 - i * 0.035, attack: 0.002 }, SMITH_DOWN);
+      // and one small nut lands late
+      for (const [i, at] of [0.55, 0.69, 0.77].entries()) bell(81, 0.18, 0.14 - i * 0.035, SMITH_DOWN + at);
       break;
     }
     case 'lunge': {
@@ -395,6 +560,93 @@ export function playSfx(g: Graph, out: Out, name: Sfx, t: number, step: number, 
       N({ ...beam, gain: 0.4, filter: { type: 'bandpass', freq: 1500 * v, to: 800, q: 0.9 } });
       break;
     }
+    case 'pulse': {
+      // jump: low, wet, and always on its way up. The gland beats twice, then the swell comes, a step higher on each beat
+      const top = Math.min(1.5, ROAD_LEAD * spb);
+      for (const [i, at] of [0, 0.14].entries()) {
+        thump(115 + i * 25, 46, 0.18 + i * 0.1, 0.32 + i * 0.2, at);
+        T({ type: 'sawtooth', freq: (150 + i * 40) * v, to: (390 + i * 110) * v, glide: 0.11, dur: 0.15 + i * 0.04, gain: 0.3 + i * 0.12, attack: 0.015, filter: { type: 'lowpass', freq: 500, to: 1500, time: 0.11, q: 4 } }, at);
+      }
+      N({ dur: top + 0.08, gain: 0.5, attack: top * 0.96, filter: { type: 'bandpass', freq: 240 * v, to: 1000 * v, time: top, q: 1.6 } });
+      for (const [i, m] of [57, 62, 69].entries()) {
+        const at = top - (2 - i) * spb;
+        if (at < 0) continue;
+        T({ type: 'triangle', freq: hz(m - 7), to: hz(m), glide: 0.12, dur: 0.24, gain: 0.3 + i * 0.04, attack: 0.02, hold: 0.06 }, at);
+        T({ type: 'square', freq: hz(m - 7), to: hz(m), glide: 0.12, dur: 0.2, gain: 0.1, attack: 0.02, filter: { type: 'lowpass', freq: 1500 } }, at);
+      }
+      break;
+    }
+    case 'tentacle': {
+      // slide: leather and air, always on its way down. It is drawn back in two creaks, then swings over his head
+      const top = Math.min(1.5, ROAD_LEAD * spb);
+      for (let i = 0; i < 2; i++) {
+        const at = Math.max(0, top - (2 - i) * spb);
+        for (let k = 0; k < 4; k++) {
+          T({ type: 'sawtooth', freq: (190 - k * 16) * v, to: (165 - k * 16) * v, dur: 0.055, gain: 1.7, attack: 0.003, filter: { type: 'bandpass', freq: 1500 - k * 170, q: 3 } }, at + k * 0.042);
+        }
+      }
+      const rush = Math.min(0.55, spb * 1.1);
+      N({ dur: rush + 0.24, gain: 0.95, attack: rush, filter: { type: 'bandpass', freq: 3000 * v, to: 520 * v, time: rush + 0.2, q: 1.5 } }, top - rush);
+      T({ type: 'triangle', freq: hz(74), to: hz(50), glide: rush + 0.16, dur: rush + 0.2, gain: 0.17, attack: rush * 0.8, filter: { type: 'lowpass', freq: 1500 } }, top - rush);
+      break;
+    }
+    case 'eyeOpen': {
+      // leave the lane: neither up nor down, one glassy note that looks at him three times, a little harder on each beat
+      const top = Math.min(2, RAY_AIM * spb);
+      sweep(1100, 3400, 0.1, 0.8, 2.5, 0.03);
+      const side = (Math.random() - 0.5) * 14;
+      for (let i = 0; i < 3; i++) {
+        const at = (top * i) / 3;
+        for (const [m, gain] of [[69, 0.2], [76, 0.13]] as const) {
+          T({ type: 'triangle', freq: hz(m + 0.6), to: hz(m), glide: 0.05, detune: side, dur: 0.24, gain: gain * (0.75 + i * 0.25), attack: 0.006, hold: 0.05 }, at);
+        }
+        T({ freq: hz(69) * 2.76, dur: 0.07, gain: 0.05 + i * 0.015, attack: 0.002 }, at);
+      }
+      T({ type: 'sawtooth', freq: hz(57), detune: side, dur: top + 0.03, gain: 0.09, attack: top * 0.94, vib: { rate: 14, depth: 22 }, filter: { type: 'lowpass', freq: 400, to: 1700, time: top, q: 1.5 } });
+      break;
+    }
+    case 'eyeBurn': {
+      // a hot thread of light rather than her great beam: it hisses on the wax as long as it must be avoided
+      const dur = Math.min(1.15, EYE_BURN * spb);
+      const beam = { dur, attack: 0.015, hold: dur * 0.75 };
+      thump(150, 55, 0.16, 0.4);
+      for (const [m, gain] of [[45, 0.13], [57, 0.1]] as const) {
+        T({ ...beam, type: 'sawtooth', freq: hz(m) * 1.05, to: hz(m), glide: 0.06, detune: (Math.random() - 0.5) * 22, gain, vib: { rate: 26 + Math.random() * 6, depth: 32 }, filter: { type: 'lowpass', freq: 2100, to: 1100, q: 1.2 } });
+      }
+      N({ ...beam, gain: 0.24, filter: { type: 'bandpass', freq: 2300 * v, to: 1500, q: 0.9 } });
+      break;
+    }
+    case 'pressAim':
+      // a winch takes up the slack somewhere above: three soft teeth and a hum
+      T({ type: 'triangle', freq: hz(45) * v, to: hz(50) * v, glide: 0.3, dur: 0.38, gain: 0.22, attack: 0.08, hold: 0.12, filter: { type: 'lowpass', freq: 700 } });
+      for (let i = 0; i < 3; i++) {
+        N({ dur: 0.035, gain: 0.3, attack: 0.002, filter: { type: 'bandpass', freq: (1050 + i * 160) * v, q: 4 } }, 0.02 + i * 0.1);
+      }
+      break;
+    case 'pressLock': {
+      // the latch falls: clack, and two notes upwards that nothing else in the hall plays
+      crunch(3200, 0.05, 0.5);
+      for (const [i, m] of [81, 88].entries()) {
+        const at = i * 0.085;
+        const dur = i ? 0.26 : 0.1;
+        T({ type: 'square', freq: hz(m), dur, gain: 0.15, attack: 0.003, hold: dur * 0.3, detune: (Math.random() - 0.5) * 16, filter: { type: 'lowpass', freq: 4200, to: 1800, q: 1 } }, at);
+        T({ type: 'triangle', freq: hz(m), dur, gain: 0.2, attack: 0.003, hold: dur * 0.3 }, at);
+      }
+      T({ freq: hz(88) * 1.51, dur: 0.14, gain: 0.05, attack: 0.002 }, 0.085);
+      // then the slab is on its way: a breath that arrives with it
+      const fall = Math.min(1.9, PRESS_FALL * spb);
+      const rush = fall * 0.4;
+      N({ dur: rush + 0.04, gain: 0.2, attack: rush, filter: { type: 'bandpass', freq: 1300 * v, to: 350 * v, time: rush, q: 1 } }, fall - rush);
+      break;
+    }
+    case 'press':
+      // weight first, then the plate it fell on; dull on top, it comes down dozens of times
+      thump(150, 36, 0.36, 0.9);
+      crunch(1500, 0.22, 0.6);
+      for (const [i, f] of [147, 262, 431, 690].entries()) {
+        T({ type: i < 2 ? 'triangle' : 'sine', freq: f * v, dur: 0.7 - i * 0.13, gain: 0.24 - i * 0.045, attack: 0.002 });
+      }
+      break;
     case 'lift':
       // the column of air: opens quickly, climbs, thins out at the top
       N({ dur: 0.82, gain: 0.6, attack: 0.16, filter: { type: 'bandpass', freq: 280 * v, to: 1700 * v, time: 0.6, q: 0.9 } });

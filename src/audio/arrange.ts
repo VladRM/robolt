@@ -26,7 +26,9 @@ export interface Step {
   fly?: boolean;
   /** Phases the boss has lost so far. */
   rage: number;
-  /** 16ths left, this one included, before the music comes back after a lost phase; 0 = it plays. */
+  /** The win follows a boss whose death the music waited for. */
+  freed: boolean;
+  /** 16ths left, this one included, before the music comes back after a lost phase or a last fall; 0 = it plays. */
   hush: number;
   /** The first step since the music (re)started. */
   fresh: boolean;

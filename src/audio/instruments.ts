@@ -277,6 +277,153 @@ export function buzz(r: Rig, o: Out, t: number, midi: number, dur: number, gain 
   tone(r, o, { t, type: 'triangle', freq: f, dur: dur + 0.03, gain: 0.14 * gain, attack: 0.008, hold: dur * 0.5 });
 }
 
+// ───────────── The Foundry
+
+/** An iron sole on a plate floor: the kick, wider and duller. */
+export function tread(r: Rig, o: Out, t: number, gain = 1): void {
+  tone(r, o, { t, freq: 140, to: 43, glide: 0.1, dur: 0.29, gain: 0.8 * gain, attack: 0.002, hold: 0.04 });
+  noise(r, o, { t, dur: 0.09, gain: 0.34 * gain, attack: 0.001, filter: { type: 'lowpass', freq: 1500, to: 300 } });
+}
+
+/** The sledge that answers the boots: wood and weight, hardly any ring. */
+export function sledge(r: Rig, o: Out, t: number, gain = 1): void {
+  tone(r, o, { t, type: 'triangle', freq: 235, to: 128, glide: 0.05, dur: 0.15, gain: 0.44 * gain, attack: 0.002 });
+  noise(r, o, { t, dur: 0.12, gain: 0.4 * gain, attack: 0.001, filter: { type: 'bandpass', freq: 1050, q: 0.8 } });
+  tone(r, o, { t, freq: 587, dur: 0.1, gain: 0.05 * gain, attack: 0.002 });
+}
+
+/** A tuned anvil, some way off: the note first, the metal only as a blush on top. */
+export function anvil(r: Rig, o: Out, t: number, midi: number, gain = 1): void {
+  const f = hz(midi);
+  tone(r, o, { t, type: 'triangle', freq: f, dur: 0.5, gain: 0.13 * gain, attack: 0.003 });
+  tone(r, o, { t, freq: f * 2.76, dur: 0.2, gain: 0.045 * gain, attack: 0.002 });
+}
+
+/** Steam let out between two steps. */
+export function steam(r: Rig, o: Out, t: number, gain = 1): void {
+  noise(r, o, { t, dur: 0.13, gain: 0.24 * gain, attack: 0.03, filter: { type: 'bandpass', freq: 3400, to: 1900, q: 0.7 } });
+}
+
+/** The riff: low brass with a sub under it, every note leaned on and let go. */
+export function girder(r: Rig, o: Out, t: number, midi: number, dur: number, gain = 1): void {
+  tone(r, o, { t, freq: hz(midi), dur, gain: 0.27 * gain, attack: 0.006, hold: dur * 0.55 });
+  tone(r, o, {
+    t, type: 'sawtooth', freq: hz(midi + 12), dur: dur + 0.03, gain: 0.15 * gain, attack: 0.012, hold: dur * 0.45,
+    filter: { type: 'lowpass', freq: 330, to: 1500, time: 0.07, q: 1.6 },
+  });
+}
+
+/** Heat behind everything: two close voices to a note, slow and dark. */
+export function glow(r: Rig, o: Out, t: number, notes: readonly number[], dur: number, gain = 1): void {
+  for (const n of notes) {
+    for (const [type, detune, level] of [['sawtooth', -7, 0.034], ['triangle', 7, 0.045]] as const) {
+      tone(r, o, {
+        t, type, freq: hz(n), detune, dur: dur + 0.25, gain: level * gain,
+        attack: Math.min(0.3, dur * 0.3), hold: dur * 0.6,
+        filter: { type: 'lowpass', freq: 900, to: 1300, time: dur * 0.5, q: 0.4 },
+      });
+    }
+  }
+}
+
+/** The whole shift on one short "ho!". */
+export function gang(r: Rig, o: Out, t: number, notes: readonly number[], dur: number, gain = 1): void {
+  for (const [i, n] of notes.entries()) {
+    tone(r, o, {
+      t, type: 'sawtooth', freq: hz(n) * 0.97, to: hz(n), glide: 0.05, detune: i * 9 - 9, dur: dur + 0.08, gain: 0.2 * gain,
+      attack: 0.03, hold: dur * 0.5, filter: { type: 'bandpass', freq: 820, to: 520, time: 0.12, q: 1.3 },
+    });
+  }
+  noise(r, o, { t, dur: 0.07, gain: 0.1 * gain, attack: 0.015, filter: { type: 'bandpass', freq: 1300, q: 1 } });
+}
+
+/** A row of warm metal bars under felt mallets. */
+export function ingots(r: Rig, o: Out, t: number, midi: number, gain = 1): void {
+  tone(r, o, { t, freq: hz(midi), dur: 0.42, gain: 0.14 * gain, attack: 0.004 });
+  tone(r, o, { t, type: 'triangle', freq: hz(midi + 24), dur: 0.08, gain: 0.025 * gain, attack: 0.002 });
+}
+
+/** The melody of the Foundry: a cornet, round and warm, a second one an octave below holding it up. */
+export function cornet(r: Rig, o: Out, t: number, midi: number, dur: number, gain = 1): void {
+  const f = hz(midi);
+  const vib = dur > 0.35 ? { rate: 5.2, depth: 12, delay: 0.2 } : undefined;
+  tone(r, o, {
+    t, type: 'sawtooth', freq: f * 0.988, to: f, glide: 0.035, vib, dur: dur + 0.08, gain: 0.15 * gain, attack: 0.02, hold: dur * 0.68,
+    filter: { type: 'lowpass', freq: 750, to: 2700, time: 0.07, q: 0.9 },
+  });
+  tone(r, o, { t, type: 'triangle', freq: f, detune: 6, dur: dur + 0.08, gain: 0.09 * gain, attack: 0.02, hold: dur * 0.65 });
+  tone(r, o, {
+    t, type: 'sawtooth', freq: f / 2, detune: -5, dur: dur + 0.05, gain: 0.06 * gain, attack: 0.025, hold: dur * 0.6,
+    filter: { type: 'lowpass', freq: 600, to: 1500, time: 0.09, q: 0.7 },
+  });
+}
+
+// ───────────── The Hive
+
+/** Two wing cases clap shut: the snare, dry and hollow. */
+export function husk(r: Rig, o: Out, t: number, gain = 1): void {
+  tone(r, o, { t, type: 'triangle', freq: 410, to: 205, glide: 0.04, dur: 0.12, gain: 0.4 * gain, attack: 0.002 });
+  noise(r, o, { t, dur: 0.035, gain: 0.34 * gain, attack: 0.001, filter: { type: 'bandpass', freq: 2100, q: 1.4 } });
+  noise(r, o, { t: t + 0.017, dur: 0.13, gain: 0.42 * gain, attack: 0.001, filter: { type: 'bandpass', freq: 1450, q: 0.9 } });
+}
+
+/** One wing shivers: the hat, more air than metal. */
+export function wing(r: Rig, o: Out, t: number, gain = 1): void {
+  noise(r, o, { t, dur: 0.06, gain: 0.3 * gain, attack: 0.012, filter: { type: 'bandpass', freq: 4300, q: 1.3 } });
+}
+
+/** A cell of the comb, flicked: glass outside, honey inside. */
+export function cell(r: Rig, o: Out, t: number, midi: number, gain = 1): void {
+  const f = hz(midi);
+  tone(r, o, { t, type: 'triangle', freq: f, dur: 0.34, gain: 0.12 * gain, attack: 0.003 });
+  tone(r, o, { t, freq: f * 3.01, dur: 0.11, gain: 0.04 * gain, attack: 0.002 });
+}
+
+/** Thousands of wings, all of them far away: every note shivers at its own speed. */
+export function hum(r: Rig, o: Out, t: number, notes: readonly number[], dur: number, gain = 1): void {
+  for (const [i, n] of notes.entries()) {
+    for (const [side, rate] of [[-8, 21], [8, 26]] as const) {
+      tone(r, o, {
+        t, type: 'sawtooth', freq: hz(n), detune: side, dur: dur + 0.25, gain: 0.036 * gain,
+        attack: Math.min(0.3, dur * 0.3), hold: dur * 0.6, vib: { rate: rate + i * 2, depth: 20 },
+        filter: { type: 'lowpass', freq: 650, to: 1300, time: dur * 0.5, q: 0.5 },
+      });
+    }
+  }
+}
+
+/** The bass: every note opens its mouth a little. */
+export function gulp(r: Rig, o: Out, t: number, midi: number, dur: number, gain = 1): void {
+  tone(r, o, { t, freq: hz(midi), dur, gain: 0.29 * gain, attack: 0.006, hold: dur * 0.55 });
+  tone(r, o, {
+    t, type: 'sawtooth', freq: hz(midi + 12), dur: dur + 0.02, gain: 0.13 * gain, attack: 0.008, hold: dur * 0.4,
+    filter: { type: 'lowpass', freq: 190, to: 1250, time: Math.min(0.13, dur * 0.7), q: 3.2 },
+  });
+}
+
+/** The voice of the swarm: a bass clarinet on tiptoe. */
+export function sneak(r: Rig, o: Out, t: number, midi: number, dur: number, gain = 1): void {
+  const f = hz(midi);
+  const vib = dur > 0.35 ? { rate: 6, depth: 14, delay: 0.16 } : undefined;
+  tone(r, o, {
+    t, type: 'square', freq: f * 0.98, to: f, glide: 0.03, vib, dur: dur + 0.06, gain: 0.115 * gain, attack: 0.012, hold: dur * 0.6,
+    filter: { type: 'lowpass', freq: 700, to: 2300, time: 0.06, q: 1.1 },
+  });
+  tone(r, o, {
+    t, type: 'square', freq: f / 2, detune: 5, dur: dur + 0.04, gain: 0.06 * gain, attack: 0.014, hold: dur * 0.5,
+    filter: { type: 'lowpass', freq: 500, to: 1300, time: 0.07, q: 0.8 },
+  });
+}
+
+/** The light of the city, still shining inside the wax: a struck glass that sings on. */
+export function glint(r: Rig, o: Out, t: number, midi: number, dur: number, gain = 1): void {
+  const f = hz(midi);
+  const ring = Math.max(0.35, dur * 1.3);
+  tone(r, o, { t, type: 'triangle', freq: f, dur: ring, gain: 0.15 * gain, attack: 0.005, hold: dur * 0.45, vib: dur > 0.3 ? { rate: 5, depth: 9, delay: 0.15 } : undefined });
+  tone(r, o, { t, freq: f * 2, detune: 5, dur: ring * 0.7, gain: 0.05 * gain, attack: 0.004, hold: dur * 0.2 });
+  tone(r, o, { t, freq: f * 4.02, dur: 0.12, gain: 0.02 * gain, attack: 0.002 });
+}
+
 // ───────────── the bosses
 
 /** A drum as tall as a man. */

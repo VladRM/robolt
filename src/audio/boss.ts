@@ -1,5 +1,5 @@
 /**
- * The Guard's City score, the Hornet's Port score, and the Queen's reserved finale.
+ * The Guard's City score, the Hornet's Port score, and the finale: the Queen, for the Hive.
  * In B minor. `st.rage` counts the phases the boss has lost.
  */
 import type { Lanes, Step } from './arrange.ts';
@@ -160,11 +160,20 @@ const DUEL = [
   'G5.4 B5.4 E6.6 D6.2',
   'C#6.6 B5.2 A#5.4 F#5.4',
 ].map(bar);
+/** Down on the road he answers her with the hook of the city, bent to fit her chords. */
+const HOPE = [
+  'D5.2 F#5.2 B5.4 A5.2 F#5.2 E5.2 D5.2',
+  'D5.2 B4.2 D5.2 G5.2 F#5.4 E5.4',
+  'E5.3 E5.3 G5.2 B5.4 G5.4',
+  'F#5.3 F#5.3 A#5.2 C#6.8',
+].map(bar);
 const MARCH = [1, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0, 0, 1, 1];
 
 /** One punch left: her theme gets no further than its first bar, over chords that never settle. */
 const HELD = [[54, 59, 64], [54, 59, 64], [54, 61, 66], [54, 61, 66]];
 const SIGH = ['B4.3 B4.3 D5.2 C#5.8', '-.16', 'F#4.3 F#4.3 B4.2 C#5.8', '-.16'].map(bar);
+/** In her pauses the stolen light answers from her open heart: the first notes of the hook. */
+const HEART = ['-.16', '-.8 D5.2 F#5.2 A5.4', '-.16', '-.4 D5.2 F#5.2 A5.4 B5.4'].map(bar);
 const LEAP = ['F#5.8 B5.8', 'C#6.16'].map(bar);
 
 function lastBreath(rig: Rig, l: Lanes, st: Step): void {
@@ -178,6 +187,8 @@ function lastBreath(rig: Rig, l: Lanes, st: Step): void {
     if (n % 4 === 3) I.riser(rig, l.drums, t, d * 16, 0.5);
   }
   if (s % 2 === 0) I.lute(rig, l.keys, t, 54, d * 1.5, s % 8 ? 0.6 : 0.85);
+  const light = fly ? undefined : HEART[n % 4].get(s);
+  if (light) I.glint(rig, l.lead, t, light.midi, light.len * d * 1.2, 1.1);
   const note = (fly ? LEAP[n % 2] : SIGH[n % 4]).get(s);
   if (!note) return;
   if (fly) I.whistle(rig, l.lead, t, note.midi, note.len * d, 0.9);
@@ -218,13 +229,19 @@ export function playQueen(rig: Rig, l: Lanes, st: Step): void {
   if (fury && !MARCH[s]) I.lute(rig, l.keys, t, ch.run[s % 4] + 12, 0.18, 0.55);
   if (rage > 0 && n % 4 === 3 && (s === 8 || s === 11 || s === 14)) I.brass(rig, l.keys, t, ch.pad, d * 1.6, 0.8);
 
-  // ── her theme in the low brass; from the second phase on also where the city first heard it
+  // ── her theme in the low brass and, an octave up, in the city's; from the second phase on every other round is his answer
+  const answers = !fly && rage > 0 && n % 8 >= 4;
   const note = THEME[n % 4].get(s);
   if (note) {
     const len = note.len * d * 0.94;
     I.horn(rig, l.lead, t, note.midi - 12, len, fly ? 0.8 : 1);
     if (fury) I.rope(rig, l.lead, t, note.midi - 24, len, 0.7);
-    if (!fly && (rage > 0 || n % 8 >= 4)) I.lead(rig, l.lead, t, note.midi, len, rage > 0 ? 0.85 : 0.5);
+    if (!fly && !answers && (rage > 0 || n % 8 >= 4)) I.lead(rig, l.lead, t, note.midi, len, rage > 0 ? 0.85 : 0.5);
+  }
+  const hope = answers ? HOPE[n % 4].get(s) : undefined;
+  if (hope) {
+    I.lead(rig, l.lead, t, hope.midi, hope.len * d * 0.94, 0.85);
+    I.glint(rig, l.lead, t, hope.midi, hope.len * d * 0.94, 0.6);
   }
   const duel = fly ? DUEL[n % 4].get(s) : undefined;
   if (duel) {

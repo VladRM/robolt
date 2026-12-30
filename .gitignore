@@ -5,3 +5,9 @@ dist
 shots
 .claude/worktrees
 __pycache__
+
+# Local art handoffs, including editable Blender scenes
+/ROBOLT-1.5/
+/ROBOLT-Atelier-III/
+/ROBOLT-1.5.zip
+/ROBOLT-Atelier-III.zip

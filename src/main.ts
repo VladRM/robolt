@@ -1,5 +1,5 @@
 import { POINTS, TEMPO } from './game/difficulty.ts';
-import { CITY_LEVEL_IDS, LEVEL_IDS, cityLevelNumber, levelById, nextLevel, type LevelId } from './game/level.ts';
+import { LEVEL_IDS, chapterPosition, levelById, nextLevel, type LevelId } from './game/level.ts';
 import { players, record, unlocked } from './players.ts';
 import './render/bend.ts';
 import * as THREE from 'three';
@@ -32,7 +32,7 @@ async function boot() {
   });
   ui.showLoading(0);
   const assets = await loadAssets(f => ui.showLoading(f * 0.95));
-  const world = new World(stage.scene, assets);
+  const world = new World(stage.scene, assets, stage.sky.forge, stage.sky.nest);
   const pivot = new THREE.Group(); stage.scene.add(pivot); // turns Bolt toward the camera in the menu and after a win
   const hero = new Hero(pivot as unknown as THREE.Scene, assets.hero), actors = new Actors(stage.scene, world.track, assets), fx = new Fx(stage.scene), beam = new Beam(stage.scene);
 
@@ -42,10 +42,9 @@ async function boot() {
     if (id === level) return;
     level = id;
     const def = levelById(id);
-    const number = cityLevelNumber(id);
     sim.load(def);
     sim.events.length = 0;
-    world.load(sim.level, def.theme, number === undefined ? undefined : { number, total: CITY_LEVEL_IDS.length });
+    world.load(sim.level, def.theme, chapterPosition(id));
     actors.skin(def.theme);
     audio.setSong(def.song);
     cps = sim.level.sections.filter(s => s.checkpoint && s.beat < sim.level.endBeat).map(s => s.beat / sim.level.endBeat);
@@ -57,8 +56,19 @@ async function boot() {
 
   // ───────── flow
   const learned: Record<string, number> = {};
-  function menu() { mode = 'menu'; menuT = 0; body?.stop(); body = null; bot = null; control = 'keys'; loadLevel(); sim.reset(); sim.events.length = 0; actors.update(sim, 0, 0); world.showFinish(null); audio.setMuffle(0); audio.setSection('menu'); world.reset(); setting(0, true); ui.showMenu(record(players.active)); }
+  // Boss and turbine cues run on the play clock, so a pause or retry cannot
+  // deliver an old banner or burst into the next attempt.
+  const cues: { delay: number; play: () => void }[] = [];
+  function later(play: () => void, ms: number) { cues.push({ delay: ms / 1000, play }); }
+  function advanceCues(dt: number) {
+    for (let i = cues.length - 1; i >= 0; i--) {
+      const cue = cues[i];
+      if ((cue.delay -= dt) <= 0) { cues.splice(i, 1); cue.play(); }
+    }
+  }
+  function menu() { cues.length = 0; mode = 'menu'; menuT = 0; body?.stop(); body = null; bot = null; control = 'keys'; loadLevel(); sim.reset(); sim.events.length = 0; actors.update(sim, 0, 0); world.showFinish(null); audio.setMuffle(0); audio.setSection('menu'); world.reset(); setting(0, true); ui.showMenu(record(players.active)); }
   function start() {
+    cues.length = 0;
     void audio.unlock(); loadLevel(); sim.tempo = TEMPO[players.active.difficulty]; sim.worth = POINTS[players.active.difficulty]; sim.reset(); world.reset(); sim.assist = control === 'camera' ? bodyAssist() : 0; swoop = mode === 'menu' || mode === 'calib' ? 0 : 0.55; mode = 'play'; showGate(); setting(0, true);
     audio.setMuffle(0); ui.showPlay(); ui.banner(tr('banner.start')); audio.sfx('count');
   }
@@ -119,19 +129,22 @@ async function boot() {
       case 'hop': snd('hop', { pan: ev.e.lane * 0.3 }); fx.puff(at(ev.e, 0.1), 5, 2); break;
       case 'lift': snd('lift'); hero.jump(); fx.puff(V(sim.x, 0.1, 0.2), 16, 5); fx.ring(V(sim.x, 0.2, 0), '#9fe8e4', 3, 0.5, true); kick += 0.35; learned.lift = (learned.lift ?? 0) + 1; break;
       case 'cargo': snd('cargo', { pan: ev.e.from * 0.4 }); break;
-      case 'wave': snd('wave'); trauma = Math.max(trauma, 0.7); break;
-      case 'sweep': snd('sweep'); break;
-      case 'rayAim': snd('rayAim', { pan: ev.e.lane * 0.4 }); break;
-      case 'ray': snd('ray', { pan: ev.e.lane * 0.4 }); trauma = Math.max(trauma, 0.6); break;
-      case 'bossRage': { snd('rage'); const p = actors.bossAt.clone(); fx.ring(p, '#ff3dc8', 16, 0.9); fx.burst(p, VIOLET, 30, 16, 0.6); trauma = 1; if (sim.boss?.kind === 'queen') stage.setMood(ev.last ? 'eye' : ev.phase === 2 ? 'wrath' : 'eye'); setTimeout(() => { if (sim.boss?.state === 'rage') ui.banner(tr(ev.last ? 'banner.last' : 'banner.rage'), 'boss'); }, 350); break; }
+      case 'wave': snd(sim.boss ? 'wave' : 'pulse'); trauma = Math.max(trauma, 0.7); break;
+      case 'sweep': snd(sim.boss ? 'sweep' : 'tentacle'); break;
+      case 'rayAim': snd(sim.boss ? 'rayAim' : 'eyeOpen', { pan: ev.e.lane * 0.4 }); break;
+      case 'ray': snd(sim.boss ? 'ray' : 'eyeBurn', { pan: ev.e.lane * 0.4 }); trauma = Math.max(trauma, 0.6); break;
+      case 'pressAim': snd('pressAim', { pan: ev.e.lane * 0.3 }); break;
+      case 'pressLock': snd('pressLock', { pan: ev.e.lane * 0.4 }); break;
+      case 'press': { snd('press', { pan: ev.e.lane * 0.4 }); trauma = Math.max(trauma, 0.6); const p = V(ev.e.x, 0.15, -T.pressRel + 1.6); fx.puff(p, 14, 6); fx.spark(p, ['#ffb52e', '#ff7a2e', '#fff3c0'], 22, 13, 0.14, 2.4); fx.ring(V(ev.e.x, 0.2, -T.pressRel), '#ff9a3c', 4.2, 0.4, true); if (ev.e.lane !== sim.lane) learned.press = (learned.press ?? 0) + 1; break; }
+      case 'bossRage': { snd(sim.boss?.kind === 'smith' ? 'smithRage' : sim.boss?.kind === 'queen' ? 'queenRage' : 'rage'); const p = actors.bossAt.clone(); fx.ring(p, '#ff3dc8', 16, 0.9); fx.burst(p, sim.boss?.kind === 'smith' ? STONE : VIOLET, 30, 16, 0.6); trauma = 1; if (sim.boss?.kind === 'queen') stage.setMood(ev.phase >= 2 ? 'frenzy' : 'throne'); later(() => { if (sim.boss?.state === 'rage') ui.banner(tr(sim.boss.kind === 'smith' ? ev.last ? 'banner.lastLaser' : 'banner.rageHim' : ev.last ? 'banner.last' : 'banner.rage'), 'boss'); }, 350); break; }
       case 'lunge': snd('lunge', { pan: ev.e.lane * 0.3 }); break;
       case 'rescue': snd('rescue', { step: Math.min(ev.n, 12), pan: ev.e.lane * 0.3 }); fx.spark(at(ev.e, 0.4), ['#22e3dc', '#ffffff', '#efe6f4'], 30, 12, 0.16); fx.ring(at(ev.e, 0.2), '#22e3dc', 2.6, 0.45); kick += 0.25; popAt(ev.heal ? 'perfect' : 'good', ev.heal ? tr('pop.rescueHeal') : tr('pop.rescue', { n: ev.n, max: sim.rescuedTotal }), at(ev.e, 2)); learned.rescue = (learned.rescue ?? 0) + 1; break;
       case 'near': snd('nearmiss'); popAt('near', tr('pop.near'), V(sim.x, 2.4, -1)); break;
       case 'clear': if (ev.e.kind === 'acid') learned.jump = (learned.jump ?? 0) + 1; for (const k of ['wave', 'sweep']) if (ev.e.kind === k) learned[k] = (learned[k] ?? 0) + 1; if (ev.e.kind === 'cargo') learned.cargo = (learned.cargo ?? 0) + 1; if (ev.e.kind === 'maw') learned.duck = (learned.duck ?? 0) + 1; break;
       case 'points': if (ev.pts >= 100 && ev.e && ev.e.deadBy !== 'chain' && ev.e.deadBy !== 'beam' && (ev.e.kind !== 'shot' || ev.e.state === 'reflect') && !['acid', 'maw', 'pillar', 'cargo'].includes(ev.e.kind)) popAt(ev.e.state === 'reflect' ? 'parry' : 'good', `+${ev.pts}`, at(ev.e, 1.6)); break;
       case 'mult': if (ev.up) { snd('multUp'); popAt('perfect', `×${ev.mult}!`, V(sim.x, sim.y + 2.9, 0)); } break;
-      case 'hurt': snd('hurt'); ui.hurt(); trauma = 1; hurtFx = 1; hero.land(); if (ev.e.kind === 'acid') { fx.spark(V(sim.x, 0.3, 0), ['#b6f03a', '#6fb80a', '#e6ff8a'], 40, 13, 0.2); fx.ring(V(sim.x, 0.2, 0), '#a8e82e', 2.8, 0.45); } else if (ev.e.kind !== 'wave' && ev.e.kind !== 'sweep' && ev.e.kind !== 'ray') explode(ev.e); break;
-      case 'die': snd('die'); audio.setMuffle(1); fx.burst(V(sim.x, 1, 0), ['#fff3dc', '#ffb52e', '#ff4b3e'], 20, 9, 0.25); ui.banner(tr('tryAgain')); break;
+      case 'hurt': snd('hurt'); ui.hurt(); trauma = 1; hurtFx = 1; hero.land(); if (ev.e.kind === 'acid') { fx.spark(V(sim.x, 0.3, 0), ['#b6f03a', '#6fb80a', '#e6ff8a'], 40, 13, 0.2); fx.ring(V(sim.x, 0.2, 0), '#a8e82e', 2.8, 0.45); } else if (ev.e.kind !== 'wave' && ev.e.kind !== 'sweep' && ev.e.kind !== 'ray' && ev.e.kind !== 'press') explode(ev.e); break;
+      case 'die': cues.length = 0; snd('die'); audio.setMuffle(1); fx.burst(V(sim.x, 1, 0), ['#fff3dc', '#ffb52e', '#ff4b3e'], 20, 9, 0.25); ui.banner(tr('tryAgain')); break;
       case 'respawn': audio.setMuffle(0); showGate(); snd('checkpoint'); swoop = 0.55; break;
       case 'section': { setting(ev.index); if (ev.index > 0 && ev.checkpoint && sim.phaseT > 0.5) { snd('checkpoint'); popAt('info', tr('pop.checkpoint'), V(0, 5.2, -6)); } break; }
       case 'ultraReady': snd('ultraReady'); break;
@@ -140,11 +153,11 @@ async function boot() {
       case 'ultraEnd': break;
       case 'beam': explode(ev.e, 1.2); snd('smash', { pan: ev.e.lane * 0.3, gain: 0.5 }); trauma = Math.max(trauma, 0.4); break;
       case 'clang': snd('clang'); fx.spark(at(ev.e, 1.2), ['#ffd98a', '#ffffff'], 14, 14); trauma = Math.max(trauma, 0.3); popAt('info', tr(control === 'camera' ? 'pop.clangBody' : 'pop.clangKeys'), at(ev.e, 3)); break;
-      case 'bruteDie': { snd('bruteDie'); const p = at(ev.e, 1.4); fx.impact('machine', p, 2); trauma = 0.8; popAt('ultra', tr('pop.brute'), at(ev.e, 3)); const t = world.revive(sim.dist); if (t) { snd('revive'); fx.ring(t, '#22e3dc', 9, 0.9); fx.spark(t, ['#22e3dc', '#ffffff', '#ffc52e'], 40, 16, 0.2); setTimeout(() => popAt('info', tr('pop.turbine'), t), 650); } break; }
-      case 'bossIn': snd('bossRoar'); trauma = 0.8; setTimeout(() => { if (sim.boss && sim.boss.state !== 'dying' && mode === 'play') ui.banner(tr(`banner.${sim.boss.kind}`), 'boss'); }, 1300); /* first she arrives, then her name */ break;
-      case 'bossHit': { snd('bossHit'); const p = actors.bossAt.clone(); p.z += sim.boss?.kind === 'hornet' ? 0.4 : 1.5; fx.impact('boss', p); trauma = 0.75; break; }
-      case 'bossDie': { snd('bossDie'); const p = actors.bossAt.clone(); for (let i = 0; i < 4; i++) setTimeout(() => { fx.burst(p, [...VIOLET, ...GOLD], 34, 17, 0.7); fx.ring(p, i % 2 ? '#ffd23f' : '#ff7ad0', 12 + i * 4, 0.8); fx.spark(p, GOLD, 40, 30, 0.22); }, i * 260); trauma = 1; showGate(); stage.setMood('victory'); setTimeout(() => { if (mode === 'play' && sim.boss?.state === 'dying') ui.banner(tr('banner.beaten'), 'win'); }, sim.boss?.kind === 'queen' ? 3000 : 1500); /* let her fall first */ break; }
-      case 'win': snd('win'); ui.banner(tr('banner.victory'), 'win'); for (let i = 0; i < 5; i++) setTimeout(() => fx.burst(V((i - 2) * 2, 3, -4), ['#ff4b3e', '#ffd23f', '#2fe6c8', '#fff3dc'], 26, 11, 0.24), i * 180); break;
+      case 'bruteDie': { snd('bruteDie'); const p = at(ev.e, 1.4); fx.impact('machine', p, 2); trauma = 0.8; popAt('ultra', tr('pop.brute'), at(ev.e, 3)); const t = world.revive(sim.dist); if (t) { snd('revive'); fx.ring(t, '#22e3dc', 9, 0.9); fx.spark(t, ['#22e3dc', '#ffffff', '#ffc52e'], 40, 16, 0.2); later(() => popAt('info', tr('pop.turbine'), t), 650); } break; }
+      case 'bossIn': snd(sim.boss?.kind === 'smith' ? 'smithRoar' : sim.boss?.kind === 'queen' ? 'queenRoar' : 'bossRoar'); trauma = 0.8; later(() => { if (sim.boss && sim.boss.state !== 'dying' && mode === 'play') ui.banner(tr(`banner.${sim.boss.kind}`), 'boss'); }, 1300); /* first she arrives, then her name */ break;
+      case 'bossHit': { snd(sim.boss?.kind === 'smith' ? 'smithHit' : 'bossHit'); const p = actors.bossAt.clone(); p.z += sim.boss?.kind === 'hornet' ? 0.4 : 1.5; if (sim.boss?.kind === 'smith') { fx.impact('machine', p, 1.5); fx.spark(p, ['#ffb52e', '#ff7a2e', '#fff3c0'], 34, 18, 0.2, 3); } else fx.impact('boss', p); trauma = 0.75; break; }
+      case 'bossDie': { snd(sim.boss?.kind === 'smith' ? 'smithDie' : sim.boss?.kind === 'queen' ? 'queenDie' : 'bossDie'); const p = actors.bossAt.clone(); for (let i = 0; i < 4; i++) later(() => { fx.burst(p, [...VIOLET, ...GOLD], 34, 17, 0.7); fx.ring(p, i % 2 ? '#ffd23f' : '#ff7ad0', 12 + i * 4, 0.8); fx.spark(p, GOLD, 40, 30, 0.22); }, i * 260); trauma = 1; showGate(); stage.setMood('victory'); later(() => { if (mode === 'play' && sim.boss?.state === 'dying') ui.banner(tr(sim.boss.kind === 'smith' ? 'banner.beatenHim' : 'banner.beaten'), 'win'); }, sim.boss?.kind === 'queen' ? 3000 : sim.boss?.kind === 'smith' ? 2400 : 1500); /* let her fall first */ break; }
+      case 'win': snd(sim.boss?.kind === 'queen' ? 'freed' : 'win'); ui.banner(tr(sim.boss?.kind === 'queen' ? 'banner.saved' : 'banner.victory'), 'win'); for (let i = 0; i < 5; i++) later(() => fx.burst(V((i - 2) * 2, 3, -4), ['#ff4b3e', '#ffd23f', '#2fe6c8', '#fff3dc'], 26, 11, 0.24), i * 180); break;
     }
     sim.events.length = 0;
   }
@@ -152,12 +165,14 @@ async function boot() {
   const HINTS: Record<string, [{ text: TextKey; key: string; icon: 'jump' | 'duck' | 'strike' | 'shield' }, string]> = {
     wave: [{ text: 'hint.jump', key: '↑', icon: 'jump' }, 'wave'], sweep: [{ text: 'hint.duck', key: '↓', icon: 'duck' }, 'sweep'], acid: [{ text: 'hint.jump', key: '↑', icon: 'jump' }, 'jump'], maw: [{ text: 'hint.duck', key: '↓', icon: 'duck' }, 'duck'], beetle: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], spitter: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], hopper: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], wasp: [{ text: 'hint.strike', key: 'Space', icon: 'strike' }, 'strike'], lunge: [{ text: 'hint.lunge', key: 'Space', icon: 'strike' }, 'lunge'], shot: [{ text: 'hint.shield', key: 'D', icon: 'shield' }, 'shield'],
   };
+  /** Only the laser can end it now. */
+  const lastBeam = () => { const f = levelById(level!).finale; return f.kind !== 'gate' && sim.boss?.state === 'fight' && !!f.phases[sim.boss.phase].beam; };
   let hintKey = '';
   function hints() {
     let k = ''; const t = sim.threat(sim.lane, 26);
-    if (sim.phase === 'run') { if (sim.ultraReady && sim.wallAhead()) k = 'wall'; else if (t?.e.kind === 'brute') k = sim.ultraReady ? 'ultra' : 'lanes'; else if (t && HINTS[t.e.kind] && (learned[HINTS[t.e.kind][1]] ?? 0) < 2) k = t.e.kind; else if (t?.e.kind === 'pillar' && sim.world < 34) k = 'lanes'; else if (t?.e.kind === 'ray') k = 'ray'; else if (t?.e.kind === 'cargo' && (learned.cargo ?? 0) < 3) k = 'cargo'; else if (!t && (learned.lift ?? 0) < 2 && !sim.flying && sim.entities.some(e => e.kind === 'lift' && e.state === 'idle' && e.d - sim.dist > 0 && e.d - sim.dist < 32)) k = 'lift'; else if (!t && (learned.rescue ?? 0) < 2 && sim.entities.some(e => e.kind === 'cocoon' && e.state === 'idle' && e.d - sim.dist > 0 && e.d - sim.dist < 26)) k = 'cocoon'; else if (!t && sim.ultraReady && !learned.ultra && (sim.world < 11 || sim.level.sections[sim.section]?.laser)) k = 'ultra'; }
+    if (sim.phase === 'run') { if (sim.ultraReady && lastBeam()) k = 'ultra'; else if (sim.ultraReady && sim.wallAhead()) k = 'wall'; else if (t?.e.kind === 'brute') k = sim.ultraReady ? 'ultra' : 'lanes'; else if (t && HINTS[t.e.kind] && (learned[HINTS[t.e.kind][1]] ?? 0) < 2) k = t.e.kind; else if (t?.e.kind === 'pillar' && sim.world < 34) k = 'lanes'; else if (t?.e.kind === 'ray') k = 'ray'; else if (t?.e.kind === 'press' && (learned.press ?? 0) < 4) k = 'press'; else if (t?.e.kind === 'cargo' && (learned.cargo ?? 0) < 3) k = 'cargo'; else if (!t && (learned.lift ?? 0) < 2 && !sim.flying && sim.entities.some(e => e.kind === 'lift' && e.state === 'idle' && e.d - sim.dist > 0 && e.d - sim.dist < 32)) k = 'lift'; else if (!t && (learned.rescue ?? 0) < 2 && sim.entities.some(e => e.kind === 'cocoon' && e.state === 'idle' && e.d - sim.dist > 0 && e.d - sim.dist < 26)) k = 'cocoon'; else if (!t && sim.ultraReady && !learned.ultra && !sim.entities.some(e => e.kind === 'ray' && e.state === 'idle' && e.hop > 0) && (sim.world < 11 || sim.level.sections[sim.section]?.laser)) k = 'ultra'; }
     if (k === hintKey) return; hintKey = k; const cam = control === 'camera';
-    const h = k === 'lift' || k === 'cargo' || k === 'ray' ? { text: tr(`hint.${k}`), key: '← →', icon: 'lanes' as const } : k === 'cocoon' ? { text: tr('hint.rescue'), key: 'Space', icon: 'strike' as const } : k === 'wall' ? { text: tr(cam ? 'hint.wallBody' : 'hint.wallKeys'), key: 'E', icon: 'ultra' as const } : k === 'ultra' ? { text: tr(cam ? 'hint.ultraBody' : 'hint.ultraKeys'), key: 'E', icon: 'ultra' as const } : k === 'lanes' ? { text: tr(cam ? 'hint.lanesBody' : 'hint.lanesKeys'), key: '← →', icon: 'lanes' as const } : k ? { ...HINTS[k][0], text: tr(HINTS[k][0].text) } : null;
+    const h = k === 'lift' || k === 'cargo' || k === 'ray' || k === 'press' ? { text: tr(k === 'cargo' && levelById(level!).theme === 'foundry' ? 'hint.ladle' : `hint.${k}`), key: '← →', icon: 'lanes' as const } : k === 'cocoon' ? { text: tr('hint.rescue'), key: 'Space', icon: 'strike' as const } : k === 'wall' ? { text: tr(cam ? 'hint.wallBody' : 'hint.wallKeys'), key: 'E', icon: 'ultra' as const } : k === 'ultra' ? { text: tr(cam ? 'hint.ultraBody' : 'hint.ultraKeys'), key: 'E', icon: 'ultra' as const } : k === 'lanes' ? { text: tr(cam ? 'hint.lanesBody' : 'hint.lanesKeys'), key: '← →', icon: 'lanes' as const } : k ? { ...HINTS[k][0], text: tr(HINTS[k][0].text) } : null;
     ui.hint(h ? { ...h, key: cam ? null : h.key } : null);
   }
 
@@ -166,8 +181,9 @@ async function boot() {
   function tick(dt: number) {
     const paused = mode === 'pause', vdt = paused ? 0 : dt; time += vdt; const inMenu = mode === 'menu' || mode === 'calib' || mode === 'loading'; const before = sim.dist;
     if (mode === 'play') {
+      advanceCues(dt);
       body?.setContext({ ultraReady: sim.ultraReady, shotIncoming: sim.shotIncoming }); bot?.update(dt); sim.update(dt); drain(); hints();
-      ui.hud({ score: sim.score, combo: sim.combo, mult: sim.mult, comboFrac: sim.comboFrac, hearts: Math.max(0, sim.hearts), maxHearts: T.hearts, ultra: sim.laserEnabled ? { charge: sim.ultraOn ? 1 - sim.ultraT / (T.ultraCharge + T.ultraBeam) : 1 - sim.ultraCd / T.ultraCooldown, ready: sim.ultraReady, active: sim.ultraOn } : null, progress: sim.progress, checkpoints: cps, boss: sim.boss && sim.boss.state !== 'dying' ? { kind: sim.boss.kind, hp: Math.max(0, sim.boss.hp), max: sim.boss.max, marks: phaseMarks() } : null });
+      ui.hud({ score: sim.score, combo: sim.combo, mult: sim.mult, comboFrac: sim.comboFrac, hearts: Math.max(0, sim.hearts), maxHearts: T.hearts, ultra: sim.laserEnabled && sim.boss?.state !== 'dying' ? { charge: sim.ultraOn ? 1 - sim.ultraT / (T.ultraCharge + T.ultraBeam) : 1 - sim.ultraCd / T.ultraCooldown, ready: sim.ultraReady, active: sim.ultraOn } : null, progress: sim.progress, checkpoints: cps, boss: sim.boss && sim.boss.state !== 'dying' ? { kind: sim.boss.kind, hp: Math.max(0, sim.boss.hp), max: sim.boss.max, marks: phaseMarks() } : null });
       if (sim.phase === 'won' && sim.phaseT > 2.4) results();
     } else if (inMenu) { menuDist += vdt * 11; menuT += vdt; sim.world = menuDist / 8 % 8; sim.beat += vdt * 112 / 60; }
     else if (mode === 'results') { sim.update(vdt); sim.events.length = 0; }

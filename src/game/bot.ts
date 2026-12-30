@@ -15,7 +15,7 @@ export class Bot {
     const cost = (l: Lane) => {
       const up = s.entities.find(e => e.kind === 'lift' && e.lane === l && e.state === 'idle' && e.d > s.dist && e.d - s.dist < 22);
       let t = s.threat(l, BEAT_LEN * 2.2); if (up && t && t.e.d > up.d) t = null; let c = Math.abs(l - s.lane) * 0.6;
-      if (t) c += t.e.kind === 'pillar' || t.e.kind === 'cargo' || t.e.kind === 'ray' ? 50 : t.e.kind === 'brute' ? (s.ultraReady || s.ultraOn ? 3 : 50) : ['beetle', 'shot', 'hopper', 'lunge', 'wasp'].includes(t.e.kind) ? -1 : 1;
+      if (t) c += t.e.kind === 'pillar' || t.e.kind === 'cargo' || t.e.kind === 'ray' || t.e.kind === 'press' ? 50 : t.e.kind === 'brute' ? (s.ultraReady || s.ultraOn ? 3 : 50) : ['beetle', 'shot', 'hopper', 'lunge', 'wasp'].includes(t.e.kind) ? -1 : 1;
       if (up && !s.flying) c -= 2.5;
       for (const e of s.entities) if (e.air === s.aloft && (e.kind === 'orb' || e.kind === 'battery' || e.kind === 'cocoon') && e.state === 'idle' && e.lane === l) { const r = e.d - s.dist; if (r > 0 && r < 18) c -= 0.6; }
       return c;

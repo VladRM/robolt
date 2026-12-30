@@ -1,11 +1,16 @@
 import { BEAT_LEN, type Lane, type MusicSection, type Song } from '../contracts.ts';
 import { T } from './tuning.ts';
 import { CITY_TUTORIAL, CITY_ROI, CITY_SHIELD, CITY_RAZA, CITY_FINALE } from './city.ts';
+import { RUINS_HOPS, RUINS_COCOONS, RUINS_AQUEDUCT, RUINS_SILK, RUINS_FINALE } from './ruins.ts';
+import { SMITH } from './smith.ts';
+import { PORT_WINDS, PORT_CRANES, PORT_WASPS, PORT_STORM, PORT_FINALE } from './port.ts';
+import { FOUNDRY_BLAZE, FOUNDRY_FINALE, FOUNDRY_HUNT, FOUNDRY_MOLDS, FOUNDRY_PRESS } from './foundry.ts';
+import { HIVE_EYES, HIVE_FINALE, HIVE_HEART, HIVE_PULSE, HIVE_TENTACLES } from './hive.ts';
 
-export type Kind = 'orb' | 'battery' | 'acid' | 'maw' | 'pillar' | 'beetle' | 'spitter' | 'shot' | 'brute' | 'hopper' | 'cocoon' | 'lunge' | 'lift' | 'cargo' | 'wasp' | 'wave' | 'sweep' | 'ray';
-export interface Spawn { kind: Kind; lane: Lane; beat: number; y?: number; /** Hopper, cargo: the lane it waits in. */ from?: Lane; /** Up where the hero flies: nothing to him while he runs below. */ air?: boolean; /** Lunge: follows the hero's lane until the last moment. */ seek?: boolean; /** A maw held by the Weaver before her sweep. */ claws?: boolean }
+export type Kind = 'orb' | 'battery' | 'acid' | 'maw' | 'pillar' | 'beetle' | 'spitter' | 'shot' | 'brute' | 'hopper' | 'cocoon' | 'lunge' | 'lift' | 'cargo' | 'wasp' | 'wave' | 'sweep' | 'ray' | 'press';
+export interface Spawn { kind: Kind; lane: Lane; beat: number; y?: number; /** Hopper, cargo: the lane it waits in. */ from?: Lane; /** Up where the hero flies: nothing to him while he runs below. */ air?: boolean; /** Lunge, press: follows the hero's lane until the last moment, a press until T.pressLock beats before. */ seek?: boolean; /** A maw held by the Weaver before her sweep. */ claws?: boolean }
 /** Light, sky and particles of a stretch. */
-export type Mood = 'city' | 'siege' | 'hive' | 'moon' | 'silk' | 'lair' | 'harbor' | 'storm' | 'eye';
+export type Mood = 'city' | 'siege' | 'hive' | 'moon' | 'silk' | 'lair' | 'harbor' | 'storm' | 'eye' | 'forge' | 'furnace' | 'comb' | 'depths' | 'throne';
 export interface Section { name: string; music: MusicSection; mood: Mood; bpm: number; checkpoint?: boolean; rows: string }
 
 /**
@@ -15,12 +20,15 @@ export interface Section { name: string; music: MusicSection; mood: Mood; bpm: n
  *  b  beetle (punch) s  spitter whose shot ARRIVES on this beat   T  energy cell: Raza ready at once
  *  j  hopper: waits in the next lane and leaps into this one about 2 beats before it arrives (then punch or stomp)
  *  c  cocoon with a robot inside: punch to free it; harmless if you miss it
- * Only in boss loops:
- *  w  the boss dives down this lane herself (punch her, or get out of the way); W in the air follows the hero's lane
- *  v  shock wave over all lanes, vvv (jump), V includes the teaching arc   x  she sweeps the whole road, xxx (slide)
- *  r  her ray burns down this lane for T.rayTime beats (leave the lane)
+ *  n  a press: a slab drops on this lane on the beat and lies there for a moment (be elsewhere); N follows the hero's lane, then locks
+ *     T.pressLock beats before it falls. At most two lanes in a row, and N always alone: the other lanes are the way out.
  *  u  fan: throws the hero up, he flies for T.flyBeats beats over everything on the road
  *  m  cargo on a crane: hangs in the next lane and slides into this one well before it arrives (go around)
+ * The blows of a boss, which the Hive also deals on its own road:
+ *  v  shock wave over all lanes, vvv (jump), V includes the teaching arc   x  she sweeps the whole road, xxx (slide)
+ *  r  her ray burns down this lane for T.rayTime beats (leave the lane)
+ * Only in boss loops:
+ *  w  the boss dives down this lane herself (punch her, or get out of the way); W in the air follows the hero's lane
  * After a slash, what is up in the air on the same beat: o orbs, b wasp (punch), w the boss herself (boss loop only).
  * Air rows go 1 to 4 beats after a fan, with no orbs on the road below them; keep the road clear 5 and 6 beats after it.
  *  B  Colossus: only the Raza breaks it. A row with no other way out needs a TTT at most 7 beats before.
@@ -30,7 +38,7 @@ export interface Section { name: string; music: MusicSection; mood: Mood; bpm: n
  * Finale intensity grows between districts. The robot stays fast; the breathing room comes from leaving about
  * 3 to 4 beats between things that need an answer.
  */
-export interface Phase { hp: number; loop: string[]; /** Only a punch counts: the last blow. */ punch?: boolean }
+export interface Phase { hp: number; loop: string[]; /** Only a punch counts: the last blow. */ punch?: boolean; /** Only the laser counts. */ beam?: boolean }
 /** First reflect her shots, then read the low crest like the City's acid jumps. */
 const GUARD: Phase[] = [
   { hp: 3, loop: [
@@ -41,28 +49,6 @@ const GUARD: Phase[] = [
     `... TTT ... ... | ... PBP ... ... | .o. PsP ... ... | .o. vvv ... ...`] },
 ];
 
-/** The Weaver's nest. New here: hoppers that change lanes, robots to free from cocoons, and a boss who comes down to fight. */
-const RUINS: Section[] = [
-  { name: 'Luna', music: 'intro', mood: 'moon', bpm: 120, rows: `
-    ... ... .o. .o. | .o. .o. ..o ..o | .oP .o. Po. .o. | hHh ... .o. .o. | gGg ... o.. o.. | oP. ... .Po ..o` },
-  { name: 'Sărituri', music: 'run', mood: 'moon', bpm: 122, checkpoint: true, rows: `
-    ... ... .o. .o. | .j. ... .o. .o. | .j. ... o.. o.. | j.. ... .o. .o. | hHh ... ... .o. | .jP ... ..o ... | gGg ... ..o ...
-    Pj. ... .o. ... ` },
-  { name: 'Coconi', music: 'fight', mood: 'silk', bpm: 124, checkpoint: true, rows: `
-    ... ... .o. .o. | .c. ... .o. .o. | c.P ... ... .o. | .o. .c. ... hHh | ... .o. .bc ... | .o. .o. cPP ...
-    o.. .j. ... .o. | PcP ... .o. ... | gGg ... ..c ... ` },
-  { name: 'Apeductul', music: 'fight', mood: 'silk', bpm: 126, checkpoint: true, rows: `
-    ... ... .o. .o. | PsP ... ... .o. | .o. .jP ... ... | cPs ... ... .o. | .o. hHh ... .b. | .b. .b. ... ...
-    .c. ... PPs ... | ... ..o Pj. ... | .o. .o. gGg ... | c.. ... .o. ... ` },
-  { name: 'Mătasea', music: 'mix', mood: 'silk', bpm: 128, checkpoint: true, rows: `
-    ... ... .o. .o. | TTT ... ... ... | PPP ... ccc ... | .o. .j. ... .o. | .o. hHh ... ... | .c. ... .o. TTT
-    ... ... PBP ... | .o. .o. PsP ... | ... c.. ... ... ` },
-  { name: 'Cuibul', music: 'mix', mood: 'silk', bpm: 128, checkpoint: true, rows: `
-    ... ... .o. .o. | .jP ... ... .o. | .o. PcP ... ... | gKg ... ... .o. | .s. ... ... .j. | ... ... hHh ...
-    ..c ... .o. .bP | ... ... PsP ... | .o. .c. ... ... | .o. .o. ... ... ` },
-  { name: 'Țesătoarea', music: 'boss', mood: 'lair', bpm: 128, checkpoint: true, rows: `
-    ... ... ... ... | ... ... ... ... ` },
-];
 /** The Weaver mostly fights in person: she swoops, which a punch turns against her, and once angry sweeps the road with her legs. */
 const WEAVER: Phase[] = [
   { hp: 6, loop: [
@@ -72,30 +58,6 @@ const WEAVER: Phase[] = [
     `... .s. ... ... | .o. xxx ... ... | .o. ... .w. ... | ... ... .c. ...`,
     `... TTT ... ... | ... PPP ... .o. | .o. ... xxx ... | ... .j. ... ...`,
     `... ..w ... ... | .o. .o. hHh ... | ... xxx ... .o. | .o. PsP ... ...`] },
-];
-
-/** The sky harbour. New here: fans that make him fly, cargo that changes lanes, and the Hornet, who has to be fought in the air as well. */
-const PORT: Section[] = [
-  { name: 'Norii', music: 'intro', mood: 'harbor', bpm: 120, rows: `
-    ... ... .o. .o. | .u. .../.o. .../.o. .../o.. | .../o.. ... ... .o. | .oP .o. Po. .o. | hHh ... .o. .o. | .u. .../.o. .../..o .../..o
-    .../.o. ... ... .o. ` },
-  { name: 'Curenții', music: 'run', mood: 'harbor', bpm: 122, checkpoint: true, rows: `
-    ... ... .o. .o. | PuP hhh/.o. .../.o. b.b/o.. | .../o.. ... ... .o. | gGg ... o.. o.. | u.. PbP/o.. .../.o. hhh/..o | .../..o ... ... .o.
-    uuu .../.o. PPP/.o. .../..o | .../..o ... ... ... ` },
-  { name: 'Macaralele', music: 'fight', mood: 'harbor', bpm: 124, checkpoint: true, rows: `
-    ... ... .o. .o. | .m. ... .o. .o. | m.. ... .o. .o. | Pm. ... ..o ..o | hHh ... ... .o. | m.P ... ... .o. | .u. .../.o. m../.o. .../o..
-    .../o.. ... ... .o. | PbP ... .o. .mP | ... ... ggg ... | .m. ... ..b ... | .o. .o. ... ... ` },
-  { name: 'Viespile', music: 'fight', mood: 'storm', bpm: 126, checkpoint: true, rows: `
-    ... ... .o. .o. | .u. .../.o. .../.b. .../.o. | .../.o. ... ... .o. | PsP ... .o. .o. | .u. hhh/.o. .../o.. .../b.. | .../o.. ... ... .o.
-    .m. ... .o. .s. | ... ... hHh ... | .o. PbP ... .o. | uuu .../.o. PPP/.b. .../.b. | .../.o. ... ... ... ` },
-  { name: 'Fulgerele', music: 'mix', mood: 'storm', bpm: 128, checkpoint: true, rows: `
-    ... ... .o. .o. | TTT ... ... ... | PPP ... .o. .o. | .mP ... ... .o. | hHh ... ... .o. | .o. .j. ... .o. | .u. .../o.. P.P/b.. .../o..
-    .../.o. ... ... .o. | PsP ... .o. TTT | ... ... PBP ... | .o. .o. ... ... ` },
-  { name: 'Ochiul', music: 'mix', mood: 'storm', bpm: 128, checkpoint: true, rows: `
-    ... ... .o. .o. | ggg ... ... .m. | ... .o. .o. PbP | ... .o. .s. ... | .o. .u. .../.o. b.b/.b. | hhh/..o .../..o ... ... | .o. Pm. ... ...
-    hHh ... .o. .s. | ... ... uuu .../.o. | PPP/.o. .../.b. .../.o. ... | ... .o. .o. ... ` },
-  { name: 'Viespea', music: 'boss', mood: 'eye', bpm: 130, checkpoint: true, rows: `
-    ... ... ... ... | ... ... ... ... ` },
 ];
 /** Follow the orb trail to intercept her, then punch through her tracking dive. */
 const HORNET: Phase[] = [
@@ -110,24 +72,37 @@ const HORNET: Phase[] = [
     `... Pm. ... ... | hHh ... ... ... | uuu .../.o. .../.o. .../.W. | .../.o. ... ... ...`] },
 ];
 
-/** The Queen, the end of the story: the road, then the sky, then everything at once, and one last punch. */
+/**
+ * The Queen, the end of the story, and the sum of everyone before her. Each phase opens with a clean road and one clear demand.
+ * A tracking slab stands alone, as in the Smith's fight, and every dive comes three beats after a fan.
+ */
 export const QUEEN: Phase[] = [
-  { hp: 5, loop: [
-    `... .s. ... ... | .o. vvv ... .o. | ... PsP ... ... | .o. vvv ... ...`,
-    `... TTT ... ... | ... PBP ... .o. | .o. .s. ... .o. | ... vvv ... ...`] },
-  { hp: 7, loop: [
-    `... r.r ... ... | ... .s. ... .o. | .o. .u. .../.o. .../.o. | .../.w. .../.o. ... ...`,
-    `... .rr ... ... | ... vvv ... .o. | uuu .../.o. .../o.. .../w.. | .../o.. ... ... ...`] },
-  { hp: 7, loop: [
-    `... xxx ... ... | r.r ... ... ... | .s. ... ... vvv | ... ... TTT ...`,
-    `... PPP ... ... | rr. ... ... .o. | ... .u. .../.o. .../.o. | .../.w. ... ... ...`] },
-  { hp: 1, punch: true, loop: [`... ... ... uuu | .../.o. .../.o. .../.W. .../.o. | ... ... ... ...`] },
+  // The road: her shots and the pulse, then the Guard's Colossus and the Weaver's claws.
+  { hp: 6, loop: [
+    `... .s. ... ... | .o. vVv ... .o. | ... PbP ... ... | .o. vvv ... ...`,
+    `... TTT ... ... | .o. PBP ... .o. | .o. .b. ... ... | .o. gKg ... ...`] },
+  // The sky: her eyes drive him to the fans. She dives, sends a wasp to be knocked back into her, then follows his lane like the Hornet.
+  { hp: 10, loop: [
+    `... ... r.r ... | ... .s. ... .o. | .o. .u. .../.o. .../.o. | .../.w. .../.o. ... ...`,
+    `... .rr ... ... | ... vvv ... .o. | uuu .../.o. .../o.. .../b.. | .../o.. ... ... ...`,
+    `... .s. ... ... | o.o oro ... ... | uuu .../.o. .../.o. .../.W. | .../.o. ... ... ...`] },
+  // Everything: pulse, eyes, a flight and tentacles, the laser, and the Smith's slab that hunts him.
+  // The laser's cooldown is in seconds, so it lands on other beats at every speed: this order and health keep Easy from needing more passes.
+  { hp: 11, loop: [
+    `... vvv ... ... | rr. ... ... .o. | .u. .../.o. .../.o. .../.W. | .../.o. ... ... ...`,
+    `... .s. ... ... | r.r ... ... ... | xxx ... ... .s. | ... ... .o. ...`,
+    `... TTT ... ... | .o. PPP ... ... | ... ... .N. ... | ... ... .b. ...`] },
+  // Her three attacks one last time, each with room around it, then the flight and the last punch.
+  // Twenty beats, not twenty-four: on Easy the laser would be ready again at every dive, and it can only waste that one.
+  { hp: 1, punch: true, loop: [
+    `... ... vvv ... | ... ... r.r ... | ... ... xxx ... | ... ... uuu .../.o. | .../.o. .../.W. .../.o. ...`] },
 ];
 
-export type BossKind = 'guard' | 'queen' | 'weaver' | 'hornet';
+export { SMITH };
+export type BossKind = 'guard' | 'queen' | 'weaver' | 'hornet' | 'smith';
 /** How a level ends: a fight with a boss, or simply reaching the gate at the end of the road. */
 export type Finale = { kind: BossKind; phases: Phase[] } | { kind: 'gate' };
-export type ThemeId = 'city' | 'ruins' | 'port';
+export type ThemeId = 'city' | 'ruins' | 'port' | 'foundry' | 'hive';
 /** Everything that makes one level. Its name is the text `level.<id>` in i18n.ts. */
 export interface Level { id: string; /** Scenery, see render/themes.ts. */ theme: ThemeId; song: Song; sections: Section[]; finale: Finale; laser?: false }
 
@@ -138,16 +113,42 @@ export const LEVELS = [
   { id: 'city-shield', theme: 'city', song: 'city', sections: CITY_SHIELD, finale: { kind: 'gate' }, laser: false },
   { id: 'city-raza', theme: 'city', song: 'city', sections: CITY_RAZA, finale: { kind: 'gate' } },
   { id: 'city', theme: 'city', song: 'city', sections: CITY_FINALE, finale: { kind: 'guard', phases: GUARD } },
-  { id: 'ruins', theme: 'ruins', song: 'ruins', sections: RUINS, finale: { kind: 'weaver', phases: WEAVER } },
-  { id: 'port', theme: 'port', song: 'port', sections: PORT, finale: { kind: 'hornet', phases: HORNET } },
+  { id: 'ruins-hops', theme: 'ruins', song: 'ruins', sections: RUINS_HOPS, finale: { kind: 'gate' } },
+  { id: 'ruins-cocoons', theme: 'ruins', song: 'ruins', sections: RUINS_COCOONS, finale: { kind: 'gate' } },
+  { id: 'ruins-aqueduct', theme: 'ruins', song: 'ruins', sections: RUINS_AQUEDUCT, finale: { kind: 'gate' } },
+  { id: 'ruins-silk', theme: 'ruins', song: 'ruins', sections: RUINS_SILK, finale: { kind: 'gate' } },
+  { id: 'ruins', theme: 'ruins', song: 'ruins', sections: RUINS_FINALE, finale: { kind: 'weaver', phases: WEAVER } },
+  { id: 'port-winds', theme: 'port', song: 'port', sections: PORT_WINDS, finale: { kind: 'gate' } },
+  { id: 'port-cranes', theme: 'port', song: 'port', sections: PORT_CRANES, finale: { kind: 'gate' } },
+  { id: 'port-wasps', theme: 'port', song: 'port', sections: PORT_WASPS, finale: { kind: 'gate' } },
+  { id: 'port-storm', theme: 'port', song: 'port', sections: PORT_STORM, finale: { kind: 'gate' } },
+  { id: 'port', theme: 'port', song: 'port', sections: PORT_FINALE, finale: { kind: 'hornet', phases: HORNET } },
+  { id: 'foundry-press', theme: 'foundry', song: 'foundry', sections: FOUNDRY_PRESS, finale: { kind: 'gate' } },
+  { id: 'foundry-molds', theme: 'foundry', song: 'foundry', sections: FOUNDRY_MOLDS, finale: { kind: 'gate' } },
+  { id: 'foundry-hunt', theme: 'foundry', song: 'foundry', sections: FOUNDRY_HUNT, finale: { kind: 'gate' } },
+  { id: 'foundry-blaze', theme: 'foundry', song: 'foundry', sections: FOUNDRY_BLAZE, finale: { kind: 'gate' } },
+  { id: 'foundry', theme: 'foundry', song: 'foundry', sections: FOUNDRY_FINALE, finale: { kind: 'smith', phases: SMITH } },
+  { id: 'hive-pulse', theme: 'hive', song: 'hive', sections: HIVE_PULSE, finale: { kind: 'gate' } },
+  { id: 'hive-eyes', theme: 'hive', song: 'hive', sections: HIVE_EYES, finale: { kind: 'gate' } },
+  { id: 'hive-tentacles', theme: 'hive', song: 'hive', sections: HIVE_TENTACLES, finale: { kind: 'gate' } },
+  { id: 'hive-heart', theme: 'hive', song: 'hive', sections: HIVE_HEART, finale: { kind: 'gate' } },
+  { id: 'hive', theme: 'hive', song: 'hive', sections: HIVE_FINALE, finale: { kind: 'queen', phases: QUEEN } },
 ] as const satisfies readonly Level[];
 export type LevelId = (typeof LEVELS)[number]['id'];
 export const LEVEL_IDS: readonly LevelId[] = LEVELS.map(l => l.id);
-export const CITY_LEVEL_IDS: readonly LevelId[] = LEVELS.filter(l => l.theme === 'city').map(l => l.id);
-/** Position within the City chapter, starting at one. */
-export function cityLevelNumber(id: LevelId): number | undefined {
-  const index = CITY_LEVEL_IDS.findIndex(cityId => cityId === id);
-  return index < 0 ? undefined : index + 1;
+const CHAPTERS = {
+  city: LEVELS.filter(l => l.theme === 'city').map(l => l.id),
+  ruins: LEVELS.filter(l => l.theme === 'ruins').map(l => l.id),
+  port: LEVELS.filter(l => l.theme === 'port').map(l => l.id),
+  foundry: LEVELS.filter(l => l.theme === 'foundry').map(l => l.id),
+  hive: LEVELS.filter(l => l.theme === 'hive').map(l => l.id),
+};
+export const chapterLevelIds = (theme: ThemeId): readonly LevelId[] => CHAPTERS[theme];
+/** Position within a chapter, starting at one. */
+export function chapterPosition(id: LevelId): { theme: ThemeId; number: number; total: number } {
+  const { theme } = levelById(id);
+  const ids = chapterLevelIds(theme);
+  return { theme, number: ids.indexOf(id) + 1, total: ids.length };
 }
 export const levelById = (id: LevelId): Level => LEVELS.find(l => l.id === id)!;
 /** The one after, or null for the last. */
@@ -161,7 +162,8 @@ export function parseRows(rows: string): string[] {
 }
 export function expand(rows: string[], startBeat: number, out: Spawn[]): void {
   rows.forEach((row, i) => {
-    if (!/^[.oPhHgGbBsTjcwumvVxKr]{3}(\/[.obwW]{3})?$/.test(row)) throw new Error(`Bad level row "${row}" at ${i}`);
+    if (!/^[.oPhHgGbBsTjcwumvVxKrnN]{3}(\/[.obwW]{3})?$/.test(row)) throw new Error(`Bad level row "${row}" at ${i}`);
+    if (/^([nN]{3}|(?=.*N).*[nN].*[nN])/.test(row)) throw new Error(`No way out of the presses in row "${row}" at ${i}`);
     const beat = startBeat + i;
     LANES.forEach((lane, k) => {
       const c = row[k];
@@ -187,6 +189,8 @@ export function expand(rows: string[], startBeat: number, out: Spawn[]): void {
       else if (c === 'w') add('lunge');
       else if (c === 'x') add('sweep');
       else if (c === 'r') add('ray');
+      else if (c === 'n') add('press');
+      else if (c === 'N') out.push({ kind: 'press', lane, beat, seek: true });
       else if (c === 'T') add('battery', beat, 1.1);
       const a = row[k + 4], up = (kind: Kind, b: number, y: number) => out.push({ kind, lane, beat: b, y, air: true });
       if (a === 'o') { up('orb', beat, T.flyHeight + 0.95); up('orb', beat + 0.5, T.flyHeight + 0.95); }

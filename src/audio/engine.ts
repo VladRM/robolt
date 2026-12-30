@@ -101,7 +101,8 @@ function engine(make: () => BaseAudioContext, eager: boolean): AudioEngine {
       const c = ready();
       if (!c) return;
       if (name === 'lift') c.seq.fly(FLY_BEATS);
-      else if (name === 'rage') c.seq.rage();
+      else if (name === 'rage' || name === 'smithRage' || name === 'queenRage') c.seq.rage();
+      else if (name === 'queenDie') c.seq.fall();
       if (!volume) return;
       const { ctx, sfx, verbSend, duck } = c.g;
       const now = ctx.currentTime;

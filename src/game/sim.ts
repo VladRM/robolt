@@ -10,7 +10,7 @@ export interface Entity {
   chain: number; pend: number; judged: boolean; burn: number;
   src: Entity | 'boss' | null;               // shots: who fired it
   fired: boolean; deadBy: string; deadT: number;
-  /** Hopper: the lane it waits in, and its leap from 0 (waiting) to 1 (landed). Cargo slides the same way. */ from: Lane; hop: number; /** Up in the air, where only a flying hero meets it. */ air: boolean; seek: boolean; claws?: boolean;
+  /** Hopper: the lane it waits in, and its leap from 0 (waiting) to 1 (landed). Cargo slides the same way. */ from: Lane; hop: number; /** Up in the air, where only a flying hero meets it. */ air: boolean; seek: boolean; claws?: boolean; /** Press: it came down on the hero. */ struck?: boolean;
 }
 export type SimEvent =
   | { type: 'orb'; e: Entity; streak: number }
@@ -18,19 +18,21 @@ export type SimEvent =
   | { type: 'smash'; e: Entity; perfect: boolean }
   | { type: 'chain'; e: Entity; n: number }
   | { type: 'parry'; e: Entity; perfect: boolean }
-  | { type: 'deflect' | 'hop' | 'lunge' | 'lift' | 'cargo' | 'wave' | 'sweep' | 'rayAim' | 'ray'; e: Entity }
+  | { type: 'deflect' | 'hop' | 'lunge' | 'lift' | 'cargo' | 'wave' | 'sweep' | 'rayAim' | 'ray' | 'pressAim' | 'pressLock' | 'press'; e: Entity }
   | { type: 'rescue'; e: Entity; n: number; heal: boolean }
   | { type: 'hurt'; hearts: number; e: Entity }
   | { type: 'jump' | 'land' | 'slam' | 'slide' | 'strike' | 'shield' | 'ultraReady' | 'ultraEmpty' | 'ultra' | 'ultraEnd' | 'die' | 'respawn' | 'bossIn' | 'bossDie' | 'win' }
   | { type: 'lane'; dir: number }
   | { type: 'bossHit'; hp: number; x: number }
-  /** A phase is over: `phase` begins after a short rage. `last` = only the final punch is left. */
+  /** A phase is over: `phase` begins after a short rage. `last` = only the final blow is left. */
   | { type: 'bossRage'; phase: number; last: boolean }
   | { type: 'section'; index: number; checkpoint: boolean }
   | { type: 'mult'; mult: number; up: boolean }
   | { type: 'points'; pts: number; e: Entity | null };
 
 const HALF_DEPTH: Partial<Record<Kind, number>> = { acid: 0.6, maw: 0.3, pillar: 0.6, brute: 0.75, beetle: 0.6, spitter: 0.55, hopper: 0.6, lunge: 0.9, cargo: 0.6, wasp: 0.6, wave: 0.55, sweep: 0.5 };
+/** What a boss does to the road: no body to break, bowl over or blow up. */
+const BLOW = new Set<Kind>(['wave', 'sweep', 'ray', 'press']);
 const SHOT_LEAD = 2.6, SPITTER_AHEAD = 2;
 
 export class Sim {
@@ -241,7 +243,7 @@ export class Sim {
         from: wait, hop: 0, air: !!s.air, seek: !!s.seek, claws: s.claws,
         id: this.nextId++, kind: boss ? 'shot' : s.kind, lane: s.lane, beat: s.beat, x: wait * LANE_W, y: s.y ?? 0,
         d: (s.beat + (s.kind === 'spitter' && !boss ? SPITTER_AHEAD : 0)) * BEAT_LEN,
-        state: 'idle', t: 0, chain: 0, pend: 0, burn: 0, judged: false, src: boss || s.kind === 'lunge' || s.kind === 'wave' || s.kind === 'sweep' || s.kind === 'ray' ? 'boss' : null, fired: false, deadBy: '', deadT: 0,
+        state: 'idle', t: 0, chain: 0, pend: 0, burn: 0, judged: false, src: boss || s.kind === 'lunge' || BLOW.has(s.kind) ? 'boss' : null, fired: false, deadBy: '', deadT: 0,
       };
       this.entities.push(e);
     }
@@ -300,21 +302,21 @@ export class Sim {
     const tx = next ? next.x * 0.8 : Math.sin(b.t * 0.9) * 1.6;
     b.x += (tx - b.x) * (1 - Math.exp(-dt * 3.5));
   }
-  private hitBoss(e: Entity | null, dmg = 1, punch = false) {
+  private hitBoss(e: Entity | null, dmg = 1, by?: 'punch' | 'beam') {
     const b = this.boss; if (!b || b.state === 'dying' || b.state === 'rage' || this.def.finale.kind === 'gate') return;
-    const P = this.def.finale.phases, floor = P.slice(b.phase + 1).reduce((a, p) => a + p.hp, 0); if (P[b.phase].punch && !punch) return;
+    const P = this.def.finale.phases, floor = P.slice(b.phase + 1).reduce((a, p) => a + p.hp, 0); if ((P[b.phase].punch && by !== 'punch') || (P[b.phase].beam && by !== 'beam')) return;
     b.hp = Math.max(floor, b.hp - dmg); b.hitT = 0; this.award(T.pts.bossHit, 2, e);
     this.events.push({ type: 'bossHit', hp: b.hp, x: b.x });
     if (b.hp > floor) { this.warp('boss'); return; }
     if (b.hp > 0) { // the next phase: a clean road, a heart back, and time to see her rage
       b.phase++; b.state = 'rage'; b.t = 0; b.lunge = b.sweep = null; this.warp('rage'); this.cp.phase = b.phase; if (this.hearts < T.hearts) this.hearts++;
-      for (const o of this.entities) if (o.state !== 'dead' && o.kind !== 'orb') { this.kill(o, 'boss'); if (o.kind !== 'wave' && o.kind !== 'sweep' && o.kind !== 'ray') this.events.push({ type: 'boom', e: o }); }
+      for (const o of this.entities) if (o.state !== 'dead' && o.kind !== 'orb') { this.kill(o, 'boss'); if (!BLOW.has(o.kind)) this.events.push({ type: 'boom', e: o }); }
       this.queue.length = this.qi; this.rageEnd = Math.ceil(this.world / 4) * 4 + 4; // Allow the first shot after a phase change its full flight time.
       this.loopBeat = this.rageEnd + 2; this.loopN = 0;
-      this.events.push({ type: 'bossRage', phase: b.phase, last: !!P[b.phase].punch }); return;
+      this.events.push({ type: 'bossRage', phase: b.phase, last: !!(P[b.phase].punch || P[b.phase].beam) }); return;
     }
     b.state = 'dying'; b.t = 0; b.lunge = b.sweep = null; this.warp('bossDie'); this.award(T.pts.bossDie, 5, null);
-    for (const o of this.entities) if (o.state !== 'dead' && o.kind !== 'orb') { this.kill(o, 'boss'); if (o.kind !== 'wave' && o.kind !== 'sweep' && o.kind !== 'ray') this.events.push({ type: 'boom', e: o }); }
+    for (const o of this.entities) if (o.state !== 'dead' && o.kind !== 'orb') { this.kill(o, 'boss'); if (!BLOW.has(o.kind)) this.events.push({ type: 'boom', e: o }); }
     this.queue.length = this.qi; // nothing left but a victory lap
     const start = Math.ceil(this.world) + 3; const lap: Spawn[] = [];
     expand(parseRows(`.o. ooo ooo ooo | ooo ooo ... ...`), start, lap); this.queue.push(...lap.sort((p, q) => p.beat - q.beat));
@@ -336,6 +338,17 @@ export class Sim {
         if (!e.hop) this.events.push({ type: 'hop', e });
         e.hop = Math.min(1, Math.max(0.001, (this.world - e.beat + T.hopLead) / T.hopTime));
         e.x = (e.from + (e.lane - e.from) * e.hop) * LANE_W; e.y = Math.sin(e.hop * Math.PI) * 2.2; if (e.hop === 1) e.y = 0;
+      }
+      if (e.kind === 'press' && e.state === 'idle') { // `hop`: 0 to 1 from the first mark to the blow; `fired`: the lane is final
+        const left = e.beat - this.world, lock = left <= T.pressLock, was = e.hop; e.hop = Math.min(1, Math.max(0, 1 - left / (e.seek ? T.pressLead : T.pressStill)));
+        if (e.seek && !e.fired) e.lane = this.lane;
+        e.x = e.seek && was ? e.x + (e.lane * LANE_W - e.x) * (1 - Math.exp(-dt * 13)) : e.lane * LANE_W;
+        e.d = left > 0 ? this.dist + T.pressRel + (Math.min(left, T.pressLock) + Math.max(0, left - T.pressLock) * 0.4) * BEAT_LEN / 2 : e.beat * BEAT_LEN + T.pressRel; // the mark comes to meet him; once down, the slab belongs to the road
+        if (!was && e.hop > 0) this.events.push({ type: 'pressAim', e });
+        if (lock && !e.fired) { e.fired = true; this.events.push({ type: 'pressLock', e }); }
+        if (was < 1 && e.hop === 1) this.events.push({ type: 'press', e });
+        if (left < -T.pressHold && !e.pend) { if (!e.judged) this.award(T.pts.clear, 1, null); this.kill(e, 'spent'); }
+        continue;
       }
       if (e.seek && e.state === 'idle') {
         // Lock the lane, but finish moving to its centre even after a last-second sidestep.
@@ -380,7 +393,7 @@ export class Sim {
     for (const f of near) {
       if (f.state === 'dead') continue;
       for (const o of this.entities) {
-        if (o === f || o.state !== 'idle' || o.lane !== f.lane || o.kind === 'orb' || o.kind === 'battery' || o.kind === 'shot' || o.kind === 'cocoon' || o.kind === 'lunge' || o.kind === 'lift' || o.kind === 'wave' || o.kind === 'sweep' || o.kind === 'ray' || o.air !== f.air) continue;
+        if (o === f || o.state !== 'idle' || o.lane !== f.lane || o.kind === 'orb' || o.kind === 'battery' || o.kind === 'shot' || o.kind === 'cocoon' || o.kind === 'lunge' || o.kind === 'lift' || BLOW.has(o.kind) || o.air !== f.air) continue;
         if (Math.abs(o.d - f.d) > 1.7) continue;
         if (f.state === 'reflect' && o !== f.src && o.kind !== 'beetle' && o.kind !== 'hopper' && o.kind !== 'brute') continue;
         if (o.kind === 'pillar' || o.kind === 'cargo' || o.kind === 'brute') { this.kill(f, 'pillar'); this.events.push({ type: 'boom', e: f }); break; }
@@ -397,7 +410,7 @@ export class Sim {
   private burn(dt: number) {
     const reach = this.beamReach; if (!reach) return;
     for (const e of this.entities) {
-      if ((e.state !== 'idle' && e.state !== 'fly') || e.kind === 'orb' || e.kind === 'battery' || e.kind === 'lift' || e.kind === 'wave' || e.kind === 'sweep' || e.kind === 'ray' || e.air !== this.aloft || (e.kind === 'shot' && !e.fired)) continue;
+      if ((e.state !== 'idle' && e.state !== 'fly') || e.kind === 'orb' || e.kind === 'battery' || e.kind === 'lift' || BLOW.has(e.kind) || e.air !== this.aloft || (e.kind === 'shot' && !e.fired)) continue;
       const rel = e.d - this.dist; if (rel < -1 || rel > reach || Math.abs(this.x - e.x) > 1.25) continue;
       if (e.kind === 'brute') {
         e.burn += dt; if (e.burn < T.ultraBurn && rel > 1.5) continue;
@@ -405,15 +418,15 @@ export class Sim {
       }
       if (e.kind === 'cocoon') { this.rescue(e); continue; }
       if (e.kind === 'lunge') {
-        if (rel > 9) continue;
+        const f = this.def.finale; if (rel > 9 || (this.boss && f.kind !== 'gate' && f.phases[this.boss.phase].punch)) continue; // where only a punch counts, the beam must not take the chance away
         this.kill(e, 'beam');
         // A diving boss and her distant body share one damage allowance per beam.
-        if (!this.bossBurned) { this.bossBurned = true; this.hitBoss(e, T.ultraBossDmg); }
+        if (!this.bossBurned) { this.bossBurned = true; this.hitBoss(e, T.ultraBossDmg, 'beam'); }
         continue; }
       if (e.kind === 'beetle' || e.kind === 'spitter' || e.kind === 'hopper' || e.kind === 'wasp') this.smashed++;
       this.kill(e, 'beam'); this.award(T.pts.beam, 1, e); this.events.push({ type: 'beam', e });
     }
-    if (this.boss?.state === 'fight' && !this.bossBurned && reach >= this.boss.rel) { this.bossBurned = true; this.hitBoss(null, T.ultraBossDmg); }
+    if (this.boss?.state === 'fight' && !this.bossBurned && reach >= this.boss.rel) { this.bossBurned = true; this.hitBoss(null, T.ultraBossDmg, 'beam'); }
   }
 
   private rescue(e: Entity) {
@@ -437,7 +450,7 @@ export class Sim {
     if (e.kind === 'shot') { this.kill(e, 'deflect'); this.events.push({ type: 'deflect', e }); this.award(T.pts.clear, 1, e); return; }
     if (e.kind === 'brute') { this.strikeT = T.strikeCooldown; this.events.push({ type: 'clang', e }); return; }
     if (e.kind === 'cocoon') { this.rescue(e); this.warp('smash'); this.strikeT = Math.max(this.strikeT, T.strikeCooldown - 0.1); return; }
-    if (e.kind === 'lunge') { this.kill(e, 'strike'); this.award(T.pts.lunge, 2, e); this.hitBoss(e, T.lungeDmg, true); this.strikeT = T.strikeCooldown; return; }
+    if (e.kind === 'lunge') { this.kill(e, 'strike'); this.award(T.pts.lunge, 2, e); this.hitBoss(e, T.lungeDmg, 'punch'); this.strikeT = T.strikeCooldown; return; }
     const perfect = pressed;
     e.state = 'fly'; e.t = 0; e.judged = true; e.pend = 0; e.x = e.lane * LANE_W;
     this.smashed++; if (perfect) this.perfects++;
@@ -471,6 +484,11 @@ export class Sim {
       }
       if (e.air && this.y < 2.6) { if (rel < -1) e.judged = true; e.pend = 0; continue; } // it passes over his head
       if (e.kind === 'ray') { if (e.fired && !e.judged) { if (dx < T.hitHalfWidth && this.y < 3.2) { e.pend += dt; if (e.pend > grace) this.hurt(e); } else e.pend = 0; } continue; }
+      if (e.kind === 'press') { // no shield and no fist stops it
+        if (e.hop < 1 || e.judged) continue;
+        if (dx < T.hitHalfWidth && this.y < 3.2 && (e.pend > 0 || Math.abs(rel) < T.pressHalf + T.heroHalfDepth)) { e.pend += dt; if (e.pend > grace) { e.struck = this.invulnT <= 0; this.hurt(e); } } else e.pend = 0;
+        continue;
+      }
       if (e.kind === 'cocoon') { if (rel < -1.4) e.judged = true; continue; }
       const hz = (HALF_DEPTH[e.kind] ?? 0.4) + T.heroHalfDepth;
       const inX = dx < T.hitHalfWidth;
@@ -519,7 +537,7 @@ export class Sim {
     if (this.invulnT > 0) return;
     if (this.mult > 1) this.events.push({ type: 'mult', mult: 1, up: false });
     this.hearts--; this.hits++; this.combo = 0; this.orbStreak = 0; this.invulnT = T.invuln + this.assist; this.hurtT = 0;
-    if (e.kind !== 'acid' && e.kind !== 'wave' && e.kind !== 'sweep' && e.kind !== 'ray') this.kill(e, 'hurt'); // a pool stays where it is, and she finishes her blow
+    if (e.kind !== 'acid' && !BLOW.has(e.kind)) this.kill(e, 'hurt'); // a pool stays where it is, and she finishes her blow
     this.warp('hurt');
     this.events.push({ type: 'hurt', hearts: this.hearts, e });
     if (this.hearts <= 0) { this.phase = 'dead'; this.phaseT = 0; this.deaths++; this.events.push({ type: 'die' }); }
@@ -543,8 +561,8 @@ export class Sim {
     let best: { e: Entity; rel: number } | null = null;
     for (const e of this.entities) {
       if (e.lane !== lane || e.state !== 'idle' || e.judged || e.kind === 'lift' || e.air !== this.aloft || e.kind === 'cocoon' || e.kind === 'orb' || e.kind === 'battery') continue;
-      if (e.kind === 'spitter' && !e.fired) continue;
-      const rel = e.kind === 'shot' ? (e.beat - this.world) * BEAT_LEN : e.d - this.dist;
+      if ((e.kind === 'spitter' || e.kind === 'press') && !e.fired) continue; // a mark that still wanders is no reason to run
+      const rel = e.kind === 'shot' ? (e.beat - this.world) * BEAT_LEN : e.kind === 'press' ? Math.max(0, e.beat - this.world) * BEAT_LEN : e.d - this.dist;
       if (rel < -0.9 || rel > maxRel || (best && best.rel <= rel)) continue;
       best = { e, rel };
     }

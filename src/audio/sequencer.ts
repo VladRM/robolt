@@ -1,7 +1,9 @@
 /** 16th-note scheduler driven by the game's beat clock. */
 import { BEATS_PER_BAR, type MusicSection, type Song } from '../contracts.ts';
 import { CITY_BOSS, playStep, SECTION_TRIM, type Lanes, type Step } from './arrange.ts';
+import { FOUNDRY_BOSS, FOUNDRY_TRIM, playFoundry } from './foundry.ts';
 import type { Graph } from './graph.ts';
+import { HIVE_BOSS, HIVE_TRIM, playHive } from './hive.ts';
 import { playPort, PORT_BOSS, PORT_TRIM } from './port.ts';
 import { playRuins, RUINS_BOSS, RUINS_TRIM } from './ruins.ts';
 import type { Out, Rig } from './synth.ts';
@@ -12,11 +14,15 @@ const SCORES: Record<Song, Score> = {
   city: { trim: SECTION_TRIM, boss: CITY_BOSS, play: playStep },
   ruins: { trim: RUINS_TRIM, boss: RUINS_BOSS, play: playRuins },
   port: { trim: PORT_TRIM, boss: PORT_BOSS, play: playPort },
+  foundry: { trim: FOUNDRY_TRIM, boss: FOUNDRY_BOSS, play: playFoundry },
+  hive: { trim: HIVE_TRIM, boss: HIVE_BOSS, play: playHive },
 };
 
 const LOOKAHEAD = 0.12;
 const STEPS_PER_BEAT = 4;
 const STEPS_PER_BAR = STEPS_PER_BEAT * BEATS_PER_BAR;
+/** The Queen needs at least this many beats to fall before the music may come back. */
+const FALL_BEATS = 6.5;
 
 /** Everything scheduled since the last (re)start, so it can be faded out as one. */
 interface Epoch {
@@ -40,6 +46,8 @@ export class Sequencer {
   /** Phases the boss has lost, and the bar where the music comes back after the last of them. */
   private rages = 0;
   private back = -Infinity;
+  /** The last boss fell and the win music knows it. */
+  private freed = false;
   /** Nothing has been played since the last (re)start. */
   private first = true;
   private g: Graph;
@@ -70,8 +78,20 @@ export class Sequencer {
     this.stop();
   }
 
+  /** The last boss falls: the fight breaks off at once, and the win begins on the first bar line that leaves her time to go. */
+  fall(): void {
+    if (this.section !== 'boss') return;
+    this.stop();
+    this.section = 'win';
+    this.pending = null;
+    this.rages = 0;
+    this.freed = true;
+    this.back = Math.ceil((this.lastBeat + FALL_BEATS) / BEATS_PER_BAR);
+  }
+
   private calm(): void {
     this.rages = 0;
+    this.freed = false;
     this.back = -Infinity;
   }
 
@@ -128,7 +148,7 @@ export class Sequencer {
     const trim = this.section === 'boss' ? this.score.boss[rage] : this.score.trim[this.section];
     for (const n of epoch.nodes) n.gain.setValueAtTime(trim, t);
     this.score.play(this.g, epoch.lanes, {
-      section: this.section, bar, s, t, d, fly: step / STEPS_PER_BEAT < this.flyEnd, rage, hush, fresh,
+      section: this.section, bar, s, t, d, fly: step / STEPS_PER_BEAT < this.flyEnd, rage, freed: this.freed, hush, fresh,
       pumpKick: (at) => {
         epoch.pump.gain.setTargetAtTime(0.4, at, 0.005);
         epoch.pump.gain.setTargetAtTime(1, at + 0.04, 0.07);

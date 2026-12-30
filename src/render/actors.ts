@@ -9,6 +9,10 @@ import { Guard } from './guard.ts';
 import { Hornet } from './hornet.ts';
 import { limbs, type Limb } from './limb.ts';
 import { Queen } from './queen.ts';
+import { Smith } from './smith.ts';
+import { forgeTime, molten, Presses } from './press.ts';
+import { BossFx } from './bossfx.ts';
+import { growths, Organs } from './organs.ts';
 import { AirLane, airborne, airTime, CargoMarks, makeCargo, makeLift } from './port.ts';
 import { contactShadow, patch, rim, softBlob } from './materials.ts';
 import { SweepMark, Weaver } from './weaver.ts';
@@ -21,7 +25,9 @@ const add = (c: string, k = 1) => new THREE.MeshBasicMaterial({ color: new THREE
 const PARTS = ['body', 'head', 'snout', 'wingL', 'wingR', 'ring', 'tail', 'legL1', 'legL2', 'legL3', 'legR1', 'legR2', 'legR3', 'legL', 'legR', 'armL', 'armR', 'jaw', 'tendL', 'tendR', 'abd', 'antL', 'antR', 'thighL', 'thighR', 'shinL', 'shinR', 'silk1', 'silk2', 'silk3', 'silk4', 'lining', 'thread', 'bot', 'fan_blades', 'air', 'cable', ...BUBBLES];
 const WHITE = new THREE.Color('#ffffff'), FLASH = new THREE.Color('#ffc4ee'), PINK_RIM = '#FF5FC0', MOON_RIM = '#B9A6F0', PORT_RIM = '#F0C4B4', /** Keeps plum from turning blue in moonlight. */ WARM = new THREE.Color(1.3, 1.0, 0.74), BOSS_Y = 7;
 /** contact patch [width, depth, opacity] */
-const CONTACT: Record<string, [number, number, number]> = { maw: [2.8, 1.2, 0.5], pillar: [3.0, 2.6, 0.72], hive_wall: [3.2, 2.2, 0.72], beetle: [2.5, 2.0, 0.7], spitter: [1.5, 1.3, 0.42], brute: [2.9, 2.2, 0.75], shot: [1.3, 1.3, 0.4], hopper: [2.0, 1.8, 0.6], cocoon: [1.5, 1.3, 0.4], web_pillar: [3.0, 2.6, 0.72], web_wall: [3.2, 2.2, 0.72], crate_stack: [3.0, 2.5, 0.72], cargo: [3.0, 2.5, 0.75], wasp: [1.7, 1.5, 0.6], lift: [2.9, 2.9, 0.6] };
+const CONTACT: Record<string, [number, number, number]> = { maw: [2.8, 1.2, 0.5], pillar: [3.0, 2.6, 0.72], hive_wall: [3.2, 2.2, 0.72], beetle: [2.5, 2.0, 0.7], spitter: [1.5, 1.3, 0.42], brute: [2.9, 2.2, 0.75], shot: [1.3, 1.3, 0.4], ingot: [1.3, 1.3, 0.4], hopper: [2.0, 1.8, 0.6], cocoon: [1.5, 1.3, 0.4], web_pillar: [3.0, 2.6, 0.72], web_wall: [3.2, 2.2, 0.72], crate_stack: [3.0, 2.5, 0.72], cargo: [3.0, 2.5, 0.75], wasp: [1.7, 1.5, 0.6], lift: [2.9, 2.9, 0.6], ingot_stack: [3.0, 2.5, 0.72], hot_ladle: [3.0, 2.5, 0.75], slag_gate: [2.8, 1.2, 0.5], steam_fan: [2.9, 2.9, 0.6], resin_block: [3.0, 2.6, 0.75], sac: [2.9, 2.5, 0.75], comb_cell: [1.6, 1.4, 0.45], vent_fan: [2.9, 2.9, 0.6] };
+/** Obstacles that look different in one chapter: kind of entity -> source. A closed wall is the Swarm's everywhere. */
+const SKINS: Partial<Record<ThemeId, Record<string, string>>> = { ruins: { pillar: 'web_pillar', wall: 'web_wall' }, port: { pillar: 'crate_stack' }, foundry: { pillar: 'ingot_stack', cargo: 'hot_ladle', maw: 'slag_gate', lift: 'steam_fan' }, hive: { pillar: 'resin_block', cargo: 'sac', cocoon: 'comb_cell', lift: 'vent_fan' } };
 const DEATH: Record<string, number> = { beetle: 0.6, spitter: 0.65, brute: 0.85, hopper: 0.6, cocoon: 1.0, wasp: 0.65, lift: 0.9 };
 const rot = (o: THREE.Object3D | undefined, x: number, y: number, z: number) => { if (o) o.rotation.set(x, y, z); };
 const materialsOf = (o: THREE.Object3D) => { const r = new Set<THREE.Material>(); o.traverse((m: any) => { if (m.isMesh) for (const x of [m.material].flat()) r.add(x); }); return r; };
@@ -42,12 +48,13 @@ export class Actors {
   private guard: Guard;
   private preview = new THREE.Group();
   private previewMark: SweepMark;
-  private monarch?: Queen; private fire = 0; muzzle = new THREE.Vector3();
+  private monarch?: Queen; private smith?: Smith; /** Slabs fall on the road of the Foundry and in the Smith's fight. */ private presses: Presses; private organs: Organs; private ran = 0; private fire = 0; muzzle = new THREE.Vector3();
   constructor(private scene: THREE.Scene, private track: THREE.Object3D, a: Assets) {
-    for (const k of ['hive_wall', 'web_wall', 'web_pillar', 'crate_stack']) { const o = a.props.get(k); if (o) this.src[k] = o; }
+    for (const k of ['hive_wall', 'web_wall', 'web_pillar', 'crate_stack', 'ingot_stack', 'slag_gate']) { const o = a.props.get(k); if (o) this.src[k] = o; }
     for (let i = 0; i < 4; i++) this.src['acid' + i] = makeAcid(i);
     for (const k of ['maw', 'pillar']) this.src[k] = a.props.get(k) ?? this.standIn(k);
-    this.src.beetle = a.beetle; this.src.spitter = a.spitter; this.src.brute = a.brute; this.src.hopper = a.hopper; this.src.cocoon = a.cocoon; this.src.wasp = a.wasp; this.src.lift = makeLift(a.props.get('fan')); this.src.cargo = makeCargo(a.props.get('cargo') ?? this.standIn('pillar')); this.src.shot = this.makeShot(); this.src.battery = this.makeBattery();
+    this.src.beetle = a.beetle; this.src.spitter = a.spitter; this.src.brute = a.brute; this.src.hopper = a.hopper; this.src.cocoon = a.cocoon; this.src.wasp = a.wasp; this.src.lift = makeLift(a.props.get('fan')); this.src.cargo = makeCargo(a.props.get('cargo') ?? this.standIn('pillar')); if (a.props.has('steam_fan')) this.src.steam_fan = makeLift(a.props.get('steam_fan')); if (a.props.has('hot_ladle')) this.src.hot_ladle = makeCargo(a.props.get('hot_ladle')!); this.src.shot = this.makeShot(); this.src.battery = this.makeBattery();
+    Object.assign(this.src, growths(a.props, a.cocoon));
     // each creature's GLB owns its materials, so the edge light is set once here and shared by every copy
     for (const k of ['beetle', 'spitter', 'brute']) for (const m of materialsOf(this.src[k])) if (!/eye|core|shot|bioGlow|wing|ink/.test(m.name)) rim(m, PINK_RIM, k === 'brute' ? 0.9 : 0.75, 2.5);
     for (const m of materialsOf(a.hopper) as Set<THREE.MeshStandardMaterial>) { if (m.name === 'hide') { rim(m, MOON_RIM, 0.8, 2.4); m.color.copy(WARM); } if (m.name === 'eye') m.emissiveIntensity *= 0.8; }
@@ -68,13 +75,17 @@ export class Actors {
     this.bosses.visible = false;
     scene.add(this.bosses);
     this.bosses.add(a.weaver, a.guard, a.hornet);
+    const hiveFx = new BossFx(scene); // one set of lights for the Queen and for the organs that come before her
     this.guard = new Guard(a.guard, this.bosses);
     this.weaver = new Weaver(a.weaver, this.bosses);
     this.hornet = new Hornet(a.hornet);
     if (a.queen) {
       this.bosses.add(a.queen);
-      this.monarch = new Queen(a.queen, this.bosses);
+      this.monarch = new Queen(a.queen, this.bosses, hiveFx);
     }
+    this.organs = new Organs(scene, a.props, hiveFx);
+    if (a.smith) { this.smith = new Smith(a.smith, a.props.get('press_deck'), this.bosses, scene); this.src.ingot = this.makeShot(true); }
+    this.presses = new Presses(scene);
     this.air = new AirLane(scene);
     this.cargoMarks = new CargoMarks(this.track);
     // Frame the last low arch with the same forelegs and duck cue as the Weaver's sweep.
@@ -97,8 +108,11 @@ export class Actors {
     const [h, y] = k === 'maw' ? [0.8, 1.6] : [2.4, 1.2]; const g = new THREE.Group();
     const m = new THREE.Mesh(new THREE.BoxGeometry(2, h, k === 'pillar' ? 1.2 : 0.5).translate(0, y, 0), new THREE.MeshStandardMaterial({ color: '#6B1FA8', emissive: '#FF3DC8', emissiveIntensity: 0.25, roughness: 0.4 })); m.castShadow = true; g.add(m); return g;
   }
-  private makeShot() {
-    const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 3), new THREE.MeshBasicMaterial({ color: new THREE.Color('#5fe6ff').multiplyScalar(1.5), fog: false })));
+  /** `ingot`: the Smith's, a bar of hot metal inside the same blue light that says "shield". */
+  private makeShot(ingot = false) {
+    const g = new THREE.Group();
+    if (ingot) { const m = new THREE.MeshStandardMaterial({ color: '#ff7a1c', roughness: 0.6, fog: false }); molten(m); const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.44, 0.95, 4, 1).rotateY(Math.PI / 4).rotateZ(Math.PI / 2).scale(1, 1, 0.9), m); bar.name = 'body'; g.add(bar); }
+    else g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 3), new THREE.MeshBasicMaterial({ color: new THREE.Color('#5fe6ff').multiplyScalar(1.5), fog: false })));
     g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 3), add('#25b8ff', 0.9)));
     const r = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.05, 8, 32), add('#7df3ff', 2)); r.name = 'ring'; g.add(r);
     const t = new THREE.Mesh(new THREE.ConeGeometry(0.36, 3.2, 16, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -1.7), add('#2fb4ff', 0.6)); t.name = 'tail'; g.add(t); return g;
@@ -114,11 +128,11 @@ export class Actors {
     this.track.add(o); const p = this.patches[key]; if (p) { v.shadow = p.clone(); this.track.add(v.shadow); } return v;
   }
   /** Obstacle looks that belong to a level's scenery. */
-  skin(theme: ThemeId) { this.theme = theme; }
-  private wall(closed: boolean) { const k = this.theme === 'ruins' ? (closed ? 'web_wall' : 'web_pillar') : ''; if (this.theme === 'port' && !closed && this.src.crate_stack) return 'crate_stack'; return k && this.src[k] ? k : closed && this.src.hive_wall ? 'hive_wall' : 'pillar'; }
+  skin(theme: ThemeId) { this.theme = theme; this.presses.off(); this.organs.off(); }
+  private look(kind: string) { const k = SKINS[this.theme]?.[kind]; return k && this.src[k] ? k : kind === 'wall' ? this.src.hive_wall ? 'hive_wall' : 'pillar' : kind; }
   private get(e: Entity, sim: Sim): View {
     let v = this.live.get(e.id); if (v) return v;
-    const key = e.kind === 'pillar' ? this.wall(sim.level.closed.has(e.beat)) : e.kind === 'acid' ? 'acid' + (this.wet(sim, e, -1) + this.wet(sim, e, 1) * 2) : e.kind;
+    const key = e.kind === 'pillar' && sim.level.closed.has(e.beat) ? this.look('wall') : e.kind === 'acid' ? 'acid' + (this.wet(sim, e, -1) + this.wet(sim, e, 1) * 2) : e.kind === 'shot' && e.src === 'boss' && sim.boss?.kind === 'smith' && this.src.ingot ? 'ingot' : this.look(e.kind);
     v = this.pool[key]?.pop() ?? this.make(key);
     v.o.visible = true; v.o.rotation.set(0, 0, 0); v.o.scale.setScalar(1);
     for (const n in v.parts) { const p = v.parts[n]!; p.position.copy(v.base[n]); p.rotation.set(0, 0, 0); p.scale.setScalar(1); }
@@ -245,7 +259,7 @@ export class Actors {
     const m = this.marks[this.mi]; if (!m || k <= 0.01) return; this.mi++; m.o.visible = true; m.o.position.set(x, 0.04, z); m.o.scale.set(size, 1, size); m.ring.opacity = 0.75 * k; m.fill.opacity = 0.5 * k;
   }
   update(sim: Sim, dt: number, time: number) {
-    this.mi = 0; airTime(time); this.cargoMarks.begin(); { const p = 0.82 + 0.3 * Math.sin(time * 2.6); for (const x of this.life) x.m.emissiveIntensity = x.e * p; }
+    this.mi = 0; airTime(time); forgeTime(time); this.cargoMarks.begin(); { const p = 0.82 + 0.3 * Math.sin(time * 2.6); for (const x of this.life) x.m.emissiveIntensity = x.e * p; }
     this.preview.visible = false;
     this.previewMark.set(0, 0, time);
     acidTime(time); const stamp = ++this.frame; let n = 0, bi = 0, bossShot = 9; const boss = sim.boss, fight = boss?.state === 'fight'; const beatPulse = Math.pow(1 - (sim.world % 1), 3);
@@ -256,7 +270,7 @@ export class Actors {
         const sc = 1.18 + beatPulse * 0.14; this.m.compose(this.p.set(e.x, e.y + Math.sin(time * 4 + e.beat * 2) * 0.05, -e.d), this.q, this.s.setScalar(sc)); for (const i of this.orbs) i.setMatrixAt(n, this.m);
         this.m.makeTranslation(e.x, 0.03, -e.d); if (e.y > 2.4) this.m.scale(this.s.setScalar(0.5)); this.orbGlow.setMatrixAt(n, this.m); n++; continue;
       }
-      if (e.kind === 'lunge' || e.kind === 'wave' || e.kind === 'sweep' || e.kind === 'ray') continue; // the boss's own doing: drawn with her
+      if (e.kind === 'lunge' || e.kind === 'wave' || e.kind === 'sweep' || e.kind === 'ray' || e.kind === 'press') continue; // the boss's own doing, or an organ's: drawn with them
       if (e.kind === 'shot' && !e.fired) { if (e.src === 'boss') bossShot = Math.min(bossShot, e.beat - 2.6 - sim.world); continue; }
       if (e.kind === 'shot' && e.src === 'boss' && !this.live.has(e.id)) this.fire = 1;
       const v = this.get(e, sim); v.stamp = stamp; const o = v.o, P = v.parts; o.position.set(e.x, e.y, -e.d);
@@ -302,7 +316,8 @@ export class Actors {
         const r = P.ring!; r.rotation.set(Math.sin(time * 7) * 0.5, time * 9, 0); o.rotation.y = e.state === 'reflect' ? Math.PI : 0;
         // she fires from the mouth, far above where the simulation starts the shot: ease the picture onto the true path well before it matters
         if (e.src === 'boss' && e.state === 'idle' && boss) { const f = THREE.MathUtils.clamp(rel / Math.max(1, boss.rel), 0, 1); o.position.y += Math.max(0, this.muzzle.y - 3.4) * f ** 3; }
-        else if (e.state === 'reflect' && fight) o.position.y += (this.bossY - 2.4) * THREE.MathUtils.clamp(rel / boss!.rel, 0, 1) ** 2;
+        if (P.body) { P.body.rotation.set(time * 5, time * 3, 0); const f = clamp(rel / Math.max(1, boss?.rel ?? 1), 0, 1); if (e.state === 'idle') o.position.x += (this.muzzle.x - (boss?.x ?? 0)) * f ** 3; else o.position.x += (this.bossAt.x - e.x) * f * f; } // from the tongs, and back into the furnace
+        if (e.state === 'reflect' && fight) o.position.y += (this.bossY - 2.4) * THREE.MathUtils.clamp(rel / boss!.rel, 0, 1) ** 2;
         if (e.state === 'idle' && bi < this.beams.length) { const b = this.beams[bi++], eta = (e.beat - sim.world) / 2.6; b.visible = true; b.position.set(e.lane * LANE_W, 0.05, 1); b.scale.set(1, 1, Math.max(2, rel + 1)); b.material.opacity = (0.3 + 0.3 * (1 - eta)) * (0.75 + 0.25 * Math.sin(time * 26)); }
         this.ground(v, o.position.x, o.position.z, o.position.y - 0.6);
       } else if (e.kind === 'battery') { o.rotation.y = time * 2.4; o.position.y += Math.sin(time * 4) * 0.12; P.ring!.rotation.x = time * 2; o.scale.setScalar(1.15 + beatPulse * 0.15); }
@@ -313,8 +328,10 @@ export class Actors {
     for (const i of this.orbs) { i.count = n; i.instanceMatrix.needsUpdate = true; } this.orbGlow.count = n; this.orbGlow.instanceMatrix.needsUpdate = true;
     for (const [id, v] of this.live) if (v.stamp !== stamp) { this.retire(v); this.live.delete(id); }
     this.cargoMarks.end(); this.playGhosts(dt, time); for (let i = this.mi; i < this.marks.length; i++) this.marks[i].o.visible = false;
+    if (sim.dist < this.ran) { this.presses.off(); this.organs.off(); } this.ran = sim.dist; this.presses.update(sim, dt); // a new attempt starts with a clear road
     this.bosses.visible = !!boss;
     if (boss?.kind !== 'guard') this.guard.off();
+    if (boss?.kind !== 'smith') this.smith?.off();
     if (this.monarch && boss?.kind !== 'queen') { this.monarch.off(); this.monarch.o.visible = false; }
     this.weaver.visible = boss?.kind === 'weaver';
     this.hornet.o.visible = boss?.kind === 'hornet';
@@ -325,7 +342,7 @@ export class Actors {
       this.air.set(0, 0, 0, 0);
     } else {
       const actor = boss.kind === 'guard' ? this.guard : boss.kind === 'hornet' ? this.hornet
-        : boss.kind === 'weaver' ? this.weaver : this.monarch!;
+        : boss.kind === 'weaver' ? this.weaver : boss.kind === 'smith' ? this.smith! : this.monarch!;
       this.fire = Math.max(0, this.fire - dt / 0.45);
       actor.update(sim, time, bossShot, this.fire);
       this.muzzle.copy(actor.muzzle);
@@ -335,6 +352,8 @@ export class Actors {
       this.air.set(up?.x ?? 0, actor.rel, up ? 1 : 0, dt);
       this.roadLane(sim, actor.rel, dt, time);
     }
+
+    if (this.theme === 'hive') this.organs.update(sim, time, dt, !!boss);
 
     // timing ring: closes on the next thing you can punch or parry, white-hot exactly when to act
     let act = sim.phase === 'run' ? sim.threat(sim.lane, 34) : null;

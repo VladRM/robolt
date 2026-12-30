@@ -17,14 +17,14 @@ export interface InputSink {
 // ───────────────────────── audio
 export type MusicSection = 'menu' | 'intro' | 'run' | 'fight' | 'mix' | 'boss' | 'win';
 /** One score per level, named by the level's `song`. */
-export type Song = 'city' | 'ruins' | 'port';
+export type Song = 'city' | 'ruins' | 'port' | 'foundry' | 'hive';
 export type Sfx =
   | 'orb' | 'jump' | 'land' | 'lane' | 'slide' | 'slam'
   | 'strike' | 'smash' | 'chain' | 'stomp'
   | 'shield' | 'parry' | 'perfect' | 'shot'
-  | 'hop' | 'rescue' | 'lunge' | 'lift' | 'cargo' | 'rage' | 'wave' | 'sweep' | 'rayAim' | 'ray' | 'nearmiss' | 'hurt' | 'die' | 'multUp'
+  | 'hop' | 'rescue' | 'lunge' | 'lift' | 'cargo' | 'rage' | 'wave' | 'sweep' | 'rayAim' | 'ray' | 'pressAim' | 'pressLock' | 'press' | 'pulse' | 'tentacle' | 'eyeOpen' | 'eyeBurn' | 'nearmiss' | 'hurt' | 'die' | 'multUp'
   | 'ultraReady' | 'ultra' | 'clang' | 'bruteDie' | 'revive'
-  | 'bossRoar' | 'bossHit' | 'bossDie' | 'win' | 'ui' | 'count' | 'checkpoint';
+  | 'bossRoar' | 'bossHit' | 'bossDie' | 'smithRoar' | 'smithRage' | 'smithHit' | 'smithDie' | 'queenRoar' | 'queenRage' | 'queenDie' | 'freed' | 'win' | 'ui' | 'count' | 'checkpoint';
 export interface AudioEngine {
   /** Call from a user gesture; safe to call repeatedly. */
   unlock(): Promise<void>;

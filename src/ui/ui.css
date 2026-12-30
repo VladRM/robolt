@@ -140,8 +140,11 @@
   box-shadow: var(--bevel), var(--drop); font-size: 1.2em; opacity: 0; visibility: hidden;
 }
 .td.hasUltra .hint { bottom: calc(max(var(--u), env(safe-area-inset-bottom)) + var(--u) * 8); }
-/* wide screens: beside the laser badge, so it never covers the robot */
-@media (min-aspect-ratio: 1/1) { .td.hasUltra .hint { left: calc(50% + var(--u) * 4.6); bottom: calc(max(var(--u), env(safe-area-inset-bottom)) + var(--u) * 1.1); transform: none; } }
+/* Keep Bolt’s landing point clear, with the camera preview on the opposite side. */
+@media (min-aspect-ratio: 1/1) {
+  .td .ultra { left: max(1.9em, env(safe-area-inset-left)); translate: none; }
+  .td.hasUltra .hint { left: calc(max(var(--u) * 2, env(safe-area-inset-left)) + var(--u) * 7.4); bottom: calc(max(var(--u), env(safe-area-inset-bottom)) + var(--u) * 1.1); transform: none; }
+}
 .td[data-screen="play"] .hint.on { opacity: 1; visibility: visible; }
 .td .hIcon .ic { font-size: 1.08em; }
 .td .hIcon { display: grid; place-items: center; flex: none; width: 1.55em; height: 1.55em; font-size: 1.7em; color: var(--turq); background: var(--glass); border-radius: 50%; box-shadow: var(--inset), 0 0 0 .07em var(--brass); }

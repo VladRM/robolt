@@ -36,6 +36,9 @@ export const T = {
   cargoLead: 4.4, cargoTime: 2,
   // boss attacks: beats between the warning and the blow; the ray then burns for `rayTime` beats
   waveLead: 2.4, sweepLead: 2.4, sweepRel: 7.5, rayLead: 3, rayTime: 1.6,
+  // the press: its mark shows `pressLead` beats ahead (`pressStill` when it cannot move) and is final from `pressLock` on; the slab reaches `pressHalf` to both sides of a point
+  // `pressRel` ahead of the hero, and lies on the road, solid, for `pressHold` beats
+  pressLead: 5, pressStill: 4, pressLock: 3, pressHalf: 3, pressRel: 2.1, pressHold: 0.7,
   rescueHeal: 3,              // every so many freed robots give a heart back
 };
 export const JUMP_G = (8 * T.jumpHeight) / T.jumpTime ** 2;

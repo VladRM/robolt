@@ -56,10 +56,11 @@ export class BossFx {
   readonly root = new THREE.Group(); private rays: Ray[] = [];
   private crest: THREE.Mesh; private crack: THREE.Mesh; private dust: THREE.Mesh; private w = { uZ: { value: 0 }, uA: { value: 0 }, uL: { value: 1 }, uV: { value: 16 } };
   private maw: THREE.Mesh; private m = { uR: { value: 1 }, uK: { value: 0 }, uC: { value: new THREE.Color() } };
-  private heart: THREE.Mesh; private h = { uR: { value: 1 }, uK: { value: 0 }, uB: { value: 0 } };
-  private rings: { o: THREE.Mesh; u: { uR: THREE.IUniform; uF: THREE.IUniform }; t: number; len: number; size: number }[] = [];
+  private heart: THREE.Mesh; private h = { uR: { value: 1 }, uK: { value: 0 }, uB: { value: 0 }, uT: { value: 0 } };
+  private rings: { o: THREE.Mesh; u: { uR: THREE.IUniform; uF: THREE.IUniform; uT: THREE.IUniform }; t: number; len: number; size: number }[] = [];
   private bar: THREE.Mesh; private b = { uA: { value: 0 }, uG: { value: 1 } };
   private cloud: THREE.Mesh; private c = { uR: { value: 40 }, uK: { value: 0 }, uF: { value: 0 } };
+  private free: THREE.Mesh; private tide: THREE.Mesh; private fr = { uD: { value: 0 }, uAt: { value: new THREE.Vector3() } };
   constructor(scene: THREE.Object3D) {
     scene.add(this.root); this.root.name = 'bossfx';
     const add = (g: THREE.BufferGeometry, m: THREE.Material, order: number) => { const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = order; this.root.add(o); return o; };
@@ -88,15 +89,26 @@ export class BossFx {
         float f=fract(r*1.1+t*(1.4+s)+s*5.), in_=max(0.,1.-k*4.5)*smoothstep(.0,.12,f)*smoothstep(.4,.12,f)*smoothstep(1.,.75,r)*smoothstep(.12,.3,r); // threads of light drawn in
         vec3 c=uC*(g*1.1+in_*.9)+vec3(1.25,1.1,1.25)*hot; gl_FragColor=vec4(c*uK,(g*.55+hot*.4+in_*.5)*uK); }`, this.m), 14);
     // ───────── the heart's own light; `uB` turns it into the shafts that burst out of her when she dies
-    this.heart = add(quad(), soft(FACE, /* glsl */`uniform float t,uK,uB; varying vec2 vP; void main(){ float r=length(vP), a=atan(vP.y,vP.x); float g=exp(-r*r*mix(13.,7.,uB))*smoothstep(1.,.7,r);
-        float sh=vn(vec2(a*3.2+9.,t*.5))*.6+vn(vec2(a*8.+3.,-t*.9))*.4; sh=smoothstep(.52,.78,sh)*smoothstep(1.,.15,r)*uB; vec3 c=mix(vec3(1.,.13,.62),vec3(1.1,.62,.45),uB*.6); gl_FragColor=vec4((c*(g*mix(.75,.42,uB)+sh*.8)+vec3(1.1,.85,.9)*exp(-r*r*60.)*(.2+uB*.5))*uK,(g*.30+sh*.42)*uK); }`, this.h), 9);
-    for (let i = 0; i < 2; i++) { const u = { uR: { value: 1 }, uF: { value: 1 } }; this.rings.push({ o: add(quad(), soft(FACE, /* glsl */`uniform float uF; varying vec2 vP; void main(){ float r=length(vP), w=mix(.16,.05,uF), g=smoothstep(w,0.,abs(r-.82)), i=smoothstep(.3,.82,r)*step(r,.82)*.25, a=(g+i)*pow(1.-uF,1.3); gl_FragColor=vec4(mix(vec3(.95,.14,.62),vec3(1.1,.7,.95),g*.6)*a,a*.5); }`, u), 10), u, t: 9, len: 0.8, size: 14 }); }
+    this.heart = add(quad(), soft(FACE, /* glsl */`uniform float t,uK,uB,uT; varying vec2 vP; void main(){ float r=length(vP); float g=exp(-r*r*mix(13.,7.,uB))*smoothstep(1.,.7,r);
+        vec2 w=vP/max(r,1e-3); float sh=vn(w*3.2+vec2(9.,9.+t*.5))*.6+vn(w*8.+vec2(33.-t*.9,13.))*.4; /* round, so without a seam */ sh=smoothstep(.52,.78,sh)*smoothstep(1.,.15,r)*uB; vec3 c=mix(mix(vec3(1.,.13,.62),vec3(1.1,.62,.45),uB*.6),vec3(.16,1.05,.98),uT); gl_FragColor=vec4((c*(g*mix(.75,.42,uB)+sh*.8)+vec3(1.1,.85,.9)*exp(-r*r*60.)*(.2+uB*.5))*uK,(g*.30+sh*.42)*uK); }`, this.h), 9);
+    for (let i = 0; i < 2; i++) { const u = { uR: { value: 1 }, uF: { value: 1 }, uT: { value: 0 } }; this.rings.push({ o: add(quad(), soft(FACE, /* glsl */`uniform float uF,uT; varying vec2 vP; void main(){ float r=length(vP), w=mix(.16,.05,uF), g=smoothstep(w,0.,abs(r-.82)), i=smoothstep(.3,.82,r)*step(r,.82)*.25, a=(g+i)*pow(1.-uF,1.3); gl_FragColor=vec4(mix(mix(vec3(.95,.14,.62),vec3(1.1,.7,.95),g*.6),mix(vec3(.10,.85,.82),vec3(.8,1.25,1.15),g*.6),uT)*a,a*.5); }`, u), 10), u, t: 9, len: 0.8, size: 14 }); }
     // ───────── sweep: a band of light at head height comes down the road on the beat, with clear air under it
     const bar = new THREE.PlaneGeometry(9.7, 1.5, 24, 1).translate(0, 2.05, 0);
     this.bar = add(bar, soft(FLAT, /* glsl */`varying vec2 vU; varying vec3 vW; uniform float t,uA,uG; void main(){ float y=vU.y, low=smoothstep(.13,.02,y)+smoothstep(.0,.06,y)*.0, f=fract(vU.x*7.*uG+y*.5*uG-t*3.2), c=smoothstep(.08,.2,f)*smoothstep(.62,.5,f); float e=smoothstep(0.,.04,vU.x)*smoothstep(1.,.96,vU.x), a=(low*.95+c*.38*(1.-y*.7)+.16*(1.-y))*e*uA; gl_FragColor=vec4(mix(vec3(.80,.10,.52),vec3(1.1,.55,.9),low*.7)*a,a*.62); }`, this.b), 5);
     // ───────── the last flash, deep in the clouds
-    this.cloud = add(quad(), soft(FACE, /* glsl */`uniform float t,uK,uF; varying vec2 vP; void main(){ vec2 q=vP*vec2(1.,1.7); float n=vn(q*3.+4.)*.6+vn(q*7.-t*.2)*.4, r=length(q)+(n-.5)*.55, g=smoothstep(1.,.05,r)*min(uK,1.); vec3 c=mix(vec3(.62,.05,.40),vec3(1.2,.62,.58),smoothstep(.35,1.,g)); gl_FragColor=vec4(c*g,g*.86); }`, this.c), 9);
+    this.cloud = add(quad(), soft(FACE, /* glsl */`uniform float t,uK,uF; varying vec2 vP; void main(){ vec2 q=vP*vec2(1.,1.7); float n=vn(q*3.+4.)*.6+vn(q*7.-t*.2)*.4, r=length(q)+(n-.5)*.55, g=smoothstep(1.,.05,r)*min(uK,1.); vec3 c=mix(mix(vec3(.62,.05,.40),vec3(1.2,.62,.58),smoothstep(.35,1.,g)),mix(vec3(.05,.55,.56),vec3(.75,1.25,1.1),smoothstep(.35,1.,g)),uF); gl_FragColor=vec4(c*g,g*mix(.86,.6,uF)); }`, this.c), 9);
+    // ───────── the light she had stolen, set free: ribbons and sparks that burst out of her heart, hang, and climb away over his head; under them a tide of it runs down the road
+    this.free = add(swarm(420), soft(/* glsl */`attribute vec4 h; uniform vec3 uAt; uniform float uD; varying vec2 vP; varying vec3 vI;
+      vec3 way(float q, vec3 d, float s){ float e=1.-exp(-q*2.1); return uAt+d*e*mix(9.,30.,s)+vec3(sin(q*1.7+s*40.)*1.6*e,q*q*(1.1+2.2*s)-e*1.5,cos(q*1.3+s*23.)*1.6*e); }
+      void main(){ vP=position.xy; float q=max(0.,uD-h.w*h.w*.9), a=6.2832*h.x, y=h.y*1.7-.55; vec3 d=normalize(vec3(cos(a),y,sin(a)*.8+.15)); vec3 p=way(q,d,h.z), v=way(q+.05,d,h.z)-p; float sp=length(v)*20.;
+        vec4 mvPosition=viewMatrix*vec4(p,1.); float near=smoothstep(2.5,7.,-mvPosition.z); vI=vec3(smoothstep(0.,.06,q)*(1.-smoothstep(2.3,3.6,q))*near,h.x*17.,step(.86,fract(h.w*13.7))); ${BEND}
+        vec3 e=normalize((viewMatrix*vec4(v+1e-5,0.)).xyz); float w=mix(.07,.24,h.y*h.z)*(1.+.8*vI.z); mvPosition.xyz+=normalize(cross(e,-mvPosition.xyz)+1e-5)*position.x*w+e*position.y*(w+min(sp*.075,2.6)); gl_Position=projectionMatrix*mvPosition; }`,
+    /* glsl */`varying vec2 vP; varying vec3 vI; uniform float t; void main(){ float g=max(0.,1.-abs(vP.x))*(1.-vP.y*vP.y), c=g*g; g*=vI.x*(.8+.2*sin(t*17.+vI.y)); vec3 k=mix(vec3(.10,.95,.90),vec3(1.25,.92,.40),vI.z); gl_FragColor=vec4((k*1.2+vec3(.9)*c)*g,g*.35); }`, this.fr), 15);
+    this.tide = add(road(9.7, 40), soft(FLAT, /* glsl */`varying vec2 vU; varying vec3 vW; uniform float t,uS,uD; void main(){ float z=vW.z, f=-26.+uD*34., b=f-z, n=vn(vec2(vW.x*1.4,(uS-z)*.5+t))*.6+vn(vec2(vW.x*4.,(uS-z)*1.7-t*2.))*.4, x=abs(vU.x-.5)*2.;
+        float a=smoothstep(-.4,.6,b)*exp(-max(b,0.)*.085)*smoothstep(1.,.8,x)*(1.-smoothstep(1.2,2.6,uD)), lip=exp(-b*b*.9), v=smoothstep(.42,.6,n); gl_FragColor=vec4((vec3(.06,.70,.68)*(.25+v*.8)+vec3(.8,1.3,1.2)*lip)*a,a*(.25+.35*lip)); }`, this.fr, true), 3);
   }
+  /** `d` = seconds since the light broke out of her at `at`. */
+  freed(at: THREE.Vector3, d: number) { const on = d > 0 && d < 4.6; this.free.visible = on; this.tide.visible = on && d < 2.7; this.fr.uD.value = d; this.fr.uAt.value.copy(at); this.tide.position.set(0, 0.07, 8); this.tide.scale.z = 90; }
   begin(time: number, dist: number) { t.value = time % 600; scroll.value = dist % 512; }
   /** `z` of the crest in the world, `from` where the slam landed, `k` 0..1 how much of it there is. */
   wave(z: number, from: number, k: number) {
@@ -105,10 +117,12 @@ export class BossFx {
   }
   ray(i: number, lane: number, rel: number, k: number, f: number, from: THREE.Vector3) { this.rays[i]?.set(lane * LANE_W, rel, k, f, from); }
   mouth(at: THREE.Vector3, k: number, size: number, color: THREE.Color) { this.maw.visible = k > 0.01; this.maw.position.copy(at); this.m.uK.value = k; this.m.uR.value = size; this.m.uC.value.copy(color); }
-  core(at: THREE.Vector3, k: number, size: number, burst: number) { this.heart.visible = k > 0.01; this.heart.position.copy(at); this.h.uK.value = k; this.h.uR.value = size; this.h.uB.value = burst; }
+  core(at: THREE.Vector3, k: number, size: number, burst: number, free = 0) { this.h.uT.value = free; this.heart.visible = k > 0.01; this.heart.position.copy(at); this.h.uK.value = k; this.h.uR.value = size; this.h.uB.value = burst; }
   sweep(z: number, k: number, side: number) { this.bar.visible = k > 0.01; this.bar.position.z = z; this.b.uA.value = k; this.b.uG.value = side; }
-  ring(at: THREE.Vector3, size: number, len: number) { const r = this.rings[0].t > this.rings[1].t ? this.rings[0] : this.rings[1]; r.t = 0; r.len = len; r.size = size; r.o.position.copy(at); }
-  clouds(at: THREE.Vector3, k: number, size: number) { this.cloud.visible = k > 0.01; this.cloud.position.copy(at); this.c.uK.value = k; this.c.uR.value = size; }
+  /** `free` = turquoise, and not cut off by the ground. */
+  ring(at: THREE.Vector3, size: number, len: number, free = 0) { const r = this.rings[0].t > this.rings[1].t ? this.rings[0] : this.rings[1]; r.t = 0; r.len = len; r.size = size; r.o.position.copy(at); r.u.uT.value = free; (r.o.material as THREE.Material).depthTest = !free; }
+  /** `free` 0 = her own glow, 1 = turquoise. */
+  clouds(at: THREE.Vector3, k: number, size: number, free = 0) { this.c.uF.value = free; this.cloud.visible = k > 0.01; this.cloud.position.copy(at); this.c.uK.value = k; this.c.uR.value = size; }
   end(dt: number) { for (const r of this.rays) r.end(); for (const r of this.rings) { r.t += dt / r.len; r.o.visible = r.t < 1; const e = 1 - (1 - Math.min(1, r.t)) ** 3; r.u.uF.value = Math.min(1, r.t); r.u.uR.value = r.size * (0.1 + 0.9 * e); } }
   off() { for (const o of this.root.children) o.visible = false; for (const r of this.rings) r.t = 9; for (const r of this.rays) r.busy = false; }
 }

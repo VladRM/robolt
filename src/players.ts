@@ -44,7 +44,11 @@ function parse(raw: string | null): Data | null {
     const list = d.list.filter(p => p && typeof p.id === 'string' && typeof p.name === 'string').slice(0, MAX_PLAYERS)
       .map(p => {
         const best = okBest(p.best);
-        const level = LEVEL_IDS.includes(p.level) && unlocked({ best }, p.level) ? p.level : LEVEL_IDS[0];
+        let level = LEVEL_IDS[0];
+        if (LEVEL_IDS.includes(p.level) && unlocked({ best }, p.level)) level = p.level;
+        // The Ruins and the Port were single maps once. Whoever had just reached one starts its chapter at the entrance.
+        else if (p.level === 'ruins' && unlocked({ best }, 'ruins-hops')) level = 'ruins-hops';
+        else if (p.level === 'port' && unlocked({ best }, 'port-winds')) level = 'port-winds';
         return {
           id: p.id, name: cleanName(p.name) || 'Player', color: num(p.color) ? Math.abs(Math.floor(p.color)) % COLORS.length : 0,
           difficulty: DIFFICULTIES.includes(p.difficulty) ? p.difficulty : 'normal', level, best, body: okBody(p.body), moves: okMoves(p.moves),

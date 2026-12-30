@@ -7,7 +7,7 @@ import type { MusicSection, Sfx, Song } from '../src/contracts.ts';
 
 const audio = createAudio();
 const SECTIONS: MusicSection[] = ['menu', 'intro', 'run', 'fight', 'mix', 'boss', 'win'];
-const SONGS: Song[] = ['city', 'ruins', 'port'];
+const SONGS: Song[] = ['city', 'ruins', 'port', 'foundry', 'hive'];
 const NAMES = Object.keys(SFX) as Sfx[];
 
 let running = false;

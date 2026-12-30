@@ -1406,7 +1406,7 @@ def mesh(name, parts, tree, dist, pivot=V()):
             v.append(tob(co - pivot))
             t, m = p.vt[i], vm[i]
             if m is None or m in GLOW:
-                col.append(p.vt[i] if m == "bioGlow" else (1, 1, 1))
+                col.append(p.vt[i] if m in ("bioGlow", "nectar") else (1, 1, 1))
                 hide.append(False)
                 continue
             n = sum((fn[k] * area[k] for k in at[i]), V())

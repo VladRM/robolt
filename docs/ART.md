@@ -81,6 +81,29 @@ Three stretches: calm harbour (to 0.45 of the level), storm closing in with the 
 A container is always "go around": stacked on the road it stands still, hanging from a crane it moves to another lane first.
 Scenery stays outside the lanes, and above 9 m over them: the hero flies at 4.2 m.
 
+# Chapter 4: the Foundry
+
+**Story.** Below the harbour the Swarm has taken the city's foundry, and the Smith forges shells for it.
+
+**Look.** Dusk over a lake of molten metal. The road and the air stay cool; the light comes from below and from the great forge at the end of the road. Molten metal is orange-gold and only bright in cracks, streams and open doors, so the road stays the clearest thing. A slab's place is marked on the road in magenta; hot metal that is only scenery stays outside the lanes.
+
+# Chapter 5: the Hive
+
+Target: `docs/concept/oras-3-regina.png`, with one change: the Hive glows turquoise, not magenta.
+
+**Story.** The Swarm built its comb around the city's Great Turbine and keeps there the light it stole. When the Queen falls the light goes home, the Turbine turns again and the sun comes up over Robot City.
+
+| Role | Colour |
+|---|---|
+| Stolen light, comb cells, rivers in the abyss (material `nectar`) | turquoise #22E3DC, from dim to bright |
+| Flesh of the Hive, resin | dark aubergine to plum, turquoise veins |
+| Taken city | broken ivory, brass, a few amber windows |
+| Eyes, waves, marks on the road | magenta, for danger only |
+| Level 1 | the last warm light of the city at the horizon; deeper from level 2 on |
+| The end | warm sunrise, pale turquoise light |
+
+The Hive attacks with the Queen's own three moves, drawn with the same light as hers: glands throw a wave (jump), an eye burns a lane (leave it), a tentacle sweeps the road (slide). Magenta in the scenery would hide them, so the scenery has none.
+
 # Bosses
 
 The Guard braces her claws against the City parapets. Give her a blunt brow and closed chest. Reserve the crown and mantle for the Queen, whose silhouette remains on the skyline. The Weaver frames the road with her legs in the Ruins. The Hornet leads a three-phase blockade in the harbour storm. Her breastplate splits and her wings tear as she loses health.

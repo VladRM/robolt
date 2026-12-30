@@ -84,12 +84,12 @@ export class Stage {
 
   // ---- mood
   setMood(name: string, instant = false) {
-    let n = (name in MOODS ? name : ALIAS[name] ?? 'city') as keyof typeof MOODS; if (n === 'victory') n = MOODS[this.to].night ? 'dawn' : MOODS[this.to].port ? 'clear' : n; // the night is won when day breaks, the harbour when the storm clears
+    let n = (name in MOODS ? name : ALIAS[name] ?? 'city') as keyof typeof MOODS; if (n === 'victory') n = MOODS[this.to].night ? 'dawn' : MOODS[this.to].port ? 'clear' : MOODS[this.to].lava ? 'afterglow' : MOODS[this.to].nest ? 'sunrise' : n; // the night is won when day breaks, the harbour when the storm clears, the Foundry when its fires burn calm, the Hive when the light goes home
     if (n === this.to && (!instant || this.k >= 1)) return;
-    mixMood(this.from, this.now, this.now, 0); this.fade = SWIFT.has(`${this.to}>${n}`) ? 2 : MOODS[n].night === MOODS[this.to].night && MOODS[n].port === MOODS[this.to].port ? 4 : 1.2; this.to = n; this.k = instant ? 1 : 0; this.envs.start(Object.keys(MOODS).indexOf(n)); this.applyMood();
+    mixMood(this.from, this.now, this.now, 0); this.fade = SWIFT.has(`${this.to}>${n}`) ? 2 : MOODS[n].night === MOODS[this.to].night && MOODS[n].port === MOODS[this.to].port && MOODS[n].lava === MOODS[this.to].lava && MOODS[n].nest === MOODS[this.to].nest ? 4 : 1.2; this.to = n; this.k = instant ? 1 : 0; if (n === 'sunrise') { this.fade = 2.8; if (!instant) this.k = -1.7 / this.fade; } /* the morning waits for the Queen to burst */ this.envs.start(Object.keys(MOODS).indexOf(n)); this.applyMood();
   }
   private applyMood() {
-    const e = this.k * this.k * (3 - 2 * this.k), m = this.now; mixMood(m, this.from, STATES[this.to], e); this.envs.blend(e);
+    const t = Math.max(0, this.k), e = t * t * (3 - 2 * t), m = this.now; mixMood(m, this.from, STATES[this.to], e); this.envs.blend(e);
     const th = this.shownThreat = this.threat ?? m.n.threat; this.sky.apply(m, th);
     const f = this.scene.fog as THREE.Fog; f.color.copy(m.c.haze); f.near = m.n.fogNear; f.far = m.n.fogFar;
     this.sun.color.copy(m.c.sun); this.sun.intensity = m.n.sunI; this.fill.color.copy(m.c.fill); this.fill.intensity = m.n.fillI;

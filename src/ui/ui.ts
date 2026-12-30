@@ -764,8 +764,9 @@ export function createUi(root: HTMLElement, cb: UiCallbacks): Ui {
       q(again, 'kbd').hidden = !!upNext;
       q(results, '.resLevel').textContent = levelText(level);
       const opened = q(results, '.opened');
-      opened.hidden = !(r.unlockedNext && next);
-      opened.textContent = next ? t('results.unlocked', { name: levelText(next) }) : '';
+      // the last level opens nothing: it ends the story
+      opened.hidden = next ? !r.unlockedNext : !r.won;
+      opened.textContent = next ? t('results.unlocked', { name: levelText(next) }) : t('results.saved');
       results.classList.toggle('won', r.won);
       q(results, 'h2').innerHTML = disp(t(r.won ? 'results.won' : 'tryAgain'));
       const stars = q(results, '.stars');
